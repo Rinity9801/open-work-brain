@@ -1,20 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
+import {createHash,randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import worker from '../src/worker.js'
+import {marketWork} from '../src/market-work.js'
 
-function bind(db){return{prepare(sql){const stmt=db.prepare(sql);const b=(...vars)=>({bind:b,first:async k=>{const row=stmt.get(...vars);return k?(row?.[k]??null):row||null},all:async()=>({results:stmt.all(...vars)}),run:async()=>({meta:{changes:stmt.run(...vars).changes}})});return b()}}}
+function migrated(){const db=new DatabaseSync(':memory:');for(const f of fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'));return db}
+function bind(db){return{async batch(q){db.exec('BEGIN');try{const out=[];for(const s of q)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}},prepare(sql){const stmt=db.prepare(sql);const b=(...vars)=>({bind:b,first:async k=>{const row=stmt.get(...vars);return k?(row?.[k]??null):row||null},all:async()=>({results:stmt.all(...vars)}),run:async()=>({meta:{changes:stmt.run(...vars.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x)).changes}})});return b()}}}
+const mapOf=env=>worker.fetch(new Request('https://test.invalid/api/review/task-map',{headers:{authorization:'Bearer test-only'}}),env).then(r=>r.json())
 
 test('task map is reviewer-only and returns anonymous Venezuelan locations rounded to about 1 km',async()=>{
- const db=new DatabaseSync(':memory:')
- for(const f of fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'))
+ const db=migrated()
  db.exec("INSERT INTO workers(id,token_hash,created) VALUES('w1','h1',1),('w2','h2',1),('w3','h3',1),('w4','h4',1); UPDATE missions SET budget=1000 WHERE id IN ('place','book')")
  // Submissions start pending at the mission's reward, then a reviewer decides.
  const submit=db.prepare("INSERT INTO submissions(id,worker,mission,amount,stamp,body,hash) SELECT ?,?,id,reward,?,?,? FROM missions WHERE id=?")
  submit.run('s1','w1',1,JSON.stringify({position:{lat:10.4806123,lng:-66.9036789,accuracy:9}}),'a','place')
  submit.run('s2','w2',2,JSON.stringify({position:{lat:10.65,lng:-71.61,accuracy:9}}),'b','place')
- submit.run('s3','w3',3,JSON.stringify({position:{lat:1,lng:1,accuracy:9}}),'c','place')   // outside Venezuela
+ submit.run('s3','w3',3,JSON.stringify({position:{lat:7.89,lng:-72.5,accuracy:9}}),'c','place')   // Cúcuta, just over the border in Colombia
  submit.run('s4','w4',4,JSON.stringify({position:{lat:10.4787,lng:-66.9002,accuracy:9}}),'d','place') // ~400 m from s1, same 0.01° cell
  db.exec("UPDATE submissions SET state='accepted',reviewed=5 WHERE id IN ('s1','s3','s4')")
  const env={DB:bind(db),REVIEW_TOKEN:'test-only'}
@@ -25,9 +28,51 @@ test('task map is reviewer-only and returns anonymous Venezuelan locations round
  const res=await call('Bearer test-only')
  assert.equal(res.status,200)
  const out=await res.json()
- assert.deepEqual(out,{points:[[10.48,-66.9,'approved'],[10.65,-71.61,'pending'],[10.48,-66.9,'approved']],counts:{approved:2,pending:1,rejected:0}})
+ // Sorted by value, so the order says nothing about when or where from each task came.
+ assert.deepEqual(out,{points:[[10.48,-66.9,'approved'],[10.48,-66.9,'approved'],[10.65,-71.61,'pending']]})
  // Nearby tasks are indistinguishable: s1 and s4 come back with identical coordinates
- assert.deepEqual(out.points[0].slice(0,2),out.points[2].slice(0,2))
+ assert.deepEqual(out.points[0],out.points[1])
  assert.ok(out.points.every(([lat,lng])=>Math.abs(Math.round(lat*100)-lat*100)<1e-9&&Math.abs(Math.round(lng*100)-lng*100)<1e-9))
  assert.ok(!JSON.stringify(out).match(/\bw[1-4]\b/))
+})
+
+test('task map maps poster placements and Caracas captures to outcomes',async()=>{
+ const d=migrated(),env={DB:bind(d),REVIEW_TOKEN:'test-only'},origin='https://test.invalid'
+ const person=()=>{const id=randomUUID();d.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').run(id,createHash('sha256').update(id).digest('hex'),Date.now());return {id}}
+ // A funded poster task, set up the way league.test.mjs funds one.
+ d.exec("INSERT INTO wallet_keysets(id,unit,input_fee_ppk,keys,added) VALUES('fake-keys','sat',0,'{}',0)")
+ const post=(owner,count)=>{const id=randomUUID()
+  d.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,state,created,request_key,poster) VALUES(?,?,'Task','Details',1,'draft',0,?,?)").run(id,owner.id,id,JSON.stringify({count}))
+  d.prepare("INSERT INTO market_deposits(task,amount,state,quote_enc,invoice,payment_hash,expiry,created) VALUES(?,1,'open','sealed',?,?,1,0)").run(id,id,id)
+  d.prepare("UPDATE market_deposits SET state='minting',outputs_enc='test' WHERE task=?").run(id)
+  d.prepare("INSERT INTO wallet_proofs(y,keyset,amount,enc,origin) VALUES(?,'fake-keys',1,'test',?)").run(randomUUID().replaceAll('-','').padEnd(66,'0'),'market:'+id)
+  d.prepare("UPDATE market_deposits SET state='funded' WHERE task=?").run(id)
+  return id}
+ const work=async(task,action,who,data)=>{const req=new Request(origin+'/api/market/'+task+'/'+action,{method:'POST',headers:{origin}})
+  try{return await marketWork(req,env,{id:who.id,body:async()=>data??{},json:o=>({status:200,o}),fail:(status,msg)=>{throw Object.assign(Error(msg),{status})}},task,action)}catch(e){if(!e.status)throw e;return {status:e.status,o:{error:e.message}}}}
+ const place=(task,lat,lng)=>{const a=d.prepare('SELECT id FROM market_attempts WHERE task=?').get(task),t=Date.now()
+  d.prepare('INSERT INTO market_placements(id,attempt,digest,lat,lng,accuracy,taken,uploaded,permitted,jpeg) VALUES(?,?,?,?,?,5,?,?,1,?)').run(randomUUID(),a.id,createHash('sha256').update(randomUUID()).digest('hex'),lat,lng,t,t,new Uint8Array(32))}
+
+ const owner=person(),w=person(),idle=person()
+ const task=post(owner,2),open=post(owner,1)
+ assert.equal((await work(task,'claim',w)).status,200)
+ assert.equal((await work(open,'claim',idle)).status,200)
+ place(task,10.5,-66.85);place(task,10.5,-66.84)
+ place(open,10.52,-66.8)   // its attempt stays claimed: never submitted, so never shown
+
+ // Caracas captures: 'pass' passed the vision check but still waits for the owner.
+ const c=person();d.prepare('INSERT INTO caracas_members(worker,joined) VALUES(?,1)').run(c.id)
+ const capture=d.prepare("INSERT INTO caracas_captures(id,worker,state,lat,lng,taken,uploaded,digest,ai_consent) VALUES(?,?,?,?,?,1,1,?,1)")
+ capture.run('cap-checking',c.id,'checking',10.4,-66.9,'d1')
+ capture.run('cap-pass',c.id,'pass',10.41,-66.9,'d2')
+ capture.run('cap-approved',c.id,'approved',10.42,-66.9,'d3')
+ capture.run('cap-rejected',c.id,'rejected',null,null,'d4')   // rejection removes the location
+
+ const captures=[[10.4,-66.9,'pending'],[10.41,-66.9,'pending'],[10.42,-66.9,'approved']]
+ assert.deepEqual(await mapOf(env),{points:captures})
+ const v=await work(task,'submit',w,{text:'Both posters are up.'})
+ assert.equal(v.status,200)
+ assert.deepEqual(await mapOf(env),{points:[...captures,[10.5,-66.85,'pending'],[10.5,-66.84,'pending']]})
+ assert.equal((await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).status,200)
+ assert.deepEqual(await mapOf(env),{points:[...captures,[10.5,-66.85,'approved'],[10.5,-66.84,'approved']]})
 })

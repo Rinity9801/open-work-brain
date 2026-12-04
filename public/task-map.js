@@ -131,9 +131,27 @@ function drawBase(W, H, z) {
  return useStreets
 }
 
+// Per-pixel buffers are kept between redraws and reallocated only when the grid size
+// changes, so panning and pinching do not create megabytes of garbage every frame.
+let grid = null
+function gridBuffers(gw, gh) {
+ const n = gw * gh
+ if (!grid || grid.gw !== gw || grid.gh !== gh) {
+  grid = {gw, gh, raw: OUTCOMES.map(() => new Float32Array(n)), spread: OUTCOMES.map(() => new Float32Array(n)),
+   first: new Int32Array(n), total: new Float32Array(n), img: offCtx.createImageData(gw, gh)}
+  off.width = gw; off.height = gh
+ } else {
+  for (const a of grid.raw) a.fill(0)
+  for (const a of grid.spread) a.fill(0)
+  grid.img.data.fill(0)
+ }
+ grid.first.fill(-1)
+ return grid
+}
+
 function drawDensity(W, H) {
  const gw = Math.ceil(W / CELL), gh = Math.ceil(H / CELL), n = gw * gh
- const raw = OUTCOMES.map(() => new Float32Array(n)), first = new Int32Array(n).fill(-1)
+ const {raw, spread, first, total, img} = gridBuffers(gw, gh)
  let inView = 0
  for (let i = 0; i < xs.length; i++) {
   const [sx, sy] = toScreen(xs[i], ys[i], W, H), gx = Math.floor(sx / CELL), gy = Math.floor(sy / CELL)
@@ -147,7 +165,7 @@ function drawDensity(W, H) {
  const cellPx = CELL_DEG * RAD * view.k                       // on-screen width of one ~1 km cell
  const r = Math.max(occupied < 300 ? 3 : occupied < 2000 ? 2 : occupied < 20000 ? 1 : 0, Math.min(40, Math.round(.35 * cellPx)))   // zoomed in: a mark covers its cell
  const disk = []; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r) disk.push([dx, dy])
- const agg = r ? OUTCOMES.map(() => new Float32Array(n)) : raw
+ const agg = r ? spread : raw
  if (r) for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
   const i = gy * gw + gx; if (!(raw[0][i] + raw[1][i] + raw[2][i])) continue
   for (const [dx, dy] of disk) {
@@ -157,14 +175,13 @@ function drawDensity(W, H) {
  }
 
  // Histogram equalization over non-empty bins (mid-rank, so ties land in the middle)
- const total = new Float32Array(n), values = []
+ const values = []
  for (let i = 0; i < n; i++) { total[i] = agg[0][i] + agg[1][i] + agg[2][i]; if (total[i]) values.push(total[i]) }
  values.sort((a, b) => a - b)
  const bound = (v, upper) => { let lo = 0, hi = values.length; while (lo < hi) { const m = (lo + hi) >> 1; if (upper ? values[m] <= v : values[m] < v) lo = m + 1; else hi = m } return lo }
  const ranks = new Map(), rank = v => { let t = ranks.get(v); if (t === undefined) { t = (bound(v, false) + bound(v, true)) / 2 / values.length; ranks.set(v, t) } return t }
 
- off.width = gw; off.height = gh
- const img = offCtx.createImageData(gw, gh), px = img.data
+ const px = img.data
  for (let i = 0; i < n; i++) {
   if (!total[i]) continue
   const t = rank(total[i]); let rgb, alpha = 255
@@ -223,7 +240,11 @@ function renderStatic(W, H, dpr) {
  const z = zoomOf(view.k)
  const useStreets = drawBase(W, H, z)
  drawDensity(W, H)
- for (const layer of [staticLayer, labelLayer]) { layer.width = canvas.width; layer.height = canvas.height }
+ // Resizing a canvas reallocates its backing store, so only do it when the size changed
+ for (const layer of [staticLayer, labelLayer]) {
+  if (layer.width !== canvas.width || layer.height !== canvas.height) { layer.width = canvas.width; layer.height = canvas.height }
+  else { const c = layer.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, layer.width, layer.height) }
+ }
  staticLayer.getContext('2d').drawImage(canvas, 0, 0)
  const lctx = labelLayer.getContext('2d'); lctx.setTransform(dpr, 0, 0, dpr, 0, 0)
  drawLabels(lctx, W, H, z, useStreets)
