@@ -77,18 +77,29 @@ function shelfDescription(g){
  const credit=source?`<a class="publisher-cover-link" href="${esc(source)}" target="_blank" rel="noreferrer noopener">${tr('View the cover at PPST','Ver la portada en PPST')}</a>`:'';
  return `<strong>${esc(guideName(g))}</strong><small>${esc(facts)}</small>${description?`<span>${esc(description)}</span>`:''}${credit}${g.canGenerate===false?`<span>${tr('This guide needs a reviewed page before it can be used for a campaign.','Esta guía necesita al menos una página revisada antes de usarse en una campaña.')}</span>`:''}`;
 }
+// Guides marked shelf:false stay usable for existing campaigns but are not offered.
+function shelfGuides(){const s=app.guides.filter(g=>g.shelf!==false);return s.length?s:app.guides}
+// PPST resources that are not handbooks, shown as links under the shelf.
+const ppstLinks=[
+ ['https://liberator.global','Liberator','Liberator','An AI assistant for families, former political prisoners and organizations.','Un asistente de inteligencia artificial para familias, expresos políticos y organizaciones.'],
+ ['https://hesperides.edu.es/estudios/curso-universitario-en-la-liberacion-de-presos-politicos-es/','University diploma course','Diplomado universitario','Accredited training with Universidad de las Hespérides for families and facilitators.','Formación acreditada con la Universidad de las Hespérides para familias y facilitadores.'],
+];
+function ppstResources(){
+ const item=([href,en,es,den,des])=>`<li><a href="${href}" target="_blank" rel="noopener noreferrer">${tr(en,es)}</a><span>${tr(den,des)}</span></li>`;
+ return `<aside class="ppst-resources" aria-labelledby="ppst-resources-title"><p id="ppst-resources-title" class="kicker">${tr('PPST resources','Recursos del PPST')}</p><ul>${ppstLinks.map(item).join('')}</ul><a class="ppst-home" href="https://www.ppst.app/${tr('en','es')}" target="_blank" rel="noopener noreferrer">${tr('Political Prisoners Support Team','Equipo de Apoyo a Presos Políticos')} · ppst.app</a></aside>`;
+}
 function bookshelf(g){
- const selected=app.guides.indexOf(g),count=app.guides.length;
+ const books=shelfGuides(),selected=books.indexOf(g),count=books.length;
  const control=(direction,label,sign,disabled)=>`<button type="button" data-action="shelf-${direction}" class="shelf-control" aria-label="${label}" aria-controls="guide-shelf-track" ${disabled?'disabled':''}><span aria-hidden="true">${sign}</span></button>`;
- return `<fieldset id="guide-shelf" class="guide-shelf"><legend>${tr('Source handbook','Guía de referencia')}</legend><div class="shelf-toolbar"><div><p class="kicker">${tr('Guide library','Biblioteca de guías')}</p><p class="shelf-title">${tr('Choose a handbook.','Elige una guía.')}</p></div><div class="shelf-controls">${control('previous',tr('Previous handbook','Guía anterior'),'←',selected===0||count<2)}<span class="shelf-index" aria-hidden="true"><b>${selected+1}</b> / ${count}</span>${control('next',tr('Next handbook','Guía siguiente'),'→',selected===count-1||count<2)}</div></div><div class="shelf-case"><div id="guide-shelf-track" class="shelf-track">${app.guides.map((x,i)=>`<label class="shelf-choice"><input type="radio" name="guideId" value="${esc(x.id)}" aria-label="${esc(guideName(x))}" required ${x.id===g.id?'checked':''}><span class="shelf-tile">${shelfCover(x,i)}<span class="shelf-check" aria-hidden="true">✓</span><span class="shelf-caption">${esc(guideName(x))}</span></span></label>`).join('')}</div></div><div id="guide-note" class="shelf-note" aria-live="polite" aria-atomic="true">${shelfDescription(g)}</div></fieldset>`;
+ return `<fieldset id="guide-shelf" class="guide-shelf"><legend>${tr('Source handbook','Guía de referencia')}</legend><div class="shelf-toolbar"><div><p class="kicker">${tr('Guide library','Biblioteca de guías')}</p><p class="shelf-title">${tr('Choose a handbook.','Elige una guía.')}</p></div><div class="shelf-controls">${control('previous',tr('Previous handbook','Guía anterior'),'←',selected===0||count<2)}<span class="shelf-index" aria-hidden="true"><b>${selected+1}</b> / ${count}</span>${control('next',tr('Next handbook','Guía siguiente'),'→',selected===count-1||count<2)}</div></div><div class="shelf-case"><div id="guide-shelf-track" class="shelf-track">${books.map((x,i)=>`<label class="shelf-choice"><input type="radio" name="guideId" value="${esc(x.id)}" aria-label="${esc(guideName(x))}" required ${x.id===g.id?'checked':''}><span class="shelf-tile">${shelfCover(x,i)}<span class="shelf-check" aria-hidden="true">✓</span><span class="shelf-caption">${esc(guideName(x))}</span></span></label>`).join('')}</div></div><div id="guide-note" class="shelf-note" aria-live="polite" aria-atomic="true">${shelfDescription(g)}</div>${ppstResources()}</fieldset>`;
 }
 function syncShelf(scroll=false){
  const root=$('#guide-shelf'),track=$('#guide-shelf-track');if(!root||!track)return;
  const input=root.querySelector('[name=guideId]:checked');if(!input)return;
- const g=guideBy(input.value),i=app.guides.indexOf(g);
+ const books=shelfGuides(),g=guideBy(input.value),i=books.indexOf(g);
  root.querySelector('.shelf-index b').textContent=String(i+1);
  root.querySelector('[data-action=shelf-previous]').disabled=i===0;
- root.querySelector('[data-action=shelf-next]').disabled=i===app.guides.length-1;
+ root.querySelector('[data-action=shelf-next]').disabled=i===books.length-1;
  $('#guide-note').innerHTML=shelfDescription(g);
  const generate=$('#brief button[type=submit]');if(generate)generate.disabled=g.canGenerate===false;
  if(scroll){
@@ -98,7 +109,7 @@ function syncShelf(scroll=false){
  }
 }
 function brief(){
- const f=app.newGoal||{}, g=guideBy(f.guideId)||app.guides[0];
+ const f=app.newGoal||{}, saved=guideBy(f.guideId), g=saved&&shelfGuides().includes(saved)?saved:shelfGuides()[0];
  if(!g)return title(tr('Guide library','Biblioteca'),tr('No guides available.','No hay guías disponibles.'),tr('Add a private guide to start.','Añade una guía privada para empezar.'));
  return title(tr('01 / Campaign brief','01 / Objetivo'),tr('Plan a campaign.','Planifica una campaña.'))+
  `<form id="brief" class="card form-grid section brief-book-form">${bookshelf(g)}<div class="brief-inputs">`+
