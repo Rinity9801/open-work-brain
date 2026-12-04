@@ -28,6 +28,10 @@ The sample [Worker configuration](../wrangler.jsonc) contains a placeholder data
 
 Workers withdraw by scanning or pasting a Lightning invoice. A fixed-amount invoice can use part or all of the available balance. Amountless invoices depend on mint support. Use a fixed-amount invoice with Forge.
 
+## Review video testimonials
+
+Leo can open [Review testimonials](https://brain.openwork.works/#testimonial-reviews) directly or find it under **You** after signing in with Primal. Each pending submission has a private video player. **Approve and credit** adds the prepaid reward to the worker’s Earnings once. **Decline** asks for confirmation and releases the spot. Both decisions keep the video private. Publication requires separate permission from the worker.
+
 ## Testimonial activity
 
 Open [Jobs admin → Video testimonials](https://brain.openwork.works/#admin/first-impressions) with the authorized Nostr reviewer account. The activity panel counts attempts at each step over the past seven days. One attempt can reach several steps. The waiting count comes from private video submissions still pending review, regardless of age.

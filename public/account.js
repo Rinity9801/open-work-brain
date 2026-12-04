@@ -3,7 +3,7 @@ export async function account(){
  const data=await r.json(),link=document.querySelector('[data-account]')
  if(link){
   const full=data.signedIn?'You':'Sign in with Nostr'
-  const from=location.pathname==='/dashboard'?'?from=task-map':['#leo-caracas','#poster-dashboard'].includes(location.hash)?'?from=poster-dashboard':location.hash==='#poster-map'?'?from=poster-map':''
+  const from=location.pathname==='/dashboard'?'?from=task-map':['#leo-caracas','#poster-dashboard'].includes(location.hash)?'?from=poster-dashboard':location.hash==='#poster-map'?'?from=poster-map':location.hash==='#testimonial-reviews'?'?from=testimonial-reviews':''
   link.href=data.signedIn?'/league#you':'/league'+from+'#signin'
   link.setAttribute('aria-label',full)
   const long=link.querySelector('.account-full'),short=link.querySelector('.account-short')

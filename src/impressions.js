@@ -2,15 +2,16 @@ import {chunkUpload} from './impression-chunks.js'
 import {uploadTracking} from './impression-tracking.js'
 import {storeVideo,playVideo} from './impression-video.js'
 import {lockedDeposit} from './market-pay.js'
-import {reviewerKey} from './reviewer.js'
+import {signedKey,campaignReviewer} from './reviewer.js'
 export async function syncImpressions(env){
  const p=await env.DB.prepare('SELECT unit FROM impression_price WHERE id=1').first()
  if(p)return lockedDeposit(env,'leo-impressions-v1',5*p.unit,{create:true,unitSats:p.unit})
 }
 export async function impressions(req,env,{id,json,fail,body,wait}){
  const db=env.DB,op=new URL(req.url).pathname.split('/')[3]||''
- const key=reviewerKey(env.CARACAS_REVIEWER_NPUB)
- const reviewer=!!(key&&id&&await db.prepare('SELECT 1 FROM reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,key,Date.now()).first())
+ const activeKey=env.CARACAS_REVIEWER_NPUB?await signedKey(env,id):null
+ const reviewer=await campaignReviewer(env,id,activeKey)
+ if(op==='review'&&['GET','POST'].includes(req.method)&&!reviewer)fail(activeKey?403:401,'Sign in as the testimonial reviewer.')
  if(req.method==='GET'&&op==='video'){
   const ref=new URL(req.url).searchParams.get('id')
   if(!reviewer||!ref||!await db.prepare("SELECT 1 FROM impression_answers WHERE id=? AND answer='video:v1'").bind(ref).first())fail(404,'Video unavailable.')
@@ -49,14 +50,26 @@ export async function impressions(req,env,{id,json,fail,body,wait}){
    await track('received')
   }else if(!id)fail(401,'Start a session first.')
   else if(op==='review'){
-   if(!reviewer)fail(403,'Sign in as Leo to review.')
    const x=await body(req,10000)
-   if(!['accepted','declined'].includes(x.state)||typeof x.id!=='string')fail(400,'Invalid decision.')
-   await db.prepare("UPDATE impression_answers SET state=? WHERE id=? AND state='pending' AND worker!=?").bind(x.state,x.id,id).run()
+   if(!['accepted','declined'].includes(x.state)||typeof x.id!=='string'||!x.id||x.id.length>128)fail(400,'Invalid decision.')
+   // The database credits Earnings in this same write. A retried request may
+   // acknowledge the recorded decision, but must never apply it a second time.
+   const saved=await db.prepare(`UPDATE impression_answers SET state=? WHERE id=? AND state='pending' AND worker!=?
+    AND (?='declined' OR EXISTS(SELECT 1 FROM impression_price p JOIN impression_deposit d ON d.amount=5*p.unit WHERE d.state='funded' AND p.id=1))
+    RETURNING id`).bind(x.state,x.id,id,x.state).first()
+   if(!saved){
+    const current=await db.prepare('SELECT worker,state FROM impression_answers WHERE id=?').bind(x.id).first()
+    if(!current)fail(404,'Submission unavailable.')
+    if(current.worker===id)fail(403,'You cannot review your own submission.')
+    if(current.state==='pending')fail(503,'The reward could not be credited. The submission is still pending.')
+    if(current.state!==x.state)fail(409,'This submission already has a different decision.')
+   }
   }else fail(404,'Not found.')
- }else if(req.method!=='GET'||!['','fund'].includes(op))fail(404,'Not found.')
+ }else if(req.method!=='GET'||!['','fund','review'].includes(op))fail(404,'Not found.')
  const d=await db.prepare('SELECT state,amount,invoice,expiry FROM impression_deposit').first(),funded=d?.state==='funded'
  if(op==='fund')return json({funded,total:d?.amount,expiry:d?.expiry,invoice:d?.state==='open'&&d.expiry>Date.now()/1000?d.invoice:null})
  const count=await db.prepare("SELECT count(*) n FROM impression_answers WHERE state!='declined'").first('n')
- return json({funded,remaining:funded?5-count:0,reward:d?d.amount/5:null,mine:id?await db.prepare('SELECT state FROM impression_answers WHERE worker=?').bind(id).first('state'):null,reviewer,queue:reviewer?(await db.prepare("SELECT id,answer FROM impression_answers WHERE state='pending' ORDER BY at").all()).results:[]})
+ const queue=reviewer?(await db.prepare(`SELECT id,answer,at,worker!=? AS canReview FROM impression_answers
+  WHERE state='pending' AND (?=0 OR answer='video:v1') ORDER BY at,id`).bind(id,Number(op==='review')).all()).results.map(r=>({...r,canReview:!!r.canReview})):[]
+ return json({funded,remaining:funded?5-count:0,reward:d?d.amount/5:null,mine:id?await db.prepare('SELECT state FROM impression_answers WHERE worker=?').bind(id).first('state'):null,reviewer,queue})
 }

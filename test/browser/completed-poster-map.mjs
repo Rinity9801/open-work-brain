@@ -16,6 +16,7 @@ import worker from '../../src/worker.js'
 import {activateWalletLimit,campaignCheckout,campaignCredit} from '../../src/campaign-pay.js'
 import {Fake} from '../helpers/cashu.mjs'
 import {dbFixture,exchange} from '../helpers/campaign-ledger.mjs'
+import {checkOtherTestimonialRole,seedTestimonialReview,testTestimonialReview} from './testimonial-review-flow.mjs'
 
 // The simulated mint supplies its own transport. Reject any accidental external Worker request.
 globalThis.fetch=async()=>{throw new Error('Outbound network disabled in the map fixture')}
@@ -54,6 +55,7 @@ async function fixture(){
  // A worldwide completion unrelated to this campaign must never reach the scoped map.
  d.prepare("INSERT INTO submissions(id,worker,mission,amount,stamp,body,hash) SELECT 'unrelated','b',id,reward,1,?,'unrelated' FROM missions WHERE id='place'").run(JSON.stringify({position:{lat:51.5,lng:-0.12}}))
  d.exec("UPDATE submissions SET state='accepted' WHERE id='unrelated'")
+ await seedTestimonialReview(env,d,mint,options)
  // The ledger helper returns a sqlite run result. Production D1 wraps it in meta.
  env.DB={...db,prepare(sql){const q=db.prepare(sql)
   function wrap(query){return {...query,bind:(...v)=>wrap(query.bind(...v)),run:()=>({meta:query.run()})}}
@@ -71,7 +73,7 @@ async function serve(env){
   if(p.startsWith('/api/')){
    const chunks=[];for await(const b of req)chunks.push(b)
    const method=req.method
-   if(method!=='GET')assert(['POST /api/session','POST /api/nostr/challenge','POST /api/nostr/login','POST /api/caracas/review'].includes(method+' '+p),'unexpected write '+method+' '+p)
+   if(method!=='GET')assert(['POST /api/session','POST /api/nostr/challenge','POST /api/nostr/login','POST /api/caracas/review','POST /api/impressions/review'].includes(method+' '+p),'unexpected write '+method+' '+p)
    const response=await worker.fetch(new Request(url,{method,headers:{...req.headers,'x-ow-work-enabled':'yes'},body:chunks.length?Buffer.concat(chunks):undefined}),env)
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return
   }
@@ -121,6 +123,7 @@ async function testRole(browser,engine,role,origin,{deep=false}={}){
   assert.equal(await worldLink.count(),role==='world'?1:0);assert.equal(await jobs.count(),role==='world'?1:0)
   assert.equal(await link.count(),role==='leo'?1:0)
   assert(!seen.some(r=>r.status>=500),'unexpected server error during sign-in')
+  if(role!=='leo')await checkOtherTestimonialRole(ctx,page,origin)
   if(role==='leo'){
    assert.equal(await link.innerText(),label)
    const rect=await link.boundingBox();assert(rect&&rect.y>=0&&rect.y+rect.height<=page.viewportSize().height&&rect.height>=44,'map link should be visible at a finger-friendly size')
@@ -252,6 +255,6 @@ for(const engine of (process.env.MAP_ENGINES||'webkit,chromium').split(',')){
  const {env,d}=await fixture(),server=await serve(env)
  try{
   const browser=await pw[engine].launch({headless:true,executablePath:process.env[engine.toUpperCase()+'_BIN']})
-  try{for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerBookmark(browser,engine,server.origin);await testReviewerInbox(browser,engine,server.origin,d)}finally{await browser.close()}
+  try{for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerBookmark(browser,engine,server.origin);await testReviewerInbox(browser,engine,server.origin,d);await testTestimonialReview({browser,engine,device:pw.devices[profiles[engine].device],locale:profiles[engine].locale,origin:server.origin,d,sign:event=>sign(event,keys.leo)})}finally{await browser.close()}
  }finally{await server.close();d.close()}
 }

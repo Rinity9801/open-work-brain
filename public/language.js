@@ -1,5 +1,28 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
 const pairs = `Map of completed posters in Venezuela. Drag or use arrow keys to move, scroll or + and − to zoom.|Mapa de afiches completados en Venezuela. Arrastra o usa las flechas para moverte y usa la rueda o los botones + y − para cambiar el zoom.
+Review testimonials|Revisar testimonios
+Review testimonials · OpenWork|Revisar testimonios · OpenWork
+Video testimonials|Testimonios en vídeo
+Loading testimonials…|Cargando testimonios…
+1 submission to review|1 envío por revisar
+{n} submissions to review|{n} envíos por revisar
+You’re all caught up. New videos will appear here.|No quedan vídeos por revisar. Los próximos aparecerán aquí.
+Video testimonial|Testimonio en vídeo
+Play testimonial|Reproducir testimonio
+Can’t play this video here?|¿No se reproduce el vídeo aquí?
+Open original video|Abrir el vídeo original
+You can’t review your own submission.|No puedes revisar tu propio envío.
+{n} sats on approval|{n} sats al aprobar
+Decline|Rechazar
+Decline this submission without crediting the worker?|¿Rechazar este envío sin abonar la recompensa?
+Confirm decline|Confirmar rechazo
+Could not load the review queue.|No se pudieron cargar los envíos pendientes.
+Saving decision…|Guardando la decisión…
+Approved. The reward is in the worker’s Earnings.|Aprobado. La recompensa ya está en las Ganancias de la persona que hizo el trabajo.
+Submission declined.|Envío rechazado.
+Unable to save this decision.|No se pudo guardar esta decisión.
+This submission has already been reviewed.|Este envío ya se revisó.
+Could not confirm your decision. Check the refreshed queue before trying again.|No se pudo confirmar tu decisión. Comprueba la lista actualizada antes de volver a intentarlo.
 Delete task|Eliminar tarea
 Sign in with the admin Nostr account to delete a task.|Inicia sesión con la cuenta Nostr de administración para eliminar una tarea.
 Delete this task?|¿Eliminar esta tarea?

@@ -270,6 +270,7 @@ export async function showJobAdmin(root,id,{api,active}) {
   const header=el('section',undefined,'rv-detail-card'),type=el('span',kinds[job.kind],'rv-job-kind');type.prepend(typeIcon(job.kind));
   const tags=el('div',undefined,'rv-job-meta');tags.append(type,badge(job.state));if(job.removed&&job.state!=='removed')tags.append(badge('removed'));
   const actions=el('div',undefined,'rv-actions');if(!job.removed)actions.append(withIcon(link('View job',jobLink(job),'rv-primary'),'arrow',true));
+  if(job.id==='first-impressions')actions.append(link('Review testimonials','#testimonial-reviews','rv-quiet'));
   if(job.kind==='campaign')actions.append(link('Campaign reviewer dashboard','#poster-dashboard','rv-quiet'));
   if(job.canRemove===true&&!job.removed&&(job.kind==='marketplace'||job.kind==='poster_job')){
    const initiate=button('Delete task',()=>{

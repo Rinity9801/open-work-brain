@@ -639,6 +639,75 @@ function impressionUpload(panel,heading,g,d){
  }
 }
 
+async function testimonialReviews(g){
+ const current=()=>active(g),signIn='/league?from=testimonial-reviews#signin'
+ document.title='Review testimonials · OpenWork'
+ const page=el('div',null,'testimonial-reviews'),header=el('header',null,'tr-heading')
+ const title=el('h1','Review testimonials'),message=el('p',null,'tr-message')
+ message.setAttribute('role','status');message.tabIndex=-1
+ const body=el('section',null,'tr-body')
+ header.append(el('p','Task 2 · Leo L.','impression-byline'),title)
+ page.append(a('Back to profile','/league#you','back'),header,message,body);root.replaceChildren(page)
+ let busy=false
+ function gated(status){
+  const denied=status===403,actions=el('div',null,'tr-actions')
+  actions.append(a(denied?'Sign in with another account':'Sign in with Nostr',signIn,'action'))
+  body.replaceChildren(el('h2','Reviewer access'),el('p','Use the Nostr account assigned to this campaign.'),actions)
+ }
+ function queue(data){
+  if(data?.reviewer!==true||!Array.isArray(data.queue)||!data.queue.every(x=>x?.answer==='video:v1'&&idOK(x.id)&&typeof x.canReview==='boolean'))throw Error('Queue unavailable')
+  const top=el('div',null,'tr-toolbar'),count=el('h2',data.queue.length===1?'1 submission to review':data.queue.length+' submissions to review')
+  top.append(count,button('Refresh',()=>load(),true));body.replaceChildren(top)
+  if(!data.queue.length){body.append(el('p','You’re all caught up. New videos will appear here.','tr-empty'));return}
+  const list=el('ol',null,'tr-list')
+  for(const item of data.queue){
+   const row=el('li',null,'tr-item'),label=el('div',null,'tr-label')
+   label.append(el('h3','Video testimonial'))
+   const date=new Date(item.at)
+   if(Number.isFinite(item.at)&&Number.isFinite(date.getTime())){const t=el('time',date.toLocaleString());t.dateTime=date.toISOString();t.dataset.localMinute='';label.append(t)}
+   row.append(label)
+    const url='/api/impressions/video?id='+encodeURIComponent(item.id),v=el('video'),fallback=el('p',null,'tr-playback')
+    v.controls=true;v.playsInline=true;v.preload='none';v.src=url;v.setAttribute('aria-label','Play testimonial')
+    const original=a('Open original video',url,'small-link');original.target='_blank';original.rel='noreferrer'
+    fallback.append(el('span','Can’t play this video here?'),document.createTextNode(' '),original);fallback.hidden=true
+    v.addEventListener('error',()=>{fallback.hidden=false});row.append(v,fallback)
+   if(!item.canReview){row.append(el('p','You can’t review your own submission.','hint'));list.append(row);continue}
+   const choices=el('div',null,'tr-actions'),confirmation=el('div',null,'tr-confirm')
+   const approve=button('Approve and credit',()=>decide(item.id,'accepted'))
+   const decline=button('Decline',()=>{choices.hidden=true;confirmation.hidden=false;cancel.focus()},true)
+   const cancel=button('Cancel',()=>{choices.hidden=false;confirmation.hidden=true;decline.focus()},true)
+   confirmation.hidden=true
+   confirmation.append(el('p','Decline this submission without crediting the worker?'),cancel,button('Confirm decline',()=>decide(item.id,'declined'),true))
+   choices.append(approve,decline)
+   if(Number.isSafeInteger(data.reward)&&data.reward>0)row.append(el('p',data.reward.toLocaleString('en-US')+' sats on approval','tr-reward'))
+   row.append(choices,confirmation);list.append(row)
+  }
+  body.append(list)
+ }
+ function lock(value){for(const b of body.querySelectorAll('button'))b.disabled=value;body.setAttribute('aria-busy',String(value))}
+ async function load(note=''){
+  if(!current()||busy)return;busy=true
+  message.textContent=note;body.replaceChildren(el('p','Loading testimonials…','hint'));lock(true)
+  try{const result=await api('impressions/review');if(current())queue(result)}
+  catch(e){if(current()){if(e.status===401||e.status===403)gated(e.status);else body.replaceChildren(el('p','Could not load the review queue.'),button('Try again',()=>load(note),true))}}
+  finally{busy=false;if(current())lock(false)}
+ }
+ async function decide(id,state){
+  if(!current()||busy)return;busy=true;lock(true);message.textContent='Saving decision…'
+  let unknown=false
+  try{
+   const data=await api('impressions/review',{id,state});if(!current())return
+   if(!Array.isArray(data?.queue)||data.queue.some(x=>x.id===id))throw Error('Unconfirmed')
+   queue(data);message.textContent=state==='accepted'?'Approved. The reward is in the worker’s Earnings.':'Submission declined.'
+  }catch(e){
+   if(!current())return
+   if(e.status===401||e.status===403){gated(e.status);message.textContent='Unable to save this decision.'}
+   else{unknown=true;message.textContent=e.status===409?'This submission has already been reviewed.':'Could not confirm your decision. Check the refreshed queue before trying again.'}
+  }finally{busy=false;if(current()){lock(false);if(unknown)await load(message.textContent);if(current())message.focus({preventScroll:true})}}
+ }
+ await load()
+}
+
 async function impressionPage(g,funding){
  let box,title,participantView=!funding,departed=false
  const leavingForm=()=>{departed=true}
@@ -661,8 +730,7 @@ async function impressionPage(g,funding){
  if(d?.reviewer)participantView=false
  if(typeof d?.funded!=='boolean'||!Number.isInteger(d.remaining)||d.remaining<0)throw Error('Could not load the video job. Try again.')
  clear(box)
- const msg=el('p');msg.setAttribute('role','status')
- if(d.reviewer){title.textContent='Video testimonials';box.append(msg);for(const item of d.queue){const row=card();if(item.answer==='video:v1'){const v=el('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.className='campaign-video';v.src='/api/impressions/video?id='+encodeURIComponent(item.id);row.append(v)}else row.append(el('p',item.answer));for(const [label,state] of [['Approve and credit','accepted'],['Decline','declined']])row.append(button(label,async()=>{try{await api('impressions/review',{id:item.id,state});render()}catch(e){msg.textContent=errMsg(e)}}));box.append(row)}msg.textContent=d.queue.length?'Responses awaiting review':'No responses awaiting review.';return}
+ if(d.reviewer){title.textContent='Video testimonials';box.append(actionLink('Review testimonials','#testimonial-reviews'));return}
  if(impressionStates.has(d.mine)||!d.funded||!d.remaining){impressionResult(box,title,d);return}
  impressionUpload(box,title,g,d)
  }catch(e){
@@ -676,5 +744,5 @@ async function impressionPage(g,funding){
 
 function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id,source]=location.hash.replace(/^#/,'').split('/');
  root.classList.toggle('job-detail',['task','first-impressions','caracas-posters','caracas-demo','leo-caracas','room'].includes(route));
- if(route==='venue-test'){const key=id;if(key)history.replaceState(null,'',location.pathname+location.search+'#venue-test');presentation(root,'venue-test',{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn,key})}else if(route==='first-impressions'||route==='fund-first-impressions')impressionPage(g,route==='fund-first-impressions');else if(['room','room-screen','poster-dashboard','poster-map'].includes(route))presentation(root,route,{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn});else if(route==='admin')showJobAdmin(root,id,{api,active:()=>active(g)});else if(route==='work')deck(g);else if(route==='tasks')tasks(g);else if(route==='post')post(g,id);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,{...options,key:null})}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id&&id!=='manage')history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g,source==='jobs');else {if(['practice-job','demo'].includes(route))history.replaceState(null,'',location.pathname+location.search+'#home');deck(g)}root.focus({preventScroll:true});window.scrollTo(0,0)}
+ if(route==='venue-test'){const key=id;if(key)history.replaceState(null,'',location.pathname+location.search+'#venue-test');presentation(root,'venue-test',{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn,key})}else if(route==='testimonial-reviews')testimonialReviews(g);else if(route==='first-impressions'||route==='fund-first-impressions')impressionPage(g,route==='fund-first-impressions');else if(['room','room-screen','poster-dashboard','poster-map'].includes(route))presentation(root,route,{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn});else if(route==='admin')showJobAdmin(root,id,{api,active:()=>active(g)});else if(route==='work')deck(g);else if(route==='tasks')tasks(g);else if(route==='post')post(g,id);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,{...options,key:null})}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id&&id!=='manage')history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g,source==='jobs');else {if(['practice-job','demo'].includes(route))history.replaceState(null,'',location.pathname+location.search+'#home');deck(g)}root.focus({preventScroll:true});window.scrollTo(0,0)}
 setupLanguage();refreshAccount().catch(()=>{});window.addEventListener('hashchange',render);window.addEventListener('pageshow',e=>{if(e.persisted){refreshAccount().catch(()=>{});render()}});window.addEventListener('pagehide',()=>stopPolling());render();

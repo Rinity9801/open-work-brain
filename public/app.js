@@ -53,14 +53,14 @@ function earnings(s,w,id){const c=box();c.id='earnings';c.append(node('span','EA
 function signInReturn(){
  if(location.hash!=='#signin')return null;
  const from=new URLSearchParams(location.search).get('from');
- return from==='task-map'?'/dashboard':from==='poster-dashboard'?'/#poster-dashboard':from==='poster-map'?'/#poster-map':from==='planner-brief'?'/planner#brief':from==='planner'?'/planner':null;
+ return from==='task-map'?'/dashboard':from==='poster-dashboard'?'/#poster-dashboard':from==='poster-map'?'/#poster-map':from==='testimonial-reviews'?'/#testimonial-reviews':from==='planner-brief'?'/planner#brief':from==='planner'?'/planner':null;
 }
 async function render(t=tab){
  const toEarnings=t==='Earnings';if(toEarnings)t='You';
  closeCamera();const id=++epoch;tab=t;H.textContent=t;V.replaceChildren();N.textContent='';for(const b of $('nav').children)b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
  try{const auth=await account().catch(()=>({signedIn:false,taskMap:false}));if(epoch!==id)return;
  if(t==='Sign in with Nostr'||!auth.signedIn){
-  const reviewSignIn=signInReturn()==='/#poster-dashboard',worldSignIn=signInReturn()==='/dashboard';
+  const reviewSignIn=['/#poster-dashboard','/#testimonial-reviews'].includes(signInReturn()),worldSignIn=signInReturn()==='/dashboard';
   if(auth.signedIn&&(!reviewSignIn||auth.campaignMap)&&(!worldSignIn||auth.taskMap)){location.replace(signInReturn()||'#you');return}
   H.textContent='Sign in with Nostr';const c=box(),panel=node('div',undefined,'profile-signer'),message=node('p');message.setAttribute('role','status')
   const go=btn('Sign in with Nostr',start);async function start(){
@@ -88,6 +88,7 @@ async function render(t=tab){
   if(auth.campaignMap){
    const review=node('a','Poster campaign dashboard','action');
    review.href='/#poster-dashboard';links.append(review);
+   const videos=node('a','Review testimonials','action secondary');videos.href='/#testimonial-reviews';links.append(videos);
    const map=node('a','Completed poster map','action secondary');
    map.href='/#poster-map';links.append(map);
   }
