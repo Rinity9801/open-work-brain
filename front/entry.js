@@ -3,6 +3,15 @@ const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-con
 const res=(body,status,type,extra={})=>new Response(body,{status,headers:{...headers,'content-type':type,...extra}})
 const valid=(v,key)=>typeof key==='string'&&key.length===64&&v===key
 const landingAssets=new Set(['/about','/about/','/about/landing.css','/about/landing.js','/about/media/fieldwork.webp','/about/media/geist.woff2','/about/media/Geist-OFL.txt'])
+// The Venezuela invite is the job board under the campaign's own link preview. Apps that show a preview read only the
+// page at this path (they never see a #fragment), so its tags replace the board's; public/market.js then opens the campaign.
+const invitePreview=`<!-- preview --><meta name="description" content="Haz un afiche, pégalo en una pared que dé a la calle y envía una foto desde OpenWork. Por cada afiche aprobado recibes el equivalente a US$1 en bitcoin por Lightning, hasta US$5 por persona."><meta property="og:site_name" content="OpenWork"><meta property="og:type" content="website"><meta property="og:locale" content="es_VE"><meta property="og:url" content="https://brain.openwork.works/join/venezuela"><meta property="og:title" content="Coloca un afiche por la libertad de los presos políticos"><meta property="og:description" content="Haz un afiche, pégalo en una pared que dé a la calle y envía una foto desde OpenWork. Por cada afiche aprobado recibes el equivalente a US$1 en bitcoin por Lightning, hasta US$5 por persona."><meta property="og:image" content="https://brain.openwork.works/preview-venezuela.jpg?v=1"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Un afiche escrito a mano que dice «Libertad para presos políticos», junto al título de la campaña."><meta name="twitter:card" content="summary_large_image"><!-- /preview -->`
+async function invitePage(r){
+ if(!r.ok||!(r.headers.get('content-type')||'').startsWith('text/html'))return r
+ const page=(await r.text()).replace(/<!-- preview -->[\s\S]*?<!-- \/preview -->/,()=>invitePreview),h=new Headers(r.headers)
+ for(const k of ['content-length','content-encoding','etag'])h.delete(k)
+ return new Response(page,{status:r.status,headers:h})
+}
 const readInvite=p=>p==='/join/caracas'||p==='/join/caracas/'||p==='/join/venezuela'||p==='/join/venezuela/'
 export default {async fetch(request,env) {
  const u=new URL(request.url)
@@ -17,15 +26,17 @@ export default {async fetch(request,env) {
    if(request.headers.get('origin')!==u.origin||(request.headers.has('content-length')&&Number(request.headers.get('content-length'))!==64)||!valid(await request.text(),env.PILOT_TOKEN))return res('Invalid invite',403,'text/plain')
    return res('Ready',200,'text/plain',{'set-cookie':'__Host-ow_pilot='+env.PILOT_TOKEN+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400'})
  }
- if(readInvite(u.pathname)&&['GET','HEAD'].includes(request.method))return new Response(null,{status:302,headers:{location:'/#caracas-posters','cache-control':'no-store'}})
+ const invite=readInvite(u.pathname)&&['GET','HEAD'].includes(request.method)
+ if(invite)u.pathname='/'
  const pilot=valid((request.headers.get('cookie')||'').match(/(?:^|;\s*)__Host-ow_pilot=([a-f\d]{64})(?:;|$)/)?.[1],env.PILOT_TOKEN)||valid(request.headers.get('x-ow-pilot'),env.PILOT_TOKEN)
  const paid=pilot||env.OPEN_FOR_WORK==='yes',read=['GET','HEAD'].includes(request.method);
- const publicAssets=new Set(['/','/league','/league/','/poster-ui.js','/presentation.js','/job-admin.js','/poster-map.js','/campaign-ui.js','/language.js','/poster-geo.js','/poster-map.css','/vendor/leaflet/map.js','/vendor/leaflet/leaflet.css','/vendor/leaflet/LICENSE.txt','/caracas-roads.json','/caracas-poster.png','/afiche-libertad.jpg','/caracas-brief.mp4','/caracas-brief.jpg','/testimonial-selfie.webp','/venezuela-data.js','/caracas-invite.png','/poster-map-sources.txt','/caracas-boundary-data.js','/caracas-boundary-license.txt','/market.js','/market.css','/header.css','/header-menu.js','/planner','/planner/','/planner.css','/planner.js','/account.js','/dashboard','/task-map.css','/task-map.js','/task-bounds.js','/world-outline.js','/venezuela-map.js','/vendor/primal/primal.js','/market-qr.js','/market-qr-LICENSE.txt','/app.js','/invoice.js','/withdraw.js','/vendor/jsqr/jsQR.js','/style.css','/location.js','/venue.js','/quality.js']);
+ const publicAssets=new Set(['/','/league','/league/','/poster-ui.js','/presentation.js','/job-admin.js','/poster-map.js','/campaign-ui.js','/language.js','/poster-geo.js','/poster-map.css','/vendor/leaflet/map.js','/vendor/leaflet/leaflet.css','/vendor/leaflet/LICENSE.txt','/caracas-roads.json','/caracas-poster.png','/afiche-libertad.jpg','/caracas-brief.mp4','/caracas-brief.jpg','/testimonial-selfie.webp','/venezuela-data.js','/caracas-invite.png','/preview-openwork.jpg','/preview-league.jpg','/preview-venezuela.jpg','/poster-map-sources.txt','/caracas-boundary-data.js','/caracas-boundary-license.txt','/market.js','/market.css','/header.css','/header-menu.js','/planner','/planner/','/planner.css','/planner.js','/account.js','/dashboard','/task-map.css','/task-map.js','/task-bounds.js','/world-outline.js','/venezuela-map.js','/vendor/primal/primal.js','/market-qr.js','/market-qr-LICENSE.txt','/app.js','/invoice.js','/withdraw.js','/vendor/jsqr/jsQR.js','/style.css','/location.js','/venue.js','/quality.js']);
  const privateOps=/^\/api\/(?:review|place-review)(?:\/|$)|^\/api\/wallet\/(?:fund|sync|check)$/.test(u.pathname);
  if(privateOps&&!pilot)return res('Not found',404,'text/plain');
  const browse=(['/api/task-map','/api/caracas/completed-map','/api/caracas/dashboard'].includes(u.pathname)&&request.method==='GET')||read&&(landingAssets.has(u.pathname)||publicAssets.has(u.pathname)||['/api/planner/availability','/api/nostr/status','/api/status','/api/ranks','/api/league','/api/me','/api/admin/jobs','/api/market','/api/caracas','/api/caracas/demo-status','/api/caracas/room'].includes(u.pathname)||/^\/api\/market\/[a-f0-9-]{36}(?:\/(?:media|work|proof\/[a-f0-9-]{36}))?$/.test(u.pathname)||/^\/api\/caracas\/gallery(?:\/[a-f0-9-]{36})?$/.test(u.pathname)||/^\/api\/caracas\/proof\/[a-f0-9-]{36}$/.test(u.pathname));
  if(!paid&&!browse)return res(JSON.stringify({error:'Paid work is not open yet.'}),503,'application/json',{'retry-after':'60'})
  if(u.pathname==='/')u.pathname='/market';else if(['/league','/league/'].includes(u.pathname))u.pathname='/';
  const pass=new Request(u,request);pass.headers.delete('x-ow-pilot');pass.headers.set('x-ow-work-enabled',paid?'yes':'no');pass.headers.set('cookie',(pass.headers.get('cookie')||'').split(';').filter(x=>!x.trim().startsWith('__Host-ow_pilot=')).join(';'))
- return env.BRAIN.fetch(pass)
+ const r=await env.BRAIN.fetch(pass)
+ return invite?invitePage(r):r
 }};

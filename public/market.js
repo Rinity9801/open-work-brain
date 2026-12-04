@@ -5,6 +5,8 @@ import {showJobAdmin} from './job-admin.js';
 import {setupLanguage} from './language.js';
 import {posterAvailability,campaignVideo,showCampaign,showDemoFunding} from './campaign-ui.js';
 import {posterEditor,posterBrief,proofList,placementCamera,shareTask} from './poster-ui.js';
+// /join/venezuela serves this page with the campaign's link preview (front/entry.js): open the campaign it invites to.
+if(/^\/join\/(?:venezuela|caracas)\/?$/.test(location.pathname))history.replaceState(null,'','/#caracas-posters');
 // All money amounts and task states are confirmed by the Worker. Rendering a QR never publishes a task.
 const root=document.querySelector('#content');
 const homeHeading=root.querySelector('.deck-intro'),homePageTitle=document.title;
