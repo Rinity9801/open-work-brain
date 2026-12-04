@@ -9,6 +9,7 @@ import {locationResult,placeReview} from './place-review.js'
 import {forge} from './forge.js'
 import {funding} from './funding.js'
 import {league} from './league.js'
+import {taskMap} from './task-map.js'
 const json=(o,status=200,headers={})=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const hash=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof x==='string'?new TextEncoder().encode(x):x)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -105,6 +106,7 @@ export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env
  }
  if(p.startsWith('/api/review/')){
   if(!env.REVIEW_TOKEN||req.headers.get('authorization')!=='Bearer '+env.REVIEW_TOKEN)fail(403,'Private review.');
+  if(p==='/api/review/task-map'&&method==='GET')return json(await taskMap(db));
   if(p==='/api/review/queue'&&method==='GET')return json((await db.prepare("SELECT id,mission,amount,stamp,body FROM submissions WHERE state='pending' AND mission IN ('place','book','nuance') ORDER BY stamp LIMIT 20").all()).results);
   let match=p.match(/^\/api\/review\/([\da-f-]{36})\/(photo|accept|decline)$/);
   if(match&&match[2]==='photo'&&method==='GET'){const b=await db.prepare('SELECT photo FROM submissions WHERE id=?').bind(match[1]).first('photo');if(!b)fail(404,'No photo.');return new Response(new Uint8Array(b),{headers:{'content-type':'image/jpeg','cache-control':'no-store','x-content-type-options':'nosniff'}})}

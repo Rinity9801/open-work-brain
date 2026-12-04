@@ -137,6 +137,7 @@ OpenWork · Local jobs|OpenWork · Trabajos locales
 OpenWork home|Inicio de OpenWork
 Post a Task|Publicar tarea
 More ways to work|Más formas de trabajar
+Task map|Mapa de tareas
 FREEDOM TO EARN|LIBERTAD PARA GANAR
 Swipe right to accept or left to pass.|Desliza a la derecha para aceptar o a la izquierda para pasar.
 PREPAID JOB|TRABAJO PREPAGADO
