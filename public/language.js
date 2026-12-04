@@ -212,14 +212,13 @@ Withdraw from Earnings. If you use Binance, you can send the bitcoin there using
 Funded posters: {n}. Approved: {n}.|Afiches financiados: {n}. Aprobados: {n}.
 US$1 per approved poster. Currently funded: {n}.|US$1 por afiche aprobado. Afiches financiados por ahora: {n}.
 Task 2 · Record a video testimonial|Tarea 2 · Graba un video testimonial
-After you’ve received your payment, record a short video about what it was like to receive the job, complete it and get paid from your phone. Tell it in your own words.|Una vez que hayas cobrado, graba un video corto contando cómo fue recibir la tarea, completarla y cobrar desde tu teléfono. Cuéntalo con tus propias palabras.
 One video per person. Honest feedback earns the same US$1. We’ll ask your permission before featuring your video and identify it as a paid testimonial.|Un video por persona. Recibirás el mismo US$1 por una opinión sincera. Si queremos publicar tu video, primero te pediremos permiso y diremos que es un testimonio pagado.
 Leo L. · US$1 per approved video · 5 spots|Leo L. · US$1 por video aprobado · 5 cupos
 Share your video|Comparte tu video
 Share your video · OpenWork|Comparte tu video · OpenWork
 Task 2 · Leo L.|Tarea 2 · Leo L.
 Loading job…|Cargando trabajo…
-After you get paid, tell us how you got the job, did the work and received your payment on your phone.|Después de cobrar, cuéntanos cómo recibiste la tarea, la hiciste y cobraste desde tu teléfono.
+After you put up the poster, send us a video about your experience using the app.|Después de poner el afiche, pásanos un vídeo de cómo fue tu experiencia con la aplicación.
 US$1 per approved video|US$1 por video aprobado
 Your video|Tu video
 MP4, MOV, WebM or 3GP · Up to 96 MiB|MP4, MOV, WebM o 3GP · Hasta 96 MiB
@@ -257,7 +256,7 @@ You can submit a video once Leo funds this job.|Podrás enviar tu video cuando L
 Record a video|Grabar un video
 Submit video|Enviar video
 Or choose an MP4 or MOV (up to 32 MiB)|O elige un MP4 o MOV (hasta 32 MiB)
-Five paid video spots. Tell us how you completed the job and got paid from your phone.|Cinco cupos para videos pagados. Cuenta cómo completaste la tarea y cobraste desde tu teléfono.
+Five paid video spots. After you put up the poster, send us a video about your experience using the app.|Cinco cupos para videos pagados. Después de poner el afiche, pásanos un vídeo de cómo fue tu experiencia con la aplicación.
 Browse jobs|Explorar trabajos
 Previous|Anterior
 Next|Siguiente

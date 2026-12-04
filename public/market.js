@@ -331,7 +331,7 @@ async function deck(g){
   if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
   if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
  }
- {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,placementsRemaining:campaign.placementsRemaining,title:'Coloca un afiche por la libertad de los presos políticos',details:'La meta es pegar hasta 250 afiches en Venezuela antes de las 2:00 p. m., hora de Caracas. Máximo cinco por persona.'}]:[]),...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Five paid video spots. Tell us how you completed the job and got paid from your phone.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
+ {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,placementsRemaining:campaign.placementsRemaining,title:'Coloca un afiche por la libertad de los presos políticos',details:'La meta es pegar hasta 250 afiches en Venezuela antes de las 2:00 p. m., hora de Caracas. Máximo cinco por persona.'}]:[]),...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Five paid video spots. After you put up the poster, send us a video about your experience using the app.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
  show()
 }
 const impressionTitle='Task 2 · Record a video testimonial'
@@ -372,7 +372,7 @@ function impressionResult(panel,heading,d,focus=false){
 function impressionUpload(panel,heading,g,d){
  const meta=el('div',undefined,'impression-meta')
  meta.append(el('strong','US$1 per approved video'),el('span',d.remaining+' of 5 spots available'))
- const prompt=el('p','After you get paid, tell us how you got the job, did the work and received your payment on your phone.','impression-prompt')
+ const prompt=el('p','After you put up the poster, send us a video about your experience using the app.','impression-prompt')
  panel.before(prompt,meta)
  const title=el('h2','Your video'),hint=el('p','MP4, MOV, WebM or 3GP · Up to 96 MiB','impression-note');title.tabIndex=-1
  const choices=el('div',undefined,'impression-choices');choices.id='impression-choices'

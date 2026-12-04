@@ -29,3 +29,13 @@ test('the landing headline matches the app and both task buttons translate back 
  }
  assert.equal(translate('Publicar tarea','en'),'Post a Task')
 })
+
+test('testimonial card and upload prompt describe putting up the poster in both languages',()=>{
+ const source=readFileSync(new URL('../public/market.js',import.meta.url),'utf8')
+ const en='After you put up the poster, send us a video about your experience using the app.'
+ const es='Después de poner el afiche, pásanos un vídeo de cómo fue tu experiencia con la aplicación.'
+ for(const [english,spanish] of [[en,es],['Five paid video spots. '+en,'Cinco cupos para videos pagados. '+es]]){
+  assert.ok(source.includes("'"+english+"'"));assert.equal(translate(english,'es'),spanish);assert.equal(translate(spanish,'en'),english)
+ }
+ assert.equal(translate('US$1 per approved video','es'),'US$1 por video aprobado')
+})
