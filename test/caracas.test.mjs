@@ -417,11 +417,29 @@ test('Private capture status offers retries only after the cooldown or stale loc
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })
 
-test('one personal sign-in opens the assigned campaign dashboard, proofs, review queue and coarse map only',async()=>{
- const {raw,env,send,fund}=setup(),{schnorr}=await import('@noble/curves/secp256k1.js'),{bech32}=await import('@scure/base')
+async function reviewerRequests(env){
+ const {schnorr}=await import('@noble/curves/secp256k1.js'),{bech32}=await import('@scure/base')
  const {default:worker}=await import('../src/worker.js')
- const leo=schnorr.utils.randomSecretKey(),admin=schnorr.utils.randomSecretKey(),other=schnorr.utils.randomSecretKey()
- const npub=secret=>bech32.encode('npub',bech32.toWords(schnorr.getPublicKey(secret)))
+ const makeKey=()=>schnorr.utils.randomSecretKey(),npub=key=>bech32.encode('npub',bech32.toWords(schnorr.getPublicKey(key)))
+ const origin='https://local.test'
+ const api=(path,cookie='',data,method=data?'POST':'GET')=>worker.fetch(new Request(origin+'/api/'+path,{method,
+  headers:{cookie,origin,'content-type':'application/json','x-ow-work-enabled':'yes'},body:data?JSON.stringify(data):undefined}),env)
+ async function session(){return (await api('session','',{})).headers.get('set-cookie').split(';')[0]}
+ async function login(cookie,secret,type='nostr',expected=200){
+  const prefix=type==='nostr'?'nostr/':'caracas/reviewer-'
+  const event=await(await api(prefix+'challenge',cookie,{})).json()
+  event.pubkey=Buffer.from(schnorr.getPublicKey(secret)).toString('hex')
+  event.id=createHash('sha256').update(JSON.stringify([0,event.pubkey,event.created_at,event.kind,event.tags,event.content])).digest('hex')
+  event.sig=Buffer.from(schnorr.sign(Buffer.from(event.id,'hex'),secret)).toString('hex')
+  assert.equal((await api(prefix+'login',cookie,{event})).status,expected)
+ }
+ const who=cookie=>api('nostr/status',cookie).then(r=>r.json()),map=cookie=>api('caracas/completed-map',cookie)
+ return {api,session,login,who,map,makeKey,npub}
+}
+
+test('one personal sign-in opens the assigned campaign dashboard, proofs, review queue and coarse map only',async()=>{
+ const {raw,env,send,fund}=setup(),{api,session,login,who,map,makeKey,npub}=await reviewerRequests(env)
+ const leo=makeKey(),admin=makeKey(),other=makeKey()
  env.WORLD_MAP_REVIEWER_NPUB=npub(admin);env.CARACAS_REVIEWER_NPUB=npub(leo)
  env.CARACAS_AUTO_APPROVE='1';env.LIVE_PAYMENTS='on'
  fund();await send('claim','worker',{})
@@ -430,31 +448,18 @@ test('one personal sign-in opens the assigned campaign dashboard, proofs, review
  const {id:pending}=await(await send('placement','worker',{...photo,lat:10.4976,jpeg:frame(1)},'review')).json()
  await send('placement','worker',{...photo,lat:10.5016,jpeg:frame(2)},'reject')
  assert.equal(raw.prepare('SELECT state FROM caracas_captures WHERE id=?').get(id).state,'approved')
- const origin='https://local.test'
- const api=(path,cookie='',data,method=data?'POST':'GET')=>worker.fetch(new Request(origin+'/api/'+path,{method,
-  headers:{cookie,origin,'content-type':'application/json','x-ow-work-enabled':'yes'},body:data?JSON.stringify(data):undefined}),env)
- async function session(){return (await api('session','',{})).headers.get('set-cookie').split(';')[0]}
- async function login(cookie,secret,type='nostr'){
-  const prefix=type==='nostr'?'nostr/':'caracas/reviewer-'
-  const event=await(await api(prefix+'challenge',cookie,{})).json()
-  event.pubkey=Buffer.from(schnorr.getPublicKey(secret)).toString('hex')
-  event.id=createHash('sha256').update(JSON.stringify([0,event.pubkey,event.created_at,event.kind,event.tags,event.content])).digest('hex')
-  event.sig=Buffer.from(schnorr.sign(Buffer.from(event.id,'hex'),secret)).toString('hex')
-  assert.equal((await api(prefix+'login',cookie,{event})).status,200)
- }
- const who=cookie=>api('nostr/status',cookie).then(r=>r.json()),map=cookie=>api('caracas/completed-map',cookie)
  const ordinary=await session(),scoped=await session()
  assert.equal((await map('')).status,401);assert.equal((await map(ordinary)).status,401)
  assert.equal((await api('caracas/dashboard',ordinary)).status,401)
  for(const [secret,isAdmin] of [[other,false],[admin,true]]){
   await login(ordinary,secret)
-  assert.deepEqual(await who(ordinary),{signedIn:true,taskMap:isAdmin,campaignMap:false})
+  assert.deepEqual(await who(ordinary),{signedIn:true,taskMap:isAdmin,campaignMap:false,testimonialReview:false})
   assert.equal((await map(ordinary)).status,403)
   assert.equal((await api('caracas/dashboard',ordinary)).status,403);assert.equal((await api('caracas/proof/'+id,ordinary)).status,404)
   assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'reject'})).status,403)
  }
  await login(ordinary,leo)
- assert.deepEqual(await who(ordinary),{signedIn:true,taskMap:false,campaignMap:true})
+ assert.deepEqual(await who(ordinary),{signedIn:true,taskMap:false,campaignMap:true,testimonialReview:true})
  const result=await map(ordinary);assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'no-store')
  assert.deepEqual(await result.json(),{posters:[{lat:10.5,lng:-66.9,status:'credited'}]})
  assert.equal((await api('task-map',ordinary)).status,403)
@@ -463,7 +468,7 @@ test('one personal sign-in opens the assigned campaign dashboard, proofs, review
  assert.deepEqual((await queue.json()).activity.rows.map(r=>r.id),[pending])
  const completed=await (await api('caracas/dashboard?filter=approved',ordinary)).json()
  assert.deepEqual(completed.activity.rows.map(r=>r.id),[id])
- assert.equal(completed.summary.canFundRoom,false)
+ assert.equal(completed.summary.canFundRoom,false);assert.equal(completed.summary.canReviewTestimonials,true)
  // Deleting the precise fix at retention leaves the stored, rounded cell usable.
  raw.prepare('UPDATE caracas_captures SET lat=NULL,lng=NULL WHERE id=?').run(id)
  assert.deepEqual(await (await map(ordinary)).json(),{posters:[{lat:10.5,lng:-66.9,status:'credited'}]})
@@ -484,7 +489,7 @@ test('one personal sign-in opens the assigned campaign dashboard, proofs, review
  assert.equal((await api('caracas/completed-map',ordinary,undefined,'HEAD')).status,405)
  // An existing campaign-only sign-in stays scoped; switching personal accounts hides its map.
  await login(scoped,leo,'campaign')
- assert.deepEqual(await who(scoped),{signedIn:false,taskMap:false,campaignMap:true});assert.equal((await map(scoped)).status,200)
+ assert.deepEqual(await who(scoped),{signedIn:false,taskMap:false,campaignMap:true,testimonialReview:true});assert.equal((await map(scoped)).status,200)
  assert.equal((await api('league',scoped)).status,401);assert.equal((await api('admin/jobs',scoped)).status,401)
  assert.equal((await api('caracas/dashboard',scoped)).status,200)
  await login(scoped,other);assert.equal((await map(scoped)).status,403)
@@ -495,6 +500,61 @@ test('one personal sign-in opens the assigned campaign dashboard, proofs, review
  assert.equal((await who(ordinary)).campaignMap,false);assert.equal((await map(ordinary)).status,404)
  env.CAMPAIGN_ENABLED='1';delete env.CARACAS_REVIEWER_NPUB
  assert.equal((await who(ordinary)).campaignMap,false);assert.equal((await map(ordinary)).status,403)
+})
+
+test('additional personal signer reviews eligible poster photos without testimonial, admin or funding privileges',async t=>{
+ const {env,raw,send,fund}=setup();t.after(()=>raw.close())
+ const {api,session,login,who,map,makeKey,npub}=await reviewerRequests(env)
+ const primary=makeKey(),extra=makeKey(),other=makeKey()
+ env.CARACAS_REVIEWER_NPUB=npub(primary);env.CARACAS_ADDITIONAL_REVIEWER_NPUB=npub(extra);env.WORLD_MAP_REVIEWER_NPUB=npub(makeKey())
+ fund();await send('claim','worker',{})
+ const placement=await send('placement','worker',{aiConsent:true,jpeg:frame(0),lat:10.49,lng:-66.89,accuracy:5,takenAt:Date.now()},'review')
+ assert.equal(placement.status,201)
+ const {id}=await placement.json(),account=await session(),legacy=await session()
+ const review=()=>api('caracas/review',account,{id,decision:'accept'})
+ const dashboard=()=>api('caracas/dashboard?filter=pending',account),proof=()=>api('caracas/proof/'+id,account)
+ async function denied(signedIn){
+  assert.deepEqual(await who(account),{signedIn,taskMap:false,campaignMap:false,testimonialReview:false})
+  assert.equal((await map(account)).status,signedIn?403:401)
+  assert.ok([401,403].includes((await dashboard()).status))
+  assert.equal((await proof()).status,404);assert.equal((await review()).status,403)
+ }
+ await login(legacy,extra,'campaign',403)
+ assert.equal((await api('caracas/dashboard',legacy)).status,401)
+ await login(account,extra)
+ assert.deepEqual(await who(account),{signedIn:true,taskMap:false,campaignMap:true,testimonialReview:false})
+ const queue=await dashboard();assert.equal(queue.status,200)
+ const {activity,summary}=await queue.json()
+ assert.deepEqual(activity.rows.map(r=>[r.id,r.canApprove]),[[id,true]])
+ assert.equal(summary.canFundRoom,false);assert.equal(summary.canReviewTestimonials,false)
+ const photo=await proof();assert.equal(photo.status,200);assert.match(photo.headers.get('cache-control'),/no-store/)
+ assert.equal(photo.headers.get('content-type'),'image/jpeg')
+ assert.deepEqual(new Uint8Array(await photo.arrayBuffer()),raw.prepare('SELECT jpeg FROM caracas_captures WHERE id=?').get(id).jpeg)
+ for(const [path,data] of [['admin/jobs'],['admin/jobs/remove',{job:crypto.randomUUID()}],['task-map'],['caracas/room-checkout',{}],
+  ['impressions/review'],['impressions/approved'],['impressions/review',{id:'test-answer',state:'accepted'}]]){
+  assert.equal((await api(path,account,data)).status,403,path)
+ }
+ const impressions=await (await api('impressions',account)).json()
+ assert.equal(impressions.reviewer,false);assert.deepEqual(impressions.queue,[])
+ // Replacing the personal account, expiration, and configuration rotation all revoke private reads and decisions.
+ await login(account,other);await denied(true)
+ await login(account,extra);raw.exec('UPDATE nostr_login SET until_ms=0');await denied(false)
+ await login(account,extra)
+ for(const [name,values] of [['CARACAS_ADDITIONAL_REVIEWER_NPUB',[undefined,'not-an-npub',npub(other)]],
+  ['CARACAS_REVIEWER_NPUB',[undefined,'not-an-npub']]]){
+  const original=env[name]
+  for(const value of values){if(value===undefined)delete env[name];else env[name]=value;await denied(true)}
+  env[name]=original
+ }
+ assert.equal(raw.prepare('SELECT state FROM caracas_captures WHERE id=?').get(id).state,'review')
+ assert.equal((await review()).status,200);assert.equal((await review()).status,200)
+ const credit=raw.prepare("SELECT s.worker,s.amount FROM campaign_credit c JOIN submissions s ON s.id='campaign:'||c.capture WHERE c.capture=? AND s.state='accepted'").all(id)
+ assert.deepEqual(credit.map(r=>[r.worker,r.amount]),[['worker',2000]])
+ assert.deepEqual(await (await map(account)).json(),{posters:[{lat:10.5,lng:-66.9,status:'credited'}]})
+ await login(account,primary)
+ env.CARACAS_ADDITIONAL_REVIEWER_NPUB='not-an-npub'
+ assert.deepEqual(await who(account),{signedIn:true,taskMap:false,campaignMap:true,testimonialReview:true})
+ assert.equal((await proof()).status,200);assert.equal((await api('impressions/review',account)).status,200)
 })
 
 test('worldwide map keeps a pending poster private through GPS purge, moves only approvals onto the coarse map, and never invents missing locations',async()=>{

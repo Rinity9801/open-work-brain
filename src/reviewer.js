@@ -18,6 +18,14 @@ export async function campaignReviewer(env,id,activeKey){
  if(activeKey)return activeKey===assigned
  return !!await env.DB.prepare('SELECT 1 FROM reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,assigned,Date.now()).first()
 }
+// The second assignment is restricted to the poster campaign. Legacy map or
+// campaign sign-ins do not grant this role; require the active personal login.
+export async function additionalPosterReviewer(env,id,activeKey){
+ if(!id||!activeKey||!env.CARACAS_ADDITIONAL_REVIEWER_NPUB||!reviewerKey(env.CARACAS_REVIEWER_NPUB))return false
+ const key=reviewerKey(env.CARACAS_ADDITIONAL_REVIEWER_NPUB)
+ if(!key||key!==activeKey)return false
+ return !!await env.DB.prepare('SELECT 1 FROM nostr_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,key,Date.now()).first()
+}
 export async function reviewerLogin({db,id,npub,scope,op,req,now,fail,body,json,hash}){
  const personal=scope==='personal';let key=reviewerKey(npub);if(!personal&&!key)fail(503,'Reviewer sign-in has not been configured.')
  const map=scope==='world',table=personal?'nostr_login':map?'map_reviewer_login':'reviewer_login'

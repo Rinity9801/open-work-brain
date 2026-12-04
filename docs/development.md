@@ -42,6 +42,8 @@ A tap on **Record a video** opens the native picker. OpenWork can tell when a fi
 
 Sign in with Primal or another Nostr signer, then open **You → Poster campaign dashboard**. The [reviewer link](https://brain.openwork.works/#poster-dashboard) also brings the assigned account back to the dashboard after sign-in. **Pending review** shows submissions that still need a decision or another check. If GPS passed and the AI couldn’t decide, inspect the photo and tap **Approve and credit** to add the prepaid reward to the worker’s Earnings. OpenWork records it as a reviewer decision. A check in progress or a rejected photo cannot be approved this way. **Completed photos** lists approved posters, including private submissions. A photo that has reached its retention limit remains in the history with an unavailable-photo notice.
 
+An additional poster reviewer can be assigned with the production setting `CARACAS_ADDITIONAL_REVIEWER_NPUB`. They sign in with their own Nostr signer and use the same poster dashboard. This role can view retained proofs and review eligible placements. It does not grant testimonial review, Jobs admin, worldwide map access or requester funding controls. Removing the setting revokes the assignment on the next request.
+
 The same account can open [Completed poster map](https://brain.openwork.works/#poster-map). The map opens on Venezuela, groups nearby placements and distinguishes earnings credit from a completed Lightning withdrawal. The campaign reviewer is configured through `CARACAS_REVIEWER_NPUB`. Worldwide map and Jobs admin access are separately restricted.
 
 ## Remove a posted task

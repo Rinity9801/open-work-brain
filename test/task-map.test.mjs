@@ -56,7 +56,7 @@ test('worldwide approvals require a distinct signed Nostr session and keep only 
   challenge.sig=Buffer.from(schnorr.sign(Buffer.from(challenge.id,'hex'),secret)).toString('hex')
   assert.equal((await call('nostr/login',{event:challenge},cookie)).status,200)
   assert.equal((await call('nostr/login',{event:challenge},cookie)).status,403)
-  assert.deepEqual(await(await call('nostr/status',null,cookie)).json(),{signedIn:true,taskMap:allowed,campaignMap:false})
+  assert.deepEqual(await(await call('nostr/status',null,cookie)).json(),{signedIn:true,taskMap:allowed,campaignMap:false,testimonialReview:false})
   assert.equal((await call('league',null,cookie)).status,200)
   assert.equal((await call('task-map',null,cookie)).status,allowed?200:403)
   const jobs=await call('admin/jobs',null,cookie)

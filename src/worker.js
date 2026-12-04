@@ -13,7 +13,7 @@ import {locationResult,placeReview} from './place-review.js'
 import {forge} from './forge.js'
 import {funding} from './funding.js'
 import {league} from './league.js'
-import {reviewerKey,reviewerLogin,signedKey,campaignReviewer} from './reviewer.js'
+import {reviewerKey,reviewerLogin,signedKey,campaignReviewer,additionalPosterReviewer} from './reviewer.js'
 import {taskMap} from './task-map.js'
 import {jobAdmin,removeMarketJob} from './job-admin.js'
 const json=(o,status=200,headers={})=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
@@ -38,7 +38,11 @@ async function body(req,limit){
 async function identity(env,id,includeCampaign=false){
  const key=await signedKey(env,id)
  const auth={signedIn:!!key,taskMap:!!key&&key===reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)}
- if(includeCampaign)auth.campaignMap=env.CAMPAIGN_ENABLED==='1'&&await campaignReviewer(env,id,key)
+ if(includeCampaign){
+  const enabled=env.CAMPAIGN_ENABLED==='1'
+  auth.testimonialReview=enabled&&await campaignReviewer(env,id,key)
+  auth.campaignMap=auth.testimonialReview||(enabled&&await additionalPosterReviewer(env,id,key))
+ }
  return auth
 }
 // An organizer is separate from a browser's ordinary worker/wallet. The same

@@ -25,7 +25,7 @@ const pw=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE||'playwright
 const assets=fileURLToPath(new URL('../../public/',import.meta.url))
 const mime={js:'text/javascript',html:'text/html',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png'}
 const makeKey=()=>schnorr.utils.randomSecretKey()
-const keys={leo:makeKey(),world:makeKey(),ordinary:makeKey()}
+const keys={leo:makeKey(),poster:makeKey(),world:makeKey(),ordinary:makeKey()}
 const npub=key=>bech32.encode('npub',bech32.toWords(schnorr.getPublicKey(key)))
 function sign(e,key){
  const pubkey=Buffer.from(schnorr.getPublicKey(key)).toString('hex')
@@ -36,7 +36,7 @@ function sign(e,key){
 async function fixture(){
  const mint=new Fake(),{db,d}=await dbFixture(mint)
  const env={DB:db,WALLET_KEY:'f3'.repeat(32),CAMPAIGN_ENABLED:'1',LIVE_PAYMENTS:'off',
-  CARACAS_REVIEWER_NPUB:npub(keys.leo),WORLD_MAP_REVIEWER_NPUB:npub(keys.world)}
+  CARACAS_REVIEWER_NPUB:npub(keys.leo),CARACAS_ADDITIONAL_REVIEWER_NPUB:npub(keys.poster),WORLD_MAP_REVIEWER_NPUB:npub(keys.world)}
  const options={now:()=>mint.now,fetcher:exchange(mint.now),walletFactory:()=>mint}
  await activateWalletLimit(env,options)
  await campaignCheckout(env,{...options,create:true})
@@ -122,13 +122,16 @@ async function testRole(browser,engine,role,origin,{deep=false}={}){
   await page.locator('#earnings').waitFor()
   assert.equal(signatures.length,1,'normal profile sign-in must suffice')
   assert.equal(await worldLink.count(),role==='world'?1:0);assert.equal(await jobs.count(),role==='world'?1:0)
-  assert.equal(await link.count(),role==='leo'?1:0)
+  const posterReviewer=role==='leo'||role==='poster'
+  assert.equal(await link.count(),posterReviewer?1:0)
+  assert.equal(await page.locator('.profile-links a[href="/#poster-dashboard"]').count(),posterReviewer?1:0)
+  assert.equal(await page.locator('.profile-links a[href="/#testimonial-reviews"]').count(),role==='leo'?1:0)
   assert(!seen.some(r=>r.status>=500),'unexpected server error during sign-in')
   if(role!=='leo')await checkOtherTestimonialRole(ctx,page,origin)
-  if(role==='leo'){
+  if(posterReviewer){
    assert.equal(await link.innerText(),label)
    const rect=await link.boundingBox();assert(rect&&rect.y>=0&&rect.y+rect.height<=page.viewportSize().height&&rect.height>=44,'map link should be visible at a finger-friendly size')
-   await checkWidth();await shot('leo-profile')
+   await checkWidth();await shot(role+'-profile')
    await link.click();await page.waitForURL('**/#poster-map');await atlas.waitFor()
    const totals=page.locator('.campaign-atlas #totals dd')
    await totals.first().waitFor();assert.deepEqual((await totals.allTextContents()).slice(0,3),['2','1','1'])
@@ -139,7 +142,7 @@ async function testRole(browser,engine,role,origin,{deep=false}={}){
    assert(!seen.some(r=>r.p==='/api/task-map'||r.p==='/api/admin/jobs'||r.p==='/api/caracas/dashboard'))
    assert.equal(signatures.length,1,'opening the map must not prompt again')
    const bounds=await atlas.boundingBox();assert(bounds&&bounds.width>250&&bounds.height>200)
-   await checkWidth();await shot('leo-map')
+   await checkWidth();await shot(role+'-map')
    await page.locator('main a[href="/league#you"]').click();await link.waitFor()
    await page.locator('#language-switch').click()
    assert.equal(await link.innerText(),profiles[engine==='webkit'?'chromium':'webkit'].label)
@@ -262,6 +265,6 @@ for(const engine of (process.env.MAP_ENGINES||'webkit,chromium').split(',')){
     await testLeagueGuideReturn({browser,device:pw.devices[device],origin:server.origin,sign:event=>sign(event,keys.ordinary),primal:engine==='webkit',viaHeader})
    }
    if(process.argv.includes('--guide-return'))continue
-   for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerBookmark(browser,engine,server.origin);await testReviewerInbox(browser,engine,server.origin,d);await testTestimonialReview({browser,engine,device:pw.devices[profiles[engine].device],locale:profiles[engine].locale,origin:server.origin,d,sign:event=>sign(event,keys.leo)})}finally{await browser.close()}
+   for(const role of ['ordinary','world','leo','poster'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerBookmark(browser,engine,server.origin);await testReviewerInbox(browser,engine,server.origin,d);await testTestimonialReview({browser,engine,device:pw.devices[profiles[engine].device],locale:profiles[engine].locale,origin:server.origin,d,sign:event=>sign(event,keys.leo)})}finally{await browser.close()}
  }finally{await server.close();d.close()}
 }

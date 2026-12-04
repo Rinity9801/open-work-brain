@@ -109,8 +109,8 @@ async function render(t=tab){
  try{if(t==='Guide'){void account().catch(()=>{});await guide(id);return}
  const auth=await account().catch(()=>({signedIn:false,taskMap:false}));if(epoch!==id)return;
  if(t==='Sign in with Nostr'||!auth.signedIn){
-  const reviewSignIn=['/#poster-dashboard','/#testimonial-reviews'].includes(signInReturn()),worldSignIn=signInReturn()==='/dashboard';
-  if(auth.signedIn&&(!reviewSignIn||auth.campaignMap)&&(!worldSignIn||auth.taskMap)){location.replace(signInReturn()||'#you');return}
+  const target=signInReturn(),role=target==='/#testimonial-reviews'?'testimonialReview':['/#poster-dashboard','/#poster-map'].includes(target)?'campaignMap':null,worldSignIn=target==='/dashboard';
+  if(auth.signedIn&&(!role||auth[role])&&(!worldSignIn||auth.taskMap)){location.replace(signInReturn()||'#you');return}
   H.textContent='Sign in with Nostr';const c=box(),panel=node('div',undefined,'profile-signer'),message=node('p');message.setAttribute('role','status')
   const go=btn('Sign in with Nostr',start);async function start(){
    go.disabled=true;
@@ -119,7 +119,7 @@ async function render(t=tab){
     const next=await account();
     if(!next.signedIn)throw Error('Sign-in failed.');
     if(worldSignIn&&!next.taskMap){panel.replaceChildren();message.textContent='This account does not have access to the worldwide task map.';return}
-    if(reviewSignIn&&!next.campaignMap){panel.replaceChildren();message.textContent='Use the Nostr account assigned to this campaign.';return}
+    if(role&&!next[role]){panel.replaceChildren();message.textContent='Use the Nostr account assigned to this campaign.';return}
     if(signInReturn())location.replace(signInReturn());
     else if(toEarnings)await render('Earnings');
     else if(location.hash==='#league')await render('League');
@@ -139,7 +139,7 @@ async function render(t=tab){
   if(auth.campaignMap){
    const review=node('a','Poster campaign dashboard','action');
    review.href='/#poster-dashboard';links.append(review);
-   const videos=node('a','Review testimonials','action secondary');videos.href='/#testimonial-reviews';links.append(videos);
+   if(auth.testimonialReview){const videos=node('a','Review testimonials','action secondary');videos.href='/#testimonial-reviews';links.append(videos)}
    const map=node('a','Completed poster map','action secondary');
    map.href='/#poster-map';links.append(map);
   }

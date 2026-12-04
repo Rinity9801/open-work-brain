@@ -272,7 +272,7 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    const b=button(name,safe(async()=>{view=v;filter=v==='inbox'?'inbox':'all';page=1;await dashboard();body.querySelector('.campaign-tabs [aria-pressed=true]')?.focus()}))
    b.setAttribute('aria-pressed',String(view===v));nav.append(b)
   }
-  ledger.append(nav, a('Review testimonials','#testimonial-reviews'))
+  ledger.append(nav);if(summary.canReviewTestimonials)ledger.append(a('Review testimonials','#testimonial-reviews'))
   if(view==='inbox')photoView(ledger,activity,summary)
   else if(view==='activity')showActivity(ledger,activity,summary,posters)
   // The review inbox is the first section a reviewer reaches on a phone.

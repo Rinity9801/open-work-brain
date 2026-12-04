@@ -17,7 +17,7 @@ async function run(name){
    const {protocol,origin,pathname:p}=new URL(r.request().url())
    if(protocol==='blob:'&&origin===base)return r.continue()
    if(origin!==base)return r.abort()
-   if(p==='/api/nostr/status')return r.fulfill({json:{signedIn:true,campaignMap:true}})
+   if(p==='/api/nostr/status')return r.fulfill({json:{signedIn:true,campaignMap:true,testimonialReview:true}})
    if(p==='/api/impressions/approved'){
     assert.equal(r.request().method(),'GET');historyReads++
     if(holdHistory)await new Promise(done=>releaseHistory=done)
