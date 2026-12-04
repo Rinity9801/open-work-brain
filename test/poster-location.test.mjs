@@ -12,11 +12,15 @@ test('stale and imprecise readings followed by a fresh position resolve once and
  assert.equal(result.accuracy,8);assert.equal(clears,1)
 })
 test('stale or missing timestamps never satisfy the check; timeout is translated',async()=>{
- for(const timestamp of [NaN,Date.now()-120000,Date.now()+120000]){
+ for(const timestamp of [NaN,(Date.now()-120000)*1000,(Date.now()+120000)*1000,Date.now()-120000,Date.now()+120000]){
   let clears=0;await assert.rejects(locate({getCurrentPosition:ok=>ok({...pos(),timestamp}),watchPosition:()=>6,clearWatch(){clears++}},15),e=>translate(e.message,'en').startsWith('Couldn’t get a fresh location.'))
   assert.equal(clears,1)
  }
 })
 test('denied permission stops immediately',async()=>{
  await assert.rejects(locate({getCurrentPosition:(_,err)=>err({code:1}),watchPosition:()=>assert.fail()}),/Permite la ubicación/)
+})
+
+test('WebKit epoch microseconds preserve GPS freshness',async()=>{
+ const p=pos();p.timestamp*=1000;assert.equal((await locate({getCurrentPosition:ok=>ok(p),watchPosition:()=>assert.fail()})).accuracy,8)
 })

@@ -72,7 +72,9 @@ export function locate(geo=navigator.geolocation,waitMs=16000){return new Promis
  function check(p){
   if(done)return
   const {latitude:lat,longitude:lng,accuracy}=p?.coords||{}
-  if(!Number.isFinite(p?.timestamp)||Math.abs(Date.now()-p.timestamp)>30000)last=stale
+  // Some WebKit builds report epoch microseconds for a location fix.
+  const raw=p?.timestamp,stamp=raw>=1e15?raw/1000:raw
+  if(!Number.isFinite(raw)||Math.abs(Date.now()-stamp)>30000)last=stale
   else if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lng)||Math.abs(lng)>180||!Number.isFinite(accuracy)||accuracy<=0||accuracy>100)last='El GPS no tiene suficiente precisión. Activa Ubicación precisa e inténtalo de nuevo.'
   else {finish({lat,lng,accuracy});return}
   follow()
