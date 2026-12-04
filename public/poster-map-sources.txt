@@ -1,0 +1,9 @@
+Map of Caracas
+Roads and neighborhood labels © OpenStreetMap contributors, licensed under ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
+https://www.openstreetmap.org/copyright
+The derived database is available at /caracas-roads.json. Derived from Geofabrik's Venezuela extract dated 2026-12-03:
+https://download.geofabrik.de/south-america/venezuela/venezuela-261203.osm.pbf
+The map contains a regional street extract; absence of a street or label does not determine eligibility.
+Municipal boundaries: geoBoundaries / Carlos Efraín Porto Tapiquén. See /caracas-boundary-license.txt for the territory, source, snapshot and full attribution.
+Interactive controls: Leaflet 1.9.4, BSD 2-clause, /vendor/leaflet/LICENSE.txt.
+The map is served by OpenWork. It never requests the phone's live location or calls external map tile providers.

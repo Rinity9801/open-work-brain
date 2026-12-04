@@ -1,0 +1,23 @@
+# Open Work Brain
+
+OpenWork lets people post local jobs with a prepaid reward. A worker opens the job on their phone, accepts it, submits proof and withdraws approved earnings over Lightning. This branch contains the Cloudflare edition.
+
+[Open the task board](https://brain.openwork.works/) · [View the Caracas job](https://brain.openwork.works/join/caracas)
+
+## Try the app
+
+Open the task board to browse jobs or post one. The practice flow can be replayed without spending money. For the Caracas campaign, scanning the invitation opens the brief and video. Accepting uses one of 50 worker-account places. Each participant can submit up to five posters at distinct eligible locations. The campaign funds 50 approved placements in total. The hackathon venue demo is separate.
+
+## Run locally
+
+Use Node.js 24 and npm. Install the pinned dependencies with `npm ci`, run `npm test`, then run `npx wrangler d1 migrations apply open-work-brain --local` and `npm run dev`. Open `/market` on the local Worker for the task board. The tests use local fixtures and do not move funds.
+
+## Source layout
+
+- `public/` holds the mobile task board, maps, video and camera interface.
+- `src/` holds job acceptance, photo review, funding and reward accounting.
+- `migrations/` defines the database and the limits enforced when work is accepted.
+- `front/` routes the public site to the Worker.
+- `test/` contains database, wallet, app and browser checks.
+
+The sample configuration has no production database or wallet credentials. Paid work is disabled by default. Use your own Cloudflare account, D1 database, host and credentials for a separate deployment. Never put wallet keys, worker recovery codes, real proofs or database exports in Git. The included map and third-party libraries retain their attribution in `public/`.

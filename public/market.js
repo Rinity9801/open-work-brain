@@ -1,0 +1,169 @@
+import {campaignVideo,showCampaign,showCampaignDemo,showDemoFunding,venueDemoLabel} from './campaign-ui.js';
+import {posterEditor,posterBrief,proofList,placementCamera,shareTask} from './poster-ui.js';
+// All money amounts and task states are confirmed by the Worker. Rendering a QR never publishes a task.
+const root=document.querySelector('#content');
+const schema=['title','details','reward','link'], draftKey='ow.market.draft.v1', fileLimit=1024*1024;
+const types=new Set(['image/jpeg','image/png','image/webp','video/mp4','video/webm','application/pdf','text/plain']);
+let generation=0,stopPolling=()=>{}, selectedFile=null;
+function stored(key){try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}}
+function save(key,value){try{if(value===null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify(value))}catch{/* Private browsing can decline storage. */}}
+let draftScope=draftKey,draft=stored(draftKey)||{};
+function el(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n}
+function a(txt,href,cls){const n=el('a',txt,cls);n.href=href;return n}
+function button(txt,fn,secondary=false){const b=el('button',txt,'action'+(secondary?' secondary':''));b.type='button';b.onclick=fn;return b}
+function actionLink(txt,href,secondary=false){return a(txt,href,'action'+(secondary?' secondary':''))}
+function choose(title,sub,href,primary=false){const n=a('',href,'choice'+(primary?' primary':''));n.append(el('span',title,'choice-title'),el('span',sub,'choice-sub'));const arrow=el('span','→','arrow');arrow.setAttribute('aria-hidden','true');n.append(arrow);return n}
+function notice(txt='',error=false){const n=el('p',txt,error?'error':'notice');n.setAttribute('role',error?'alert':'status');return n}
+function clear(n){n.replaceChildren()}
+function head(title,intro,back='#home',backText='Home'){clear(root);root.append(a('← '+backText,back,'back'));const h=el('div',undefined,'intro');h.append(el('h1',title));if(intro)h.append(el('p',intro));root.append(h);document.title=title+' · OpenWork'}
+function card(){return el('section',undefined,'card')}
+function sats(n){return Number(n).toLocaleString('en-US')+' sats'}
+function idOK(s){return typeof s==='string'&&/^[\w-]{1,100}$/.test(s)}
+function external(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
+function localHref(s){try{const u=new URL(s,location.origin);return u.origin===location.origin&&u.pathname.startsWith('/api/market/')?u.href:null}catch{return null}}
+function routeTo(name){location.hash=name}
+function openTask(id){return '#task/'+encodeURIComponent(id)}
+const stateLabel=s=>({draft:'Awaiting prepayment',published:'Open',claimed:'In progress',submitted:'Awaiting review',completed:'Completed',paid:'Completed',expired:'Expired'})[s]||'Task';
+async function api(path,data){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),28000);try{const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof j.error==='string'?j.error:'Could not complete this request. Try again.');return j}finally{clearTimeout(timer)}}
+async function session(){return api('session',{})}
+function active(g){return g===generation}
+function errMsg(e){return e?.name==='AbortError'?'The request took too long. Check its status before trying again.':e?.message||'Could not connect.'}
+function errorRetry(node,e){clear(node);node.append(notice(errMsg(e),true),button('Try again',()=>render(),true))}
+function taskCard(t){const c=card(),line=el('div',undefined,'row');line.append(el('h2',t.title),el('span',sats(t.reward),'reward'));c.append(line,el('p',t.details?.length>160?t.details.slice(0,157)+'…':t.details,'detail'),el('p',stateLabel(t.state),'state'));if(idOK(t.id))c.append(a('View task',openTask(t.id),'small-link'));return c}
+function mediaView(t){const links=[];for(const m of t.media||[]){const url=m.type==='link'?external(m.url):localHref(m.url);if(!url)continue;const n=a(m.name||(m.type==='link'?'Supporting link':'Download attachment'),url,'small-link');if(m.type==='link'){n.target='_blank';n.rel='noopener noreferrer external';n.textContent+=' ↗'}else n.download=m.name||'attachment';const li=el('li');li.append(n);links.push(li)}if(!links.length)return null;const wrap=el('div'),list=el('ul',undefined,'reference-list');list.append(...links);wrap.append(el('h3','Supporting material'),list);return wrap}
+function work(){head('Choose your work','');const list=el('div',undefined,'choices');list.append(choose('Single-player','Complete the milestones, starting with a venue photo.','/single-player',true),choose('Openwork tasks','Browse tasks posted by others and see what each one pays.','#tasks'));root.append(list)}
+async function tasks(g){head('Openwork tasks','Prepaid tasks and their rewards.','#work','Work on a Task');const list=el('div',undefined,'card-list');root.append(list);list.append(el('p','Loading tasks…','busy'));try{const [d,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);if(!active(g))return;clear(list);const items=d.tasks||[],campaignLive=campaign?.state==='published';if(campaignLive){const c=card(),line=el('div',undefined,'row');line.append(el('h2','Coloca un afiche en Caracas'),el('span','US$1 por colocación','reward'));c.append(line,campaignVideo(),el('p','Hasta 5 afiches por persona en Caracas. Pueden ser impresos o hechos a mano, en inglés o español. Trabajo financiado · '+Number(campaign.approved||0)+' de 50 aprobadas.','hint'),a('Ver trabajo','#caracas-posters','small-link'));list.append(c)}if(items.length)list.append(...items.map(taskCard));else if(!campaignLive){const c=card();c.append(el('h2','No open tasks yet'),el('p','Tasks appear here once their Lightning payment is confirmed.','detail'),actionLink('Post a Task','#post'));list.append(c)}if((d.assigned||[]).length){list.append(el('h2','Your work','subhead'),...d.assigned.map(taskCard))}}catch(e){if(active(g))errorRetry(list,e)}}
+function field(form,key,label,type,opts={}){const wrap=el('div',undefined,'field'),n=el(type==='textarea'?'textarea':'input');n.id='field-'+key;n.name=key;if(type!=='textarea')n.type=type;const l=el('label',label);l.htmlFor=n.id;for(const [k,v] of Object.entries(opts))n[k]=v;wrap.append(l,n);form.append(wrap);return {n,wrap}}
+function draftSave(){save(draftScope,draft)}
+function post(g){head('Post a Task','Describe the work and set one reward. Your task goes live after payment.');const form=el('form',undefined,'form');const title=field(form,'title','Task title','text',{required:true,maxLength:120,placeholder:'Photograph a community noticeboard'}).n;
+const details=field(form,'details','What should the worker do?','textarea',{required:true,maxLength:4000,placeholder:'Include the location, what to deliver, and how you’ll check it.'}).n;
+const reward=field(form,'reward','Reward in sats','number',{required:true,min:'1',max:'4000',step:'1',inputMode:'numeric',placeholder:'100'}).n;
+const file=field(form,'file','Supporting file (optional)','file',{accept:[...types].join(',')});file.wrap.append(el('small','JPEG, PNG, WebP, MP4, WebM, PDF or plain text. Up to 1 MiB. For larger files, add a link below.','hint'));
+const savedFile=el('small','', 'hint');file.wrap.append(savedFile);
+const link=field(form,'link','Supporting link (optional)','url',{maxLength:2000,placeholder:'https://…'}).n;
+const getPoster=posterEditor(form,draft.poster,false,poster=>{if(poster)draft.poster=poster;else delete draft.poster;delete draft.key;draftSave()});
+const fields={title,details,reward,link};for(const k of schema)fields[k].value=typeof draft[k]==='string'?draft[k]:'';
+function describeFile(){savedFile.textContent=selectedFile?'Selected file · '+selectedFile.name:draft.fileName?'Reattach '+draft.fileName+' before continuing.':''}
+describeFile();file.n.onchange=()=>{selectedFile=file.n.files[0]||null;draft.fileName=selectedFile?.name||'';delete draft.key;draftSave();describeFile()};
+const remove=button('Remove file',()=>{selectedFile=null;file.n.value='';draft.fileName='';delete draft.key;draftSave();describeFile();remove.hidden=true},true);remove.hidden=!draft.fileName;file.wrap.append(remove);file.n.addEventListener('change',()=>remove.hidden=!draft.fileName);
+form.addEventListener('input',()=>{for(const k of schema)draft[k]=fields[k].value;delete draft.key;draftSave()});
+const warning=notice(),error=notice('',true),send=el('button','Continue to payment','action');send.type='submit';const storage=el('small','Workers can see the published task and its supporting material. Use this browser to review the work. Clearing site data can remove your access.','hint');
+form.append(storage,warning,error,send);root.append(form);const mine=el('div',undefined,'card-list');root.append(mine);let open=null,busy=false;
+async function getMarket(){try{const m=await api('market');if(!active(g))return;open=m.paidOpen===true;warning.textContent=open?'':'Public checkout is not open yet. You can prepare and keep your draft here.';send.textContent=open?'Continue to payment':'Save draft';clear(mine);if(m.mine?.length){mine.append(el('h2','Your posts','subhead'));for(const t of m.mine){const c=card();c.append(el('h3',t.title),el('p',sats(t.reward)+' · '+stateLabel(t.state),'hint'),a(t.state==='draft'?'Resume checkout':'View task',t.state==='draft'?'#pay/'+encodeURIComponent(t.id):openTask(t.id),'small-link'));mine.append(c)}}}catch(e){if(active(g))warning.textContent='Checkout status is unavailable. Your draft stays here.'}}
+getMarket();
+form.onsubmit=async ev=>{ev.preventDefault();if(busy)return;error.textContent='';if(!form.reportValidity())return;if(link.value&&!external(link.value)){error.textContent='Use an HTTPS link without a username or password.';return}
+let poster;try{poster=getPoster();if(poster&&!link.value.trim()&&!((selectedFile?.type||'').startsWith('image/')||selectedFile?.type==='application/pdf'))throw Error('Attach the printable poster or provide its HTTPS link.')}catch(e){error.textContent=errMsg(e);return}
+if(draft.fileName&&!selectedFile){error.textContent='Reattach your supporting file or remove it to continue.';return}
+if(selectedFile&&(!types.has(selectedFile.type)||selectedFile.size>fileLimit||!selectedFile.size)){error.textContent='Choose a supported file between 1 byte and 1 MiB, or share an HTTPS link.';return}
+if(open!==true){if(open===null)await getMarket();if(open!==true){warning.textContent='Draft saved in this tab. Public checkout is not open yet.';return}}
+busy=true;send.disabled=true;send.textContent='Preparing checkout…';try{await session();if(!active(g))return;draft.key||=crypto.randomUUID();draftSave();const payload={requestKey:draft.key,title:title.value.trim(),details:details.value.trim(),reward:Number(reward.value)};if(poster)payload.poster=poster;if(link.value)payload.link=link.value.trim();if(selectedFile){const raw=new Uint8Array(await selectedFile.arrayBuffer());let bin='';for(let i=0;i<raw.length;i+=4096)bin+=String.fromCharCode(...raw.subarray(i,i+4096));payload.file={name:selectedFile.name,mime:selectedFile.type,data:btoa(bin)}}
+const r=await api('market',payload);if(!idOK(r.id))throw Error('Could not confirm the saved task. Check Your posts.');if(!active(g))return;selectedFile=null;draft={};draftSave();routeTo('pay/'+r.id)}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;send.disabled=false;send.textContent='Continue to payment'}}
+}
+async function checkout(id,g){
+ head('Prepay your task','', '#post','Your posts');const panel=card();panel.classList.add('qr-card');root.append(panel);panel.append(el('p','Loading checkout…','busy'));
+ const status=notice(),error=notice('',true),actions=el('div',undefined,'actions');root.append(status,error,actions);
+ let task,expiry=0,invoice='',timer=null,working=false,finished=false;
+ function schedule(){clearTimeout(timer);if(!finished&&active(g)&&!document.hidden)timer=setTimeout(()=>update(false),5000)}
+ function wake(){clearTimeout(timer);if(active(g)&&!finished&&!document.hidden)update(false)}
+ stopPolling=()=>{finished=true;clearTimeout(timer);document.removeEventListener('visibilitychange',wake)};
+ async function copyBill(b,box){try{await navigator.clipboard.writeText(invoice);b.textContent='Copied'}catch{box.hidden=false;box.focus();box.select();status.textContent='Select and copy the invoice, then paste it into your Lightning wallet.'}}
+ async function display(s){
+  const mode=s.status;if(mode==='funded'||mode==='published'){finished=true;clearTimeout(timer);clear(panel);clear(actions);error.textContent='';panel.append(el('h2','Task published'),el('p',task.title,'detail'),el('p',sats(task.reward)+' reward','qty'));status.textContent='Payment confirmed. Workers can now open your task.';actions.append(actionLink('See published task',openTask(id)),actionLink('Browse Openwork tasks','#tasks',true),shareTask(id));return}
+  if(mode==='expired'){finished=true;clearTimeout(timer);clear(panel);clear(actions);panel.append(el('h2','Invoice expired'));status.textContent='Do not pay this invoice. If you already paid, check its status.';actions.append(button('Check payment',()=>{finished=false;update(false)}),actionLink('Your posts','#post',true));return}
+  if(mode==='confirming'){clear(panel);clear(actions);panel.append(el('h2','Confirming payment'));status.textContent='Keep this page or return through Your posts. Do not pay again.';actions.append(button('Check payment',()=>update(false),true));schedule();return}
+  if(mode!=='unpaid')throw Error('Payment status is unavailable. Do not pay again until it is confirmed.');
+  const next=s.invoice||invoice;if(!/^lnbc[0-9a-z]+$/i.test(next||'')||next.length>8192)throw Error('The wallet did not return a usable Lightning invoice.');
+  const changed=next!==invoice||!panel.querySelector('canvas');invoice=next;expiry=Number(s.expiry||expiry)||0;
+  if(expiry&&Date.now()>=expiry*1000){finished=true;clear(panel);clear(actions);panel.append(el('h2','Invoice expired'));status.textContent='Do not pay this invoice. Check its status if you already paid.';actions.append(button('Check payment',()=>{finished=false;update(false)}));return}
+  if(changed){clear(panel);clear(actions);const amount=el('p',sats(task.reward),'qty'),canvas=el('canvas',undefined,'qr');canvas.setAttribute('aria-label','Lightning payment QR code');canvas.setAttribute('role','img');panel.append(el('h2',task.title),amount,canvas,el('p','Scan with a Lightning wallet, or open your wallet on this phone.','hint'));
+   const box=el('textarea',undefined,'invoice-field');box.readOnly=true;box.value=invoice;box.hidden=true;box.setAttribute('aria-label','Lightning invoice');const copy=button('Copy invoice',()=>copyBill(copy,box),true);actions.append(actionLink('Open wallet','lightning:'+invoice),copy,button('Check payment',()=>update(false),true));panel.append(box);
+   try{const {renderQR}=await import('/market-qr.js');if(active(g))await renderQR(canvas,invoice)}catch{canvas.hidden=true;error.textContent='QR code could not display. Use Open wallet or Copy invoice.'}
+  }
+  status.textContent='Awaiting payment'+(expiry?' · Invoice expires at '+new Date(expiry*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')+'.';schedule()
+ }
+ async function update(start){
+  if(working||!active(g)||finished)return;working=true;clearTimeout(timer);error.textContent='';
+  try{const s=await api('market/'+id+'/'+(start?'checkout':'sync'),{});if(active(g))await display(s)}catch(e){if(!active(g))return;error.textContent=errMsg(e);if(!invoice){clear(panel);panel.append(el('h2','Checkout unavailable'),el('p','Your task is saved. Come back to Your posts to continue.','hint'));clear(actions);actions.append(button('Try again',()=>update(start)),actionLink('Your posts','#post',true))}else schedule()}finally{working=false}
+ }
+ try{const d=await api('market/'+id);if(!active(g))return;task=d.task;if(!task)throw Error('Task unavailable.');if(['published','claimed','submitted','completed'].includes(task.state)){clear(panel);panel.append(el('h2','Payment received'),el('p',task.title),actionLink('View task',openTask(id)),shareTask(id));return}document.addEventListener('visibilitychange',wake);await update(true)}catch(e){if(active(g))errorRetry(panel,e)}
+}
+async function taskDetail(id,g){head('Task','', '#tasks','Openwork tasks');const panel=el('div',undefined,'stack');root.append(panel);panel.append(el('p','Loading task…','busy'));
+ try{const [{task:t},w]=await Promise.all([api('market/'+id),api('market/'+id+'/work')]);if(!active(g))return;if(!t)throw Error('Task unavailable.');clear(panel);root.querySelector('h1').textContent=t.title;document.title=t.title+' · OpenWork';const c=card();const r=el('div',undefined,'row');r.append(el('span',stateLabel(w.state||t.state),'state'),el('span',sats(t.reward)+' reward','reward'));c.append(r,el('p',t.details,'detail'));const media=mediaView(t);if(media&&!t.poster)c.append(media);panel.append(c);if(t.poster)panel.append(posterBrief(t));if(w.role==='requester'&&w.state!=='draft')panel.append(shareTask(t.id));if(t.poster&&(w.mine||w.role==='requester')&&(w.placements?.length||w.state==='claimed'||w.state==='submitted'))panel.append(proofList(t,w));
+ const actionArea=card(),error=notice('',true);panel.append(actionArea,error);let busy=false;
+ function act(label,route,getBody,secondary=false){const b=button(label,async()=>{if(busy)return;error.textContent='';busy=true;b.disabled=true;try{const payload=getBody();if(payload===null)return;await session();await api('market/'+id+'/'+route,payload);if(active(g))await render()}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;b.disabled=false}},secondary);return b}
+ if(w.role==='requester'){
+   if(w.state==='draft'){actionArea.append(el('h2','Awaiting prepayment'),el('p','Your task is private until payment is confirmed.','hint'),actionLink('Open checkout','#pay/'+id))}
+   else if(w.state==='submitted'&&w.submission){actionArea.append(el('h2',t.poster?'Revisar la entrega':'Review submitted work'),el('p',w.submission.text,'detail'),el('p',t.poster?'Revisa cada foto y el afiche original antes de aceptar. Al aceptar se acredita el pago completo.':'Accepting credits the reward to the worker.','hint'));const row=el('div',undefined,'actions');row.append(act('Accept work','review',()=>({submission:w.submission.id,decision:'accept'})),act('Return task to list','review',()=>({submission:w.submission.id,decision:'reject'}),true));actionArea.append(row)}
+   else{actionArea.append(el('h2',w.state==='completed'?'Work accepted':'Your task'),el('p',w.state==='published'?'Anyone can see this task and its reward.':w.state==='claimed'?'A worker has claimed the task.':w.state==='completed'?'The worker has been credited for this task.':'Check back here for updates.','hint'));if(w.submission?.text)actionArea.append(el('p',w.submission.text,'detail'))}
+ }else if(w.state==='published'){actionArea.append(el('h2',t.poster?'Aceptar el encargo':'Work on this task'),el('p',t.poster?'Una persona completa todas las colocaciones para recibir la recompensa total. Revisa primero la zona y el afiche.':'Claim the task before starting so another worker cannot take the same spot.','hint'),act(t.poster?'Aceptar trabajo':'Claim task','claim',()=>({})))}
+ else if(w.state==='claimed'&&w.mine&&t.poster){
+  const done=w.placements?.length||0,count=t.poster.count;
+  if(done<count){actionArea.append(el('h2','Completa las '+count+' colocaciones'),el('p','Registra cada afiche desde su ubicación. La entrega final se habilita al completar todas las fotos.','hint'));const dispose=placementCamera(panel,{task:t,work:w,api,session,alive:()=>active(g),reload:render});const previous=stopPolling;stopPolling=()=>{previous();dispose()}}
+  const submit=act('Entregar trabajo','submit',()=>({text:'Se registraron '+count+' colocaciones para la revisión del solicitante.'}));submit.disabled=done<count;actionArea.append(submit);
+ }
+ else if(w.state==='claimed'&&w.mine&&!t.poster){actionArea.append(el('h2','Submit your work'));if(w.claimExpires)actionArea.append(el('p','Your spot is held until '+new Date(w.claimExpires).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'.','hint'));const form=el('form',undefined,'form');const note=field(form,'proof','What did you complete?','textarea',{required:true,maxLength:4000,placeholder:'Describe your result and include any supporting link.'}).n;const b=act('Submit work','submit',()=>{if(!form.reportValidity()||!note.value.trim())return null;return {text:note.value.trim()}});form.onsubmit=e=>{e.preventDefault();b.click()};form.append(b);actionArea.append(form)}
+ else{const mine=w.mine===true;actionArea.append(el('h2',w.state==='completed'?'Task completed':w.state==='submitted'?'Work submitted':'Already claimed'),el('p',w.state==='completed'&&mine?'Your reward was credited.':w.state==='submitted'&&mine?'Your work is with the requester for review.':'This task is no longer available to claim.','hint'));if(mine&&w.submission?.text)actionArea.append(el('p',w.submission.text,'detail'));if(w.state==='completed'&&mine)actionArea.append(actionLink('Open Earnings','/single-player#earnings',true))}
+ if(w.state==='claimed'||w.state==='submitted')panel.append(button('Refresh status',()=>render(),true))
+ }catch(e){if(active(g))errorRetry(panel,e)}
+}
+const demoJob={id:'poster-practice',title:'Put up a poster in Caracas',details:'A family is asking for the release of an imprisoned relative. Put one poster on a community noticeboard with permission from the host.',reward:500,demo:true};
+const passed=new Set();
+let demoStage=0;
+function posterArt(proof=false){const art=el('div',undefined,'poster-art'+(proof?' proof':''));art.setAttribute('aria-hidden','true');const sheet=el('div',undefined,'poster-sheet');sheet.append(el('span','CARACAS'),el('b','LIBERTAD'),el('i',''));art.append(sheet);return art}
+function swipe(node,onChoice){
+ let start;node.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0||e.target.closest('a,button,video'))return;start={id:e.pointerId,x:e.clientX,y:e.clientY};node.setPointerCapture(e.pointerId)});
+ node.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;if(Math.abs(y)>26&&Math.abs(y)>Math.abs(x)){end();return}if(Math.abs(x)>8)node.style.setProperty('--dx',Math.max(-60,Math.min(60,x*.35))+'px')});
+ function end(){start=null;node.style.removeProperty('--dx')}
+ node.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;end();if(Math.abs(x)>=55&&Math.abs(x)>1.5*Math.abs(y))onChoice(x>0)});
+ for(const event of ['pointercancel','lostpointercapture'])node.addEventListener(event,end)
+}
+async function deck(g,demoOnly){
+ document.title='OpenWork · Local jobs';clear(root);
+ const intro=el('div',undefined,'deck-intro');intro.append(el('span','FREEDOM TO EARN','kicker'),el('h1','Local jobs'),el('p','Swipe right to accept or left to pass.'));root.append(intro);
+ const slot=el('div'),links=el('div',undefined,'deck-links');root.append(slot,links);
+ let jobs=[demoJob],skips=demoOnly?new Set():passed,busy=false,feed=null,loadError=false;
+ function show(focus=false){
+  if(!active(g))return;clear(slot);clear(links);
+  const job=jobs.find(t=>!skips.has(t.id));
+  if(job){
+   const c=card();c.classList.add('swipe-card');if(job.demo)c.append(posterArt());
+   const row=el('div',undefined,'row');row.append(el('span',job.demo?'CARACAS · PRACTICE':'PREPAID JOB','kicker'),el('span',job.demo?'500 demo sats':job.campaign?'US$1 per placement':sats(job.reward),'reward'));c.append(row);
+   const title=el('h2',job.title);title.tabIndex=-1;c.append(title,el('p',job.details,'deck-detail'));
+   if(job.campaign){c.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All 50 spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of 50 spots available':'Up to 50 workers','state'),campaignVideo())}
+   if(!job.demo)c.append(a('Details and attachments',job.campaign?'#caracas-posters':openTask(job.id),'small-link'));
+   const status=notice(),actions=el('div',undefined,'deck-actions');slot.append(c,actions,status);
+   const pass=button('← Pass',()=>choice(false),true),accept=button(job.campaign&&(job.claimed||job.seatsRemaining===0)?'View job →':'Accept →',()=>choice(true));actions.append(pass,accept);
+   async function choice(take){
+    if(busy||!active(g)||!c.isConnected)return;
+    if(!take){skips.add(job.id);show(true);return}
+    if(job.demo){demoStage=0;routeTo('practice-job');return}if(job.campaign){routeTo('caracas-posters');return}
+    busy=true;pass.disabled=accept.disabled=true;status.textContent='Claiming this job…';
+    try{await session();await api('market/'+job.id+'/claim',{});if(active(g))routeTo('task/'+job.id)}
+    catch(e){if(active(g)){status.textContent=errMsg(e);links.prepend(button('Refresh jobs',()=>render(),true))}}
+    finally{busy=false;pass.disabled=accept.disabled=false}
+   }
+   swipe(c,choice);if(focus)title.focus({preventScroll:true});
+  }else{
+   const c=card();const title=el('h2','You’ve seen every card');title.tabIndex=-1;c.append(title,el('p','Passing leaves a job available to other workers.'),button('Show passed jobs',()=>{skips.clear();show(true)},true));slot.append(c);if(focus)title.focus({preventScroll:true})
+  }
+  if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
+  if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
+  if(demoOnly)links.append(a(venueDemoLabel,'#caracas-demo','small-link'));if(!demoOnly)links.append(a('Practice the poster job','#demo','small-link'));else links.append(a('See live jobs','#home','small-link'));
+ }
+ if(!demoOnly){slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(campaign?.state==='published'?[{id:'caracas-posters',campaign:true,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche en Caracas',details:'Hasta 5 afiches por persona en Caracas. US$1 por afiche aprobado, con 50 afiches en total. Trae tu propio afiche en inglés o español para apoyar la libertad de las personas presas por motivos políticos.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen),demoJob]}catch{loadError=true}}
+ show()
+}
+function posterPractice(){
+ document.title='Caracas poster job · OpenWork';clear(root);
+ root.append(a('← Local jobs','#home','back'),el('p','CARACAS · FICTIONAL DEMO','kicker'));
+ const steps=[
+ ['Job accepted','Put one poster on a noticeboard where you have permission. For this walkthrough, a sample photo stands in for your proof.','Submit sample proof'],
+ ['Proof submitted','Requester view. The sample shows the poster on the board. The family can now approve the work.','Approve sample work'],
+ ['Job complete','500 demo sats earned. No money moved.','Replay poster job']
+ ];
+ const [title,body,label]=steps[demoStage];const h=el('h1',title);h.tabIndex=-1;root.append(h);const c=card();if(demoStage!==2)c.append(posterArt(demoStage===1));else c.append(el('span','✓ 500 demo sats','reward'));
+ c.append(el('p',body),button(label,()=>{if(demoStage===2){demoStage=0;routeTo('demo')}else{demoStage++;posterPractice()}}));root.append(c);if(demoStage)h.focus({preventScroll:true})
+}
+
+function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id]=location.hash.replace(/^#/,'').split('/');if(route==='work')work();else if(route==='tasks')tasks(g);else if(route==='post')post(g);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo')showCampaignDemo(root,options);else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id)history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g);else if(route==='practice-job')posterPractice();else deck(g,route==='demo');root.focus({preventScroll:true});window.scrollTo(0,0)}
+window.addEventListener('hashchange',render);window.addEventListener('pageshow',e=>{if(e.persisted)render()});window.addEventListener('pagehide',()=>stopPolling());render();

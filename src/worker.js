@@ -1,0 +1,104 @@
+import {jobVideo} from './job-video.js'
+import {caracas,cleanCaracas} from './caracas.js'
+import {activateWalletLimit,campaignCheckout} from './campaign-pay.js'
+import {market,syncMarketplace} from './market.js'
+import {locationResult,placeReview} from './place-review.js'
+import {forge} from './forge.js'
+import {funding} from './funding.js'
+const json=(o,status=200,headers={})=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
+const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
+const hash=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof x==='string'?new TextEncoder().encode(x):x)),v=>v.toString(16).padStart(2,'0')).join('');
+async function user(req,db){const t=(req.headers.get('Cookie')||'').match(/(?:^|;\s*)ow_session=([a-f\d]{64})(?:;|$)/)?.[1];return t&&await db.prepare('SELECT id FROM workers WHERE token_hash=?').bind(await hash(t)).first('id')}
+async function state(db,id){
+ const rows=id?(await db.prepare('SELECT mission,state,count(*) AS n,sum(amount) AS amount FROM submissions WHERE worker=? GROUP BY mission,state').bind(id).all()).results:[];
+ const count=m=>rows.find(x=>x.mission===m&&x.state==='accepted')?.n||0;
+ const places=count('place'),books=count('book');const level=id?await db.prepare('SELECT level FROM worker_progress WHERE worker=?').bind(id).first('level'):1;
+ const firstPlace=places?await db.prepare("SELECT id,amount FROM submissions WHERE worker=? AND mission='place' AND state='accepted' ORDER BY reviewed,stamp,id LIMIT 1").bind(id).first():null;
+ const missions=(await db.prepare("SELECT id,level,title,brief,reward,budget>=reward AS funded FROM missions WHERE id IN ('place','book','nuance') ORDER BY level,id").all()).results;
+ const area=await db.prepare('SELECT venue,lat,lng,radius,footprint FROM place_policy WHERE id=1').first();
+ const venue=area&&!area.footprint?{venue:area.venue,radius:area.radius}:area;
+ return {missions,venue,level,firstPlace,places,books,earned:rows.filter(x=>x.state==='accepted').reduce((n,x)=>n+x.amount,0),pending:rows.filter(x=>x.state==='pending').reduce((n,x)=>n+x.n,0),history:id?(await db.prepare('SELECT s.mission,s.state,s.amount,s.stamp,r.reason AS reviewReason FROM submissions s LEFT JOIN place_reviews r ON r.submission=s.id WHERE s.worker=? ORDER BY s.stamp DESC LIMIT 25').bind(id).all()).results:[]}
+}
+async function body(req,limit){
+ if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'Use JSON.');
+ const r=req.body?.getReader();if(!r)fail(400,'Missing body.');let chunks=[],n=0;while(true){const {done,value}=await r.read();if(done)break;n+=value.byteLength;if(n>limit){await r.cancel();fail(413,'Image too large.')}chunks.push(value)}
+ const a=new Uint8Array(n);let pos=0;for(const c of chunks){a.set(c,pos);pos+=c.length}try{const v=JSON.parse(new TextDecoder().decode(a));if(v&&typeof v==='object'&&!Array.isArray(v))return v}catch{}fail(400,'Invalid request.')
+}
+function photo(s){if(typeof s!=='string'||s.length>420000||s.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(s))fail(400,'Invalid photo.');const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(b.length<16||b[0]!==255||b[1]!==216||b[2]!==255||b.at(-2)!==255||b.at(-1)!==217)fail(400,'Use a JPEG photo.');return b}
+export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env));if(env.CAMPAIGN_ENABLED==='1')ctx.waitUntil(Promise.all([cleanCaracas(env),campaignCheckout(env,{create:false})]).catch(()=>console.warn('Campaign maintenance deferred.')))},async fetch(req,env,ctx){
+ const url=new URL(req.url),p=url.pathname,db=env.DB,method=req.method;
+ try{
+ if(p==='/caracas-brief.mp4')return jobVideo(req,env.ASSETS);
+ if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
+ if(method==='POST'&&req.headers.get('origin')!==url.origin)fail(403,'Same-origin request required.');
+ if(p==='/api/review/activate-campaign-limit'&&method==='POST'){
+  if(env.CAMPAIGN_ENABLED!=='1'||!env.REVIEW_TOKEN||req.headers.get('authorization')!=='Bearer '+env.REVIEW_TOKEN)fail(403,'Private operation.')
+  try{return json(await activateWalletLimit(env))}catch(e){if(e.status)throw e;fail(503,'Activation failed: '+String(e.message).slice(0,180))}
+ }
+ if(p==='/api/caracas'||p.startsWith('/api/caracas/')){
+  if(env.CAMPAIGN_ENABLED!=='1')fail(404,'Not open.')
+  return await caracas(req,env,{id:await user(req,db),body,json,fail,hash,wait:ctx?.waitUntil?.bind(ctx)})
+ }
+ if(p==='/api/market'||p.startsWith('/api/market/'))return await market(req,env,{id:await user(req,db),body,json,fail,hash});
+ if(p.startsWith('/api/place-review/')){if(env.PLACE_CHECK==='location')return json({error:'Photo review is disabled for this task.'},410);return await placeReview(req,env,{json,fail,body})}
+ if(p==='/api/wallet/fund'||p==='/api/wallet/sync')return await funding(req,env,{json,fail});
+ if(p==='/api/wallet/pay'&&!['pilot','on'].includes(env.LIVE_PAYMENTS))fail(503,'Payouts are paused.');
+ if(p.startsWith('/api/wallet/'))return await forge(req,env,{id:await user(req,db),body,json,fail});
+ if(p==='/api/status'&&method==='GET')return json(await state(db,await user(req,db)));
+ if(p==='/api/recovery/save'&&method==='POST'){
+  const id=await user(req,db);if(!id)fail(401,'Start a session first.');
+  const code=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+  await db.prepare('UPDATE workers SET recovery_hash=? WHERE id=?').bind(await hash(code),id).run();
+  return json({code})
+ }
+ if(p==='/api/recovery/restore'&&method==='POST'){
+  const {code}=await body(req,256);if(typeof code!=='string'||!/^[a-f0-9]{64}$/.test(code))fail(403,'Invalid recovery code.');
+  const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+  const r=await db.prepare('UPDATE workers SET token_hash=? WHERE recovery_hash=?').bind(await hash(token),await hash(code)).run();
+  if(r.meta.changes!==1)fail(403,'Invalid recovery code.');
+  return json({ok:true},200,{'set-cookie':'ow_session='+token+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000'})
+ }
+ if(p==='/api/session'&&method==='POST'){
+  if(await user(req,db))return json({ok:true});
+  const t=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');await db.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').bind(crypto.randomUUID(),await hash(t),Date.now()).run();return json({ok:true},201,{'set-cookie':'ow_session='+t+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000'})
+ }
+ if(p==='/api/ranks'&&method==='GET'){const rows=(await db.prepare("SELECT substr(worker,1,8) AS handle, sum(CASE mission WHEN 'place' THEN 10 WHEN 'book' THEN 20 ELSE 30 END) AS xp FROM submissions WHERE state='accepted' AND mission IN ('place','book','nuance') GROUP BY worker ORDER BY xp DESC,worker LIMIT 20").all()).results;return json(rows)}
+ if(p==='/api/submit'&&method==='POST'){
+  const id=await user(req,db);if(!id)fail(401,'Start a worker session first.');
+  const x=await body(req,430000),m=await db.prepare("SELECT id,level,reward,budget FROM missions WHERE id=? AND id IN ('place','book','nuance')").bind(String(x.mission||'')).first();if(!m)fail(404,'Unknown task.');
+  const info=await state(db,id);if(info.level<m.level)fail(403,'This level is locked.');
+  const now=Date.now();let pic=null,digest,meta={};
+  if(m.level<3){pic=photo(x.jpeg);digest=await hash(pic);const t=x.takenAt;if(!Number.isSafeInteger(t)||t<now-600000||t>now+120000)fail(400,'Take a fresh photo.');
+  meta.takenAt=t;
+  if(m.level===1){let g=x.position;if(!g||!Number.isFinite(g.lat)||Math.abs(g.lat)>90||!Number.isFinite(g.lng)||Math.abs(g.lng)>180||!Number.isFinite(g.accuracy)||g.accuracy<=0||g.accuracy>100)fail(400,'A location fix within 100 m is needed.');meta.position={lat:g.lat,lng:g.lng,accuracy:g.accuracy}}
+  else if(x.permission!==true)fail(400,'Confirm permission to share the page.');else meta.permission=true
+  }else{const txt=typeof x.text==='string'?x.text.trim():'';if(txt.length<12||txt.length>2000)fail(400,'Use 12 to 2,000 characters.');meta.text=txt;digest=await hash(id+'|'+m.id+'|'+txt)}
+  const ownReceipt=()=>db.prepare('SELECT state FROM submissions WHERE worker=? AND mission=? AND hash=?').bind(id,m.id,digest).first('state');
+  const existing=await ownReceipt();if(existing)return json({state:existing,replayed:true});
+  if(m.budget<m.reward)fail(409,'This task is waiting for funding.');
+  const gpsOnly=m.id==='place'&&env.PLACE_CHECK==='location';
+  const policy=gpsOnly?await db.prepare('SELECT * FROM place_policy WHERE id=1').first():null;
+  if(gpsOnly){
+   const check=locationResult(meta,now,policy);
+   if(check==='no_venue')fail(503,'The task location is not configured.');
+   if(check!=='inside')fail(422,check==='outside'?'You are outside the hackathon task area. No reward was claimed.':'GPS could not confirm you are inside the task area. Try a fresh photo with a more precise location.');
+  }
+  const submission=crypto.randomUUID();
+  try{const insert=db.prepare('INSERT INTO submissions(id,worker,mission,amount,stamp,body,photo,hash) VALUES(?,?,?,?,?,?,?,?)').bind(submission,id,m.id,m.reward,now,JSON.stringify(meta),pic?.buffer??null,digest);
+  if(gpsOnly){
+   // revision is NOT NULL; if the venue changes concurrently the whole batch rolls back.
+   const credit=db.prepare("INSERT INTO place_reviews(submission,revision,verdict,reason,at) VALUES(?,(SELECT revision FROM place_policy WHERE id=1 AND revision=?),'approved','location_only',?)").bind(submission,policy.revision,now);
+   await db.batch([insert,credit])
+  }else await insert.run()}catch(e){const received=await ownReceipt();if(received)return json({state:received,replayed:true});if(/unique|unfunded|locked|pending limit/i.test(String(e)+' '+e.cause))fail(409,'Already submitted, locked, or no funded place remains.');throw e}
+  return json({state:gpsOnly?'accepted':'pending'},201)
+ }
+ if(p.startsWith('/api/review/')){
+  if(!env.REVIEW_TOKEN||req.headers.get('authorization')!=='Bearer '+env.REVIEW_TOKEN)fail(403,'Private review.');
+  if(p==='/api/review/queue'&&method==='GET')return json((await db.prepare("SELECT id,mission,amount,stamp,body FROM submissions WHERE state='pending' AND mission IN ('place','book','nuance') ORDER BY stamp LIMIT 20").all()).results);
+  let match=p.match(/^\/api\/review\/([\da-f-]{36})\/(photo|accept|decline)$/);
+  if(match&&match[2]==='photo'&&method==='GET'){const b=await db.prepare('SELECT photo FROM submissions WHERE id=?').bind(match[1]).first('photo');if(!b)fail(404,'No photo.');return new Response(new Uint8Array(b),{headers:{'content-type':'image/jpeg','cache-control':'no-store','x-content-type-options':'nosniff'}})}
+  if(match&&method==='POST'&&match[2]!=='photo'){const s=match[2]==='accept'?'accepted':'declined';const r=await db.prepare("UPDATE submissions SET state=?,reviewed=? WHERE id=? AND state='pending' AND mission IN ('place','book','nuance')").bind(s,Date.now(),match[1]).run();return json({changed:r.meta.changes===1})}
+ }
+ return json({error:'Not found.'},404)
+ }catch(e){return json({error:e.status?e.message:'Temporarily unavailable.'},e.status||503)}
+}};

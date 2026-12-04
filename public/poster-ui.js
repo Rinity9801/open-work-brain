@@ -1,0 +1,103 @@
+// Poster tasks use an explicit camera action. Coordinates stay on this device until a placement is sent.
+const idOK=v=>typeof v==='string'&&/^[a-f\d-]{36}$/i.test(v);
+function n(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function button(text,fn,secondary=true){const b=n('button',text,'action'+(secondary?' secondary':''));b.type='button';b.onclick=fn;return b}
+function link(text,href,cls='small-link'){const a=n('a',text,cls);a.href=href;return a}
+function msg(){const e=n('p','','notice');e.setAttribute('role','status');return e}
+function labeled(type,title,value){const label=n('label',undefined,'poster-field');const labeltext=n('span',title);const input=n('input');input.type=type;input.value=value??'';label.append(labeltext,input);return [label,input]}
+export function mapInto(node,options){
+ import('./poster-map.js').then(({mountPosterMap})=>{if(node.isConnected)mountPosterMap(node,options);else requestAnimationFrame(()=>{if(node.isConnected)mountPosterMap(node,options)})}).catch(()=>{node.textContent='El mapa no pudo cargarse. / Map unavailable. Reload to try again.'})
+}
+export function posterEditor(form,initial,lockedPreset,onChange){
+ let value=initial?structuredClone(initial):null;
+ const section=n('fieldset',undefined,'poster-config');section.append(n('legend','Poster placements'));
+ const check=n('label',undefined,'consent-line'),enable=n('input');enable.type='checkbox';enable.checked=!!value;enable.disabled=lockedPreset;check.append(enable,n('span','Require a separate on-site photo for each poster'));section.append(check);
+ const panel=n('div',undefined,'stack');section.append(panel);form.append(section);
+ function notify(){onChange(value?structuredClone(value):null)}
+ function draw(){panel.replaceChildren();if(!value)return;
+  const [rl,req]=labeled('text','Requester display name',value.requester);req.required=true;req.maxLength=100;req.oninput=()=>{value.requester=req.value;notify()};
+  const [cl,count]=labeled('number','Number of placements (1–50)',value.count);count.required=true;count.min=1;count.max=50;count.step=1;count.oninput=()=>{value.count=Number(count.value);notify()};
+  const areaLabel=n('label',undefined,'poster-field'),select=n('select');for(const [key,text] of [['caracas','Throughout Caracas'],['circles','Specific areas on the map']]){const o=n('option',text);o.value=key;select.append(o)}select.value=value.city==='caracas'?'caracas':'circles';areaLabel.append(n('span','Allowed area'),select);
+  const map=n('div',undefined,'poster-map-slot');panel.append(rl,cl,areaLabel,n('small','One worker completes all placements for the total reward. Only the requester and assigned worker can review submitted photos.','hint'),map);select.onchange=()=>{if(select.value==='caracas'){value.city='caracas';value.areas=[]}else{delete value.city;value.areas=[]}notify();draw()};
+  mapInto(map,{areas:value.areas||[],city:value.city,editable:value.city!=='caracas',onChange:areas=>{if(!value||!Array.isArray(areas))return;value.areas=areas.slice(0,10);notify()}})
+ }
+ enable.onchange=()=>{value=enable.checked?{requester:'',count:1,city:'caracas',areas:[]}:null;draw();notify()};draw();
+ return ()=>{if(!value)return null;if(!value.requester.trim())throw Error('Enter a requester display name.');if(!Number.isInteger(value.count)||value.count<1||value.count>50)throw Error('Choose between 1 and 50 placements.');if(value.city!=='caracas'&&!value.areas?.length)throw Error('Choose at least one allowed area on the map.');return {...structuredClone(value),requester:value.requester.trim()}}
+}
+export function shareTask(id){const g=n('div',undefined,'share-task');if(!idOK(id))return g;const url=new URL('/#task/'+id,location.origin).href;
+ const status=msg(),manual=n('input');manual.readOnly=true;manual.type='url';manual.value=url;manual.hidden=true;manual.setAttribute('aria-label','Shareable worker link');
+ const copy=button('Copy worker link',async()=>{try{await navigator.clipboard.writeText(url);status.textContent='Worker link copied.'}catch{manual.hidden=false;manual.focus();manual.select();status.textContent='Copy this worker link.'}});g.append(copy,manual,status);return g}
+function posterSource(t){const file=t.media?.find(m=>m.type==='file'&&(m.mime==='application/pdf'||m.mime?.startsWith('image/')));if(file){try{const u=new URL(file.url,location.origin);if(u.origin===location.origin&&u.pathname.startsWith('/api/market/'))return {href:u.href,file:true,name:file.name}}catch{}}
+ const endpoint=t.media?.find(m=>m.type==='link');try{const u=new URL(endpoint?.url);if(u.protocol==='https:'&&!u.username&&!u.password)return {href:u.href,file:false,name:'Afiche'}}catch{}return null}
+export function posterBrief(t){
+ const p=t.poster,c=n('section',undefined,'card poster-guide');c.lang='es';c.append(n('h2','Guía de colocación'),n('p','Solicitante: '+p.requester),n('p',p.city==='caracas'?'Zona permitida: Caracas.':'Usa solo las zonas marcadas en el mapa.','hint'));
+ const ol=n('ol');for(const text of ['Descarga el afiche e imprime '+p.count+(p.count===1?' copia.':' copias.'),'Pide permiso en cada lugar. Usa carteleras autorizadas y deja al menos 50 metros entre colocaciones, además del margen del GPS.','Fotografía cada afiche ya colocado. Evita rostros, nombres y pantallas personales.'])ol.append(n('li',text));c.append(ol);
+ const source=posterSource(t);if(source){const a=link('Descargar afiche',source.href,'action secondary');if(source.file||new URL(source.href).origin===location.origin)a.download=source.name||'afiche';else{a.target='_blank';a.rel='noopener noreferrer'}c.append(a)}else c.append(n('p','Falta el archivo del afiche. Consulta al solicitante antes de empezar.','notice'));
+ const map=n('div',undefined,'poster-map-slot');c.append(map);mapInto(map,{areas:p.areas||[],city:p.city,editable:false,onChange:()=>{}});return c
+}
+export function proofList(task,work){
+ const box=n('section',undefined,'card poster-proofs');box.lang='es';const ids=(work.placements||[]).map(p=>p.id).filter(idOK);box.append(n('h2',ids.length+' de '+task.poster.count+' colocaciones registradas'));
+ if(!ids.length)return box;
+ box.append(n('p','Se verificaron la hora, el GPS y la separación entre colocaciones. Comprueba en las fotos que el afiche coincide y se instaló correctamente. El GPS del teléfono, por sí solo, no prueba la colocación ni la autorización.','hint'));
+ const grid=n('div',undefined,'proof-grid');for(const [i,id] of ids.entries()){const group=n('details'),s=n('summary','Foto '+(i+1)),url='/api/market/'+encodeURIComponent(task.id)+'/proof/'+id;group.append(s);
+ group.addEventListener('toggle',()=>{if(!group.open||group.querySelector('img'))return;const image=n('img');image.alt='Afiche instalado, colocación '+(i+1);image.src=url;image.loading='lazy';image.referrerPolicy='no-referrer';const fallback=link('Abrir foto en una pestaña nueva',url);fallback.target='_blank';fallback.rel='noopener noreferrer';group.append(image,fallback)});grid.append(group)}box.append(grid);return box
+}
+async function inArea(rule,p){
+ if(rule.city==='caracas'){const {insideCaracas}=await import('./poster-geo.js');return insideCaracas(p.lat,p.lng,p.accuracy)}
+ const rad=x=>x*Math.PI/180;return (rule.areas||[]).some(a=>{const h=Math.sin(rad(a.lat-p.lat)/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(p.lat))*Math.sin(rad(a.lng-p.lng)/2)**2;return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))+p.accuracy<=a.radius})
+}
+function placementError(e){const msg=e?.message||'No se pudo guardar la colocación.';
+ if(/accurate|accuracy range|target area/i.test(msg))return 'Tu ubicación y su margen de precisión deben quedar dentro de la zona indicada.';
+ if(/50 metres/.test(msg))return 'Deja al menos 50 metros entre afiches, además del margen de precisión del GPS.';
+ if(/repeat photo/.test(msg))return 'Esta foto ya se utilizó. Toma una foto del siguiente afiche.';
+ if(/claim is no longer open|claim changed/i.test(msg))return 'Este encargo ya no está activo. Actualiza el estado antes de continuar.';
+ return msg
+}
+function locate(){return new Promise((resolve,reject)=>{if(!navigator.geolocation){reject(Error('Este navegador no permite usar el GPS.'));return}navigator.geolocation.getCurrentPosition(p=>{
+ const {latitude:lat,longitude:lng,accuracy}=p.coords;
+ if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(accuracy)||accuracy<=0||accuracy>100){reject(Error('El GPS no tiene suficiente precisión. Activa Ubicación precisa e inténtalo de nuevo.'));return}
+ if(!Number.isFinite(p.timestamp)||Math.abs(Date.now()-p.timestamp)>30000){reject(Error('El GPS todavía no ofrece una ubicación reciente. Vuelve a tomar la foto.'));return}resolve({lat,lng,accuracy})
+ },e=>reject(Error(e.code===1?'Permite la ubicación para este sitio y el navegador en los ajustes del teléfono.':e.code===3?'El GPS tardó demasiado. Inténtalo de nuevo.':'No se pudo obtener la ubicación.')),{maximumAge:0,enableHighAccuracy:true,timeout:16000})})}
+const encode=c=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('No se pudo preparar la foto.')),'image/jpeg',0.76));
+// WebKit can insert EXIF when exporting even a newly drawn canvas. Remove
+// optional JPEG headers from the locally encoded frame before it leaves the phone.
+function stripCanvasHeaders(bytes){const chunks=[bytes.subarray(0,2)];let i=2;while(i<bytes.length){
+ const begin=i;if(bytes[i++]!==255)throw Error('No se pudo preparar la foto.');while(bytes[i]===255)i++;const tag=bytes[i++];if(tag===218){chunks.push(bytes.subarray(begin));break}const len=bytes[i]*256+bytes[i+1];if(!Number.isInteger(len)||len<2||i+len>bytes.length)throw Error('No se pudo preparar la foto.');i+=len;if(!(tag>=224&&tag<=239||tag===254))chunks.push(bytes.subarray(begin,i))}
+ const out=new Uint8Array(chunks.reduce((t,v)=>t+v.length,0));let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length}return out}
+async function base64Photo(c){const blob=await encode(c);if(blob.size>1048576)throw Error('La foto es demasiado grande. Inténtalo de nuevo.');const raw=stripCanvasHeaders(new Uint8Array(await blob.arrayBuffer()));let s='';for(let i=0;i<raw.length;i+=4096)s+=String.fromCharCode(...raw.subarray(i,i+4096));return btoa(s)}
+export function placementCamera(parent,{task,work,api,session,alive,reload,endpoint,ai=false,paidDemo=false}){
+ const done=work.placements?.length||0,target=Number(task.poster.count);if(done>=target)return ()=>{};
+ const box=n('section',undefined,'card poster-camera');box.lang='es';box.append(n('h2',ai?'Registrar un afiche':'Registrar colocación '+(done+1)),n('p','Coloca el afiche con permiso. Al tomar la foto, el teléfono comprobará tu ubicación. Al enviarla, el servicio recibirá la imagen, la hora y el GPS para verificar la zona.','hint'));
+ if(ai)box.append(n('p','La revisión automática comprueba el mensaje en inglés o español y si el afiche está fijado a la pared. Se aceptan afiches impresos o hechos a mano. El GPS se verifica por separado. Evita rostros y datos personales.','hint'));
+ const consent=n('label',undefined,'consent-line'),cb=n('input');cb.type='checkbox';consent.append(cb,n('span',ai?'Tengo permiso para colocar y fotografiar este afiche. Autorizo enviar la foto sin datos GPS a Cloudflare para comprobar el mensaje y la colocación en la pared.':'Tengo permiso para colocar y fotografiar este afiche aquí.'));box.append(consent);
+ const camera=n('div',undefined,'on-site-camera'),v=n('video'),preview=n('canvas'),controls=n('div',undefined,'actions'),status=msg();v.muted=true;v.defaultMuted=true;v.playsInline=true;v.autoplay=true;v.hidden=true;preview.hidden=true;camera.append(v,preview,controls,status);box.append(camera);parent.append(box);
+ let stream=null,disposed=false,step=0,image=null,fix=null,time=0,onlyDemo=false;
+ const active=()=>!disposed&&alive()&&box.isConnected;
+ function stop(){if(stream)for(const t of stream.getTracks())t.stop();stream=null;v.srcObject=null;v.hidden=true}
+ function cleanup(){step++;disposed=true;stop();document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',cleanup)}
+ function hidden(){if(document.hidden&&stream){step++;stop();if(active()){startUI();status.textContent='Cámara en pausa. Ábrela cuando estés listo.'}}}
+ document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',cleanup);
+ const start=button('Abrir cámara',async()=>{
+  if(!cb.checked){status.textContent='Confirma el permiso del lugar antes de abrir la cámara.';cb.focus();return}if(!navigator.mediaDevices?.getUserMedia){status.textContent='Abre esta página en un navegador con acceso a la cámara.';return}
+  const s=++step;start.disabled=true;status.textContent='Abriendo cámara…';
+  try{const incoming=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});if(s!==step||!active()){incoming.getTracks().forEach(t=>t.stop());return}stream=incoming;v.hidden=false;v.srcObject=stream;controls.replaceChildren(take,cancel);take.disabled=true;
+   try{await v.play()}catch(e){if(e.name!=='NotAllowedError')throw e;controls.replaceChildren(button('Iniciar vista previa',async()=>{try{await v.play();if(active()){controls.replaceChildren(take,cancel);take.disabled=false;status.textContent='Encuadra el afiche en el lugar.'}}catch{status.textContent='La vista previa no pudo iniciarse.'}}),cancel);status.textContent='Toca Iniciar vista previa para ver la cámara.';return}
+   if(active()&&s===step){take.disabled=false;status.textContent='Encuadra el afiche en el lugar.'}
+  }catch{if(active()&&s===step){stop();startUI();status.textContent='No se pudo abrir la cámara. Revisa el permiso de cámara del sitio.'}}finally{start.disabled=false}
+ },false);
+ function startUI(){image=fix=null;time=0;onlyDemo=false;preview.hidden=true;preview.width=preview.height=0;controls.replaceChildren(start);start.disabled=false}
+ const cancel=button('Cerrar cámara',()=>{step++;stop();startUI();status.textContent=''}),redo=button('Volver a tomar',()=>{step++;stop();startUI();start.click()});
+ const take=button('Tomar foto',async()=>{
+  if(!stream||!v.videoWidth){status.textContent='La cámara todavía se está preparando.';return}
+  const s=++step;time=Date.now();const scale=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));preview.width=Math.round(v.videoWidth*scale);preview.height=Math.round(v.videoHeight*scale);preview.getContext('2d',{alpha:false}).drawImage(v,0,0,preview.width,preview.height);preview.hidden=false;stop();controls.replaceChildren(redo);status.textContent='Comprobando ubicación…';
+  try{const [p,jpeg]=await Promise.all([locate(),base64Photo(preview)]);if(!active()||s!==step)return;const liveDemo=endpoint==='caracas/demo',inside=liveDemo?null:await inArea(task.poster,p);if(!active()||s!==step)return;
+   if(inside===false&&endpoint!=='caracas/placement'){status.textContent='Tu ubicación y su margen de precisión deben quedar dentro de la zona indicada. No se subió la foto.';return}
+   if(inside===false&&!liveDemo){status.textContent='Estás fuera de la zona de Caracas. Abre la demo del hackatón para consultar tu plaza antes de enviar una foto.';controls.replaceChildren(link('Abrir demo del hackatón','#caracas-demo','action'),redo);return}
+   onlyDemo=liveDemo;fix=p;image=jpeg;send.textContent=liveDemo?(paidDemo?'Enviar para la demo de US$1':'Probar foto sin pago'):'Enviar colocación';controls.replaceChildren(send,redo);status.textContent=liveDemo?'Ubicación lista. La sede se comprueba en el servidor cuando envíes la foto.':'Ubicación lista. Revisa la foto antes de enviarla.';}catch(e){if(active()&&s===step)status.textContent=e.message}
+ },false);
+ const send=button('Enviar colocación',async()=>{
+  if(!fix||!image||!cb.checked){status.textContent='Confirma el permiso del lugar antes de enviar.';return}send.disabled=redo.disabled=true;
+  try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api(onlyDemo?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,permitted:true,...(ai?{aiConsent:true}:{})});if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
+ },false);
+ startUI();return cleanup
+}

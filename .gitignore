@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+dist/
+test-output/
+*.m4a
+*.sqlite*
+pilot*.html
+funding*.json

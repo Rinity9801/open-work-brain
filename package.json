@@ -1,0 +1,18 @@
+{
+  "name": "open-work-brain",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:pilot": "mkdir -p front/dist && cp front/entry.js front/dist/_worker.js && cd front && wrangler pages deploy dist --project-name open-work-brain --branch main"
+  },
+  "devDependencies": {
+    "wrangler": "4.133.0"
+  },
+  "dependencies": {
+    "@cashu/cashu-ts": "4.14.1",
+    "@scure/base": "2.4.0"
+  }
+}

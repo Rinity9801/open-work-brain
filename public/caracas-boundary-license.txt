@@ -1,0 +1,19 @@
+Caracas metro area — five municipalities
+Geometry data and this derived database are available under the Open Data Commons Open Database License 1.0:
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Source: Carlos Efraín Porto Tapiquén, Orogenesis Soluciones Geográficas, “Municipios de Venezuela,” Porlamar, Venezuela, 2015; distributed by geoBoundaries (gbOpen, VEN ADM2, VEN-ADM2-92452058).
+Original producer: https://tapiquen-sig.jimdofree.com/descargas-gratuitas/venezuela/
+Catalog and license metadata: https://www.geoboundaries.org/api/current/gbOpen/VEN/ADM2/
+Pinned full-resolution GeoJSON:
+https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/VEN/ADM2/geoBoundaries-VEN-ADM2.geojson
+SHA-256: 85e4d9b6f2afeab4f90c0161536840a5bd3dd4a19e5ab3c6b544d1e5e3766a29
+
+App task area: Libertador in Distrito Capital, and Baruta, Chacao, El Hatillo and Sucre in Miranda. CAF's urban mobility observatory describes this five-municipality definition:
+https://www.caf.com/es/areas-de-accion/observatorio-de-movilidad-urbana/ciudades/caracas/
+This includes rural parts of the municipalities and excludes nearby municipalities outside them. It is a 2015 administrative approximation for a task, not a determination of present legal boundaries, posting permission, safe access, or public land.
+
+Adaptation: selected the five features by stable ID, dissolved internal boundaries, oriented the exterior counterclockwise, and rounded to six decimal places. No extra buffer was added to the outside of the task area. Download the complete adapted coordinate database:
+./caracas-boundary-data.js
+Coordinates are GeoJSON MultiPolygon coordinates in WGS 84 longitude, latitude order.
+Reproduction recipe: ops/build-caracas-boundary.py in this project.

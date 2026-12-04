@@ -1,0 +1,38 @@
+{
+  "name": "open-work-brain",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-09-23",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/caracas-brief.mp4"
+    ]
+  },
+  "triggers": {
+    "crons": [
+      "*/2 * * * *"
+    ]
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "limits": {
+    "cpu_ms": 90000
+  },
+  "vars": {
+    "CAMPAIGN_ENABLED": "0",
+    "LIVE_PAYMENTS": "off",
+    "PLACE_CHECK": "location"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "open-work-brain",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}
