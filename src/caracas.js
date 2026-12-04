@@ -32,7 +32,7 @@ export async function caracas(req,env,c,svc={}){
   const used=member?(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE worker=? AND state!='rejected'",id)).n:0
   const filled=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state!='rejected'")).n
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
-  return {perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche en Venezuela',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
+  return {perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
  }
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){

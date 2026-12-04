@@ -87,7 +87,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
  function visibility(){if(!document.hidden&&bill&&!busy&&visible())sync()}
  onLeave(leave);document.addEventListener('visibilitychange',visibility);
  const alert=n('p','','error'),body=n('div',undefined,'stack');alert.setAttribute('role','alert');body.lang='es';
- root.replaceChildren(link('← Trabajos','#home','back'),n('h1','Afiches en Venezuela'),alert,body);document.title='Afiches en Venezuela · OpenWork';
+ root.replaceChildren(link('← Trabajos','#home','back'),n('h1','Coloca un afiche por la libertad de los presos políticos'),alert,body);document.title='Coloca un afiche por la libertad de los presos políticos · OpenWork';
  const err=e=>e?.name==='AbortError'?'No se pudo confirmar la operación. Actualiza el estado antes de repetirla.':e?.message||'No se pudo conectar.';
  const safe=async (fn)=>{if(busy||!visible())return;busy=true;alert.textContent='';try{await fn()}catch(e){if(visible())alert.textContent=err(e)}finally{busy=false}};
  async function makeInvoice(){await session();const result=await api('caracas/checkout',{});if(!visible())return;bill=result;await load()}
@@ -130,7 +130,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(published||complete){bill=null;clearTimeout(timer)}
   const used=d.myPlacementsUsed??(d.mine||[]).filter(r=>r.status!=='rejected').length;
   const about=card(),approved=Number(d.approved)||0,count=d.count;
-  about.append(n('p',d.requester||'Leo L.','kicker'),n('h2',d.title||'Coloca un afiche en Venezuela'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: '+count+' afiches.'),n('p',approved+' de '+count+' aprobadas','state'));
+  about.append(n('p',d.requester||'Leo L.','kicker'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: '+count+' afiches.'),n('p',approved+' de '+count+' aprobadas','state'));
   if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Los 50 cupos están ocupados.':d.seatsRemaining+' de 50 cupos disponibles para participantes.','state'));
   if(!ownerMode&&!d.owner&&published&&!d.claimed&&d.seatsRemaining!==0&&d.placementsRemaining!==0)addAction(about,'Aceptar trabajo','claim',{},true);
   if(d.placementsRemaining===0&&!complete)about.append(n('p','Por ahora no quedan afiches financiados disponibles.','notice'));

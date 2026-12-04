@@ -2,7 +2,7 @@
 const { chromium,webkit }=require(process.env.PLAYWRIGHT_CORE||'playwright-core'),assert=require('node:assert/strict')
 ;(async()=>{for(const [name,engine] of Object.entries({webkit,chromium})){
  const b=await engine.launch({executablePath:process.env[name.toUpperCase()+'_BIN']})
- try{const p=await b.newPage({isMobile:true,viewport:{width:390,height:844}})
+ try{const p=await b.newPage({locale:"es-VE",isMobile:true,viewport:{width:390,height:844}})
  const base='https://brain.openwork.works',writes=[]
  await p.route('**/api/**',r=>{if(r.request().method()!=='GET'&&r.request().method()!=='HEAD'){writes.push(r.request().method());return r.abort()}return r.continue()})
  await p.goto(base+'/join/venezuela',{waitUntil:'domcontentloaded'});await p.getByText(/cupos disponibles|Los 50 cupos/).first().waitFor()
