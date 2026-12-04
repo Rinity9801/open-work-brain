@@ -4,12 +4,12 @@ export const videoLimit=96*1024*1024
 
 // A phone sends the file directly. Its explicit size also works behind a proxy
 // that omits Content-Length. Always enforce that size against the actual stream.
-export async function storeVideo(req,bucket,key,fail){
+export async function storeVideo(req,bucket,key,fail,maxBytes=videoLimit){
  const length=req.headers.get('content-length'),hint=req.headers.get('x-openwork-video-bytes')
  const parse=s=>s!==null&&/^\d+$/.test(s)?Number(s):NaN
  const n=parse(length??hint)
  if(length!==null&&hint!==null&&n!==parse(hint))fail(400,'The video size changed. Choose it again.')
- if(!Number.isSafeInteger(n)||n<32||n>videoLimit)fail(413,'Choose a video up to 96 MiB.')
+ if(!Number.isSafeInteger(n)||n<32||n>maxBytes)fail(413,'Choose a video up to '+(maxBytes/1048576)+' MiB.')
  const reader=req.body?.getReader()
  if(!reader)fail(400,'Choose a video.')
  const invalid=()=>fail(415,'Choose an MP4, MOV, WebM or 3GP file with a video track.')

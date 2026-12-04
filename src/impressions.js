@@ -1,3 +1,4 @@
+import {chunkUpload} from './impression-chunks.js'
 import {uploadTracking} from './impression-tracking.js'
 import {storeVideo,playVideo} from './impression-video.js'
 import {lockedDeposit} from './market-pay.js'
@@ -16,7 +17,10 @@ export async function impressions(req,env,{id,json,fail,body,wait}){
   return playVideo(req,env.IMPRESSION_VIDEOS,ref)
  }
  if(req.method==='POST'){
-  if(op==='submit'){
+  if(['upload-start','upload-part','upload-finish','upload-cancel'].includes(op)){
+   const response=await chunkUpload(op,req,env,{id,reviewer,fail,body,track:uploadTracking(req,db,wait)})
+   if(response)return json(response)
+  }else if(op==='submit'){
    const track=uploadTracking(req,db,wait)
    await track('upload_started')
    let reason='session'

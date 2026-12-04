@@ -3,8 +3,8 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
 const attemptId=value=>typeof value==='string'&&value.length===36&&uuid.test(value)?value.toLowerCase():null
 const stages=['record_tapped','choose_tapped','picker_cancelled','video_selected','validation_failed','upload_started','upload_failed']
 const reasons={
- validation_failed:['empty_file','too_large','unsupported_format'],
- upload_failed:['session','network','timeout','aborted','invalid_response','rejected']
+ validation_failed:['empty_file','too_large','unsupported_format','picker_error','picker_denied','form_unavailable','unknown'],
+ upload_failed:['session','network','timeout','aborted','invalid_response','rejected','file_read','expired','edge_limit','no_spot','unknown','unsupported_format','capacity','offline','rate_limited','picker_error','file_size']
 }
 const windowDays=7,day=86400000
 const minute=()=>Math.floor(Date.now()/60000)*60000
@@ -15,10 +15,11 @@ async function write(db,attempt,event,reason,server){
  const at=minute()
  await db.prepare(`INSERT INTO impression_events(attempt,event,reason,server,at)
   SELECT ?1,?2,?3,?4,?5 WHERE ?2='received'
-   OR EXISTS(SELECT 1 FROM impression_events WHERE attempt=?1 AND event=?2)
+   OR EXISTS(SELECT 1 FROM impression_events WHERE attempt=?1 AND server=?4)
    OR NOT EXISTS(SELECT 1 FROM impression_events WHERE server=?4 AND at>=?6 LIMIT 1 OFFSET 239)
-  ON CONFLICT(attempt,event) DO UPDATE SET reason=excluded.reason,server=1
-   WHERE excluded.server=1 AND impression_events.server=0`).bind(attempt,event,reason,server,at,at-3600000).run()
+  ON CONFLICT(attempt,event) DO UPDATE SET reason=excluded.reason,server=excluded.server,at=excluded.at
+   WHERE excluded.server>=impression_events.server AND (excluded.reason!='' OR excluded.event='upload_started') AND
+     (excluded.at>impression_events.at OR excluded.reason!=impression_events.reason OR excluded.server!=impression_events.server)`).bind(attempt,event,reason,server,at,at-3600000).run()
 }
 
 export async function impressionEvent(req,db,{body,fail}){
@@ -43,6 +44,7 @@ export function uploadTracking(req,db,wait){
 
 export async function pruneImpressionEvents(db){
  await db.prepare('DELETE FROM impression_events WHERE at<?').bind(minute()-windowDays*day).run()
+ await db.prepare('DELETE FROM impression_problems WHERE at<?').bind(minute()-windowDays*day).run()
 }
 
 // Read authoritative counts from the queue itself, including pre-tracking videos.
@@ -69,6 +71,21 @@ export async function testimonialTracking(db){
     if(reason)failures.push({stage:event,reason,count:n})
    }
   }
-  return {windowDays,counts,lastSeen,failures,pending}
+  const idleMinutes=30
+  // A picker tap, selection or stalled transfer is a last observation, never proof of an error.
+  const stale=(await db.prepare(`SELECT stage,COUNT(*) n FROM (SELECT CASE WHEN MAX(event='upload_started') THEN 'transfer'
+    WHEN MAX(event='video_selected') THEN 'selected' ELSE 'picker' END stage,MAX(at) last
+    FROM impression_events WHERE at>=? GROUP BY attempt
+    HAVING MAX(event IN ('picker_cancelled','received','validation_failed','upload_failed'))=0 AND MAX(at)<?) GROUP BY stage`).bind(since,minute()-idleMinutes*60000).all()).results
+  const unconfirmed={picker:0,selected:0,transfer:0}; for(const row of stale)unconfirmed[row.stage]=row.n
+  const records=(await db.prepare(`WITH latest AS (
+   SELECT d.attempt,d.event,d.reason,d.at,d.server,
+     EXISTS(SELECT 1 FROM impression_events r WHERE r.attempt=d.attempt AND r.event='received') recovered,
+     ROW_NUMBER() OVER(PARTITION BY d.attempt,d.event,d.reason ORDER BY d.at DESC,d.server DESC) ord
+   FROM impression_problems d WHERE d.at>=? AND NOT (d.server=0 AND d.reason='rejected' AND EXISTS(
+     SELECT 1 FROM impression_problems details WHERE details.attempt=d.attempt AND details.event=d.event AND details.server=1 AND ABS(details.at-d.at)<=60000)))
+   SELECT event AS stage,reason,at,recovered,COUNT(*) n FROM latest WHERE ord=1
+   GROUP BY event,reason,at,recovered ORDER BY at DESC,stage,reason LIMIT 24`).bind(since).all()).results
+  return {windowDays,counts,lastSeen,failures,pending,diagnostics:{idleMinutes,unconfirmed,recent:records}}
  }catch{return null} // The rest of the admin dashboard also works during a migration.
 }

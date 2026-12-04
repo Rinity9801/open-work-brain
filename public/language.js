@@ -221,7 +221,7 @@ Loading job…|Cargando trabajo…
 After you put up the poster, send us a video about your experience using the app.|Después de poner el afiche, pásanos un vídeo de cómo fue tu experiencia con la aplicación.
 US$1 per approved video|US$1 por video aprobado
 Your video|Tu video
-MP4, MOV, WebM or 3GP · Up to 96 MiB|MP4, MOV, WebM o 3GP · Hasta 96 MiB
+MP4, MOV, WebM or 3GP · Up to 512 MiB|MP4, MOV, WebM o 3GP · Hasta 512 MiB
 Choose a video|Elegir un video
 If your library opens, record in your Camera app, then choose the saved video here.|Si se abre tu galería, graba el video con la cámara de tu teléfono y luego elígelo aquí.
 Video preview|Vista previa del video
@@ -232,7 +232,18 @@ One video per person. Honest feedback earns the same US$1.|Un video por persona.
 We’ll ask before publishing your video and label it as a paid testimonial.|Te pediremos permiso antes de publicar tu video e indicaremos que es un testimonio pagado.
 This phone can’t play the preview. You can still submit this file.|Este teléfono no puede reproducir la vista previa. Igual puedes enviar el archivo.
 This video is empty. Record or choose another one.|El archivo está vacío. Graba o elige otro video.
-This video is over 96 MiB. Trim it on your phone or record a shorter clip.|El video supera los 96 MiB. Recórtalo en tu teléfono o graba uno más corto.
+This video is over 512 MiB. Trim it on your phone or record a shorter clip.|El video supera los 512 MiB. Recórtalo en tu teléfono o graba uno más corto.
+This video could not be opened. Choose it again or select a different video.|No se pudo abrir el video. Vuelve a elegirlo o selecciona otro.
+Could not load the video job. Try again.|No se pudo cargar el trabajo de video. Inténtalo de nuevo.
+Your browser blocked the picker. Allow camera or photo access, or choose a saved video.|Tu navegador bloqueó el selector. Permite el acceso a la cámara o a las fotos, o elige un video guardado.
+The picker didn’t open. Try Choose a video or reopen the page.|El selector no se abrió. Toca Elegir un video o vuelve a abrir la página.
+Uploads are busy. Keep your video selected and retry in a few minutes.|Hay muchas cargas en curso. Mantén seleccionado tu video y vuelve a intentarlo en unos minutos.
+Your phone couldn’t read this video. Save it to your phone and choose it again.|Tu teléfono no pudo leer el video. Guárdalo en tu teléfono y vuelve a elegirlo.
+Keep this page open while your video uploads.|Mantén abierta esta página mientras se sube tu video.
+Uploading part {n} of {n}. Keep this page open.|Subiendo la parte {n} de {n}. Mantén abierta esta página.
+Connection interrupted. Retrying this part…|Se interrumpió la conexión. Reintentando esta parte…
+Your video is still selected. Tap Retry upload to continue where you left off.|Tu video sigue seleccionado. Toca Reintentar envío para continuar desde donde quedaste.
+Your upload expired. Tap Retry upload to restart with this video.|La carga venció. Toca Reintentar envío para volver a subir este video.
 Preparing upload…|Preparando la carga…
 Uploading your video…|Subiendo tu video…
 Confirming your submission…|Confirmando el envío…
@@ -320,12 +331,35 @@ Video received for review|Video recibido para revisión
 Tapping Record requests the camera. OpenWork cannot tell whether the phone started recording.|Al tocar Grabar se solicita la cámara. OpenWork no puede saber si el teléfono empezó a grabar.
 Attempt counts include only activity reported since tracking began. Videos received are counted from saved submissions.|El recuento de intentos incluye solo la actividad reportada desde que comenzó el seguimiento. Los videos recibidos se cuentan a partir de los envíos guardados.
 Times show the latest activity at each step in your time zone.|Las horas indican la actividad más reciente en cada paso, en tu zona horaria.
+Video upload health|Estado de las cargas de video
+See upload activity|Ver actividad de carga
+Unconfirmed attempts|Intentos sin confirmar
+Recent upload problems|Problemas de carga recientes
+The time shown is when OpenWork learned about the problem. No filenames or worker identities are shown.|La hora indica cuándo OpenWork recibió el aviso. No se muestran nombres de archivos ni identidades.
+No recent problems reported.|No se han reportado problemas recientes.
+Video later received|El video se recibió después
+No result reported for at least 30 minutes. Someone may have left, lost their connection or chosen to stop.|Han pasado al menos 30 minutos sin noticias. La persona pudo salir, perder la conexión o decidir no continuar.
+Last seen opening the picker|Última actividad al abrir la cámara o la galería
+Last seen selecting a video|Última actividad al elegir un video
+Last seen uploading|Última actividad durante la carga
+If the page never loaded or the phone never connected, OpenWork may have no record of the attempt.|Si la página no se abrió o el teléfono no logró conectarse, es posible que OpenWork no tenga registro del intento.
+The phone denied access to the picker.|El teléfono denegó el acceso a la cámara o la galería.
+The camera or file picker could not open.|No se pudo abrir la cámara o la galería.
+The phone could not read the chosen file.|El teléfono no pudo leer el archivo elegido.
+The submission form could not load.|No se pudo abrir el formulario de envío.
+An upload request was too large for the network gateway.|Una parte del video superó el límite de la red.
+The upload session expired.|La sesión de carga caducó.
+The upload service was busy.|El servicio de carga estaba ocupado.
+Too many requests. The upload was paused.|Hay demasiadas solicitudes. La carga se pausó.
+The phone reported that it was offline.|El teléfono indicó que no tenía conexión.
+A video part had an unexpected size.|Una parte del video tenía un tamaño inesperado.
+An unexpected error stopped the attempt.|Un error inesperado interrumpió el intento.
 Reported failures|Fallos reportados
 No failures were reported in this period.|No se reportaron fallos en este período.
 File check|Verificación del archivo
 Upload|Carga
 The selected file was empty.|El archivo seleccionado estaba vacío.
-The video exceeded 96 MiB.|El video superaba los 96 MiB.
+The video exceeded the upload limit at the time.|El video superaba el límite de carga vigente en ese momento.
 Unsupported video format.|Formato de video no compatible.
 The upload session could not start.|No se pudo iniciar la sesión de carga.
 The browser reported a connection error.|El navegador reportó un error de conexión.

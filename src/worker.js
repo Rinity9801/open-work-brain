@@ -1,4 +1,5 @@
 import {testerFunding,privateVenue} from './private-venue.js'
+import {pruneImpressionUploads} from './impression-chunks.js'
 import {impressionEvent,pruneImpressionEvents} from './impression-tracking.js'
 import {impressions,syncImpressions} from './impressions.js'
 import {roomFunding} from './room.js'
@@ -42,6 +43,7 @@ async function identity(env,id){
 }
 function photo(s){if(typeof s!=='string'||s.length>420000||s.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(s))fail(400,'Invalid photo.');const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(b.length<16||b[0]!==255||b[1]!==216||b[2]!==255||b.at(-2)!==255||b.at(-1)!==217)fail(400,'Use a JPEG photo.');return b}
 export default {async scheduled(event,env,ctx){
+ ctx.waitUntil(pruneImpressionUploads(env).catch(()=>console.warn('Testimonial storage cleanup deferred.')))
  if(new Date(event.scheduledTime).getUTCMinutes()===0)ctx.waitUntil(pruneImpressionEvents(env.DB).catch(()=>{}))
  ctx.waitUntil(syncMarketplace(env))
  if(env.CAMPAIGN_ENABLED==='1'){

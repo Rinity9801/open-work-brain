@@ -76,7 +76,7 @@ const trackingStages = [
  ['upload_failed','Upload failed'],['received','Video received for review']
 ];
 const failureReasons = {
- empty_file:'The selected file was empty.',too_large:'The video exceeded 96 MiB.',
+ empty_file:'The selected file was empty.',too_large:'The video exceeded the upload limit at the time.',
  unsupported_format:'Unsupported video format.',session:'The upload session could not start.',
  network:'The browser reported a connection error.',timeout:'The upload timed out.',
  aborted:'The upload was interrupted.',invalid_response:'The browser could not confirm receipt.',
@@ -84,19 +84,57 @@ const failureReasons = {
  availability:'The server could not check spot availability.',
  no_spot:'No spot was available for this account.',file_size:'The server could not accept the file size.',
  incomplete:'The upload was incomplete or its size changed.',storage:'The server could not store the video.',
- save:'The server could not save the review entry.'
+ save:'The server could not save the review entry.',
+ picker_denied:'The phone denied access to the picker.',picker_error:'The camera or file picker could not open.',
+ file_read:'The phone could not read the chosen file.',form_unavailable:'The submission form could not load.',
+ edge_limit:'An upload request was too large for the network gateway.',expired:'The upload session expired.',
+ capacity:'The upload service was busy.',rate_limited:'Too many requests. The upload was paused.',
+ offline:'The phone reported that it was offline.',part_size:'A video part had an unexpected size.',
+ unknown:'An unexpected error stopped the attempt.'
 };
+function attention(data){
+ const issues=data?.diagnostics;if(!issues)return null;
+ const n=(data.counts?.upload_failed||0)+(data.counts?.validation_failed||0),m=Object.values(issues.unconfirmed).reduce((a,b)=>a+b,0);
+ const strip=el('section',undefined,'rv-upload-attention');
+ const heading=el('h2','Video upload health'),link=withIcon(button('See upload activity',()=>{
+  const panel=document.getElementById('testimonial-tracking-title');panel?.scrollIntoView({block:'start',behavior:'instant'});panel?.focus({preventScroll:true});
+ },'rv-quiet'),'arrow',true);
+ const numbers=el('dl',undefined,'rv-detail-values');numbers.append(metric('Reported failures',format.format(n)),metric('Unconfirmed attempts',format.format(m)),metric('Awaiting review',format.format(data.pending)));
+ const head=el('div',undefined,'rv-directory-head');head.append(heading,link);strip.append(head,numbers);return strip;
+}
+function diagnosticDetails(panel,data){
+ const issues=data.diagnostics;if(!issues)return;
+ const section=el('section',undefined,'rv-upload-diagnostics');
+ section.append(el('h3','Recent upload problems'),el('p','The time shown is when OpenWork learned about the problem. No filenames or worker identities are shown.','hint'));
+ if(!issues.recent.length)section.append(el('p','No recent problems reported.','hint'));
+ else {
+  const rows=el('ol',undefined,'rv-upload-incidents');
+  for(const entry of issues.recent){
+   const li=el('li'),body=el('div'),when=el('time');when.dateTime=new Date(entry.at).toISOString();when.setAttribute('data-local-minute','');
+   body.append(el('strong',failureReasons[entry.reason]||'Reason unavailable.'),el('small',entry.recovered?'Video later received':entry.stage==='validation_failed'?'File check':'Upload'));
+   li.append(body,when);if(entry.n>1)li.append(el('b','×'+format.format(entry.n)));rows.append(li);
+  }
+  section.append(rows);
+ }
+ section.append(el('h3','Unconfirmed attempts'),el('p','No result reported for at least 30 minutes. Someone may have left, lost their connection or chosen to stop.','hint'));
+ const bands=el('dl',undefined,'tracking-reasons');
+ for(const [k,label] of [['picker','Last seen opening the picker'],['selected','Last seen selecting a video'],['transfer','Last seen uploading']]){
+  const row=el('div');row.append(el('dt',label),el('dd',format.format(issues.unconfirmed[k]||0)));bands.append(row);
+ }
+ section.append(bands,el('p','If the page never loaded or the phone never connected, OpenWork may have no record of the attempt.','hint'));panel.append(section);
+}
 function trackingPanel(data) {
  const panel = el('section',undefined,'card testimonial-tracking');
  panel.setAttribute('aria-labelledby','testimonial-tracking-title');
  const heading = el('h2','Testimonial activity');
- heading.id = 'testimonial-tracking-title';
+ heading.id = 'testimonial-tracking-title';heading.tabIndex=-1;
  panel.append(heading);
  if (!data) {
   panel.append(el('p','Tracking is temporarily unavailable. Refresh the page to try again.','hint'));
   return panel;
  }
  const {windowDays,counts,lastSeen,failures,pending} = data;
+ diagnosticDetails(panel,data);
  const queue = el('dl',undefined,'tracking-queue');
  queue.append(el('dt','Videos awaiting review now'),el('dd',format.format(pending)));
  panel.append(queue,el('p','Includes pending videos from any date.','hint'),
@@ -199,7 +237,7 @@ export async function showJobAdmin(root,id,{api,active}) {
   if(summary.toReview>0){
    const action=withIcon(button('View review queue',()=>{filter='needs_review';page=1;void load('#job-admin-filter');},'rv-primary rv-queue-action'),'arrow',true);action.id='review-open-queue';hero.append(action);
   }
-  grid.append(hero,ledger(summary));body.append(grid);
+  grid.append(hero,ledger(summary));body.append(grid);const health=attention(testimonialTracking);if(health)body.append(health);
   const totals=el('section',undefined,'rv-lifecycle');
   totals.append(blockTitle('h2','Job status'));
   const numbers=el('dl',undefined,'rv-summary');

@@ -8,7 +8,7 @@ const assets=path.resolve(__dirname,'../../public'),uuid=/^[a-f\d]{8}-[a-f\d]{4}
 async function waitFor(fn,what='expected local events'){for(let n=0;n<200;n++){if(fn())return;await delay(25)}assert.fail('Timed out waiting for '+what)}
 async function run(engine,device){
  const events=[],uploads=[],held=[],uiErrors=[]
- let base,sessionStatus=200,submitStatus=200,holdEvents=false,mine=null
+ let base,sessionStatus=200,submitStatus=200,holdEvents=false,mine=null,formStatus=200,remaining=5
  const server=http.createServer(async(req,res)=>{
   try{
    const p=new URL(req.url,base).pathname
@@ -25,7 +25,7 @@ async function run(engine,device){
      else if(submitStatus==='invalid_response')json({unknown:true})
      else if(submitStatus!=='hold')json(submitStatus===200?{mine:'pending'}:{},submitStatus)
     }else if(p==='/api/session')json({},sessionStatus)
-    else if(p==='/api/impressions')json({funded:true,remaining:5,mine})
+    else if(p==='/api/impressions')json({funded:true,remaining,mine},formStatus)
     else json({})
     return
    }
@@ -47,8 +47,9 @@ async function run(engine,device){
    return chooser
   }
   if(device==='Pixel 7')await context.addInitScript(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true}))
-  const count=(event)=>events.filter(({payload})=>payload.event===event).length
-  const actual=event=>events.filter(({payload})=>payload.event===event).map(x=>x.payload)
+  // The outbox may redeliver after a lost reply. The datastore deduplicates these codes.
+  const actual=event=>[...new Map(events.filter(({payload})=>payload.event===event).map(({payload:x})=>[x.attempt+'/'+(x.reason||''),x])).values()]
+  const count=event=>actual(event).length
   const fixture=await readFile(path.join(__dirname,'../fixtures/first-impression.mp4'))
   const clip={name:'PRIVATE-FILENAME.mp4',mimeType:'video/mp4',buffer:fixture}
   const cancel=async chooser=>{await chooser.element().dispatchEvent('cancel');await chooser.element().dispatchEvent('cancel')}
@@ -67,7 +68,7 @@ async function run(engine,device){
   const tooLarge=await open(choose)
   // A sparse local file exercises the size guard without writing or transmitting its contents.
   const temp=await mkdtemp(path.join(require('node:os').tmpdir(),'openwork-size-'))
-  try{const name=path.join(temp,'private.mp4'),f=await openFile(name,'w');try{await f.truncate(96*1024*1024+1)}finally{await f.close()}await tooLarge.setFiles(name)}finally{await rm(temp,{recursive:true,force:true})}
+  try{const name=path.join(temp,'private.mp4'),f=await openFile(name,'w');try{await f.truncate(512*1024*1024+1)}finally{await f.close()}await tooLarge.setFiles(name)}finally{await rm(temp,{recursive:true,force:true})}
   await waitFor(()=>actual('validation_failed').some(e=>e.reason==='too_large'))
   const picked=await open(record);await picked.setFiles(clip);await find(submit).waitFor()
   await waitFor(()=>count('video_selected')===4)
@@ -79,14 +80,14 @@ async function run(engine,device){
   sessionStatus=503;await find(submit).click();await find(retry).waitFor()
   await waitFor(()=>actual('upload_failed').some(e=>e.reason==='session'&&e.attempt===selected))
   assert.equal(uploads.length,0)
-  // A rejected retry plus a successful one use fresh IDs and preserve the selection.
+  // Every retry keeps the picker attempt and the selected clip.
   sessionStatus=200;submitStatus=503;await find(retry).click()
   await waitFor(()=>actual('upload_failed').some(e=>e.reason==='rejected'))
-  assert.equal(uploads.length,1);assert.notEqual(uploads[0].id,selected)
+  assert.equal(uploads.length,1);assert.equal(uploads[0].id,selected)
   assert.deepEqual(actual('upload_started').map(e=>e.attempt),[uploads[0].id])
   submitStatus=200;holdEvents=true;await find(retry).click();await page.getByRole('heading',{name:'Video submitted'}).waitFor()
-  await waitFor(()=>count('upload_started')===2)
-  assert.notEqual(uploads[0].id,uploads[1].id);assert.equal(uploads[1].id,actual('upload_started').at(-1).attempt)
+  await waitFor(()=>actual('upload_started').some(e=>e.attempt===uploads[1].id))
+  assert.equal(uploads[0].id,uploads[1].id);assert.equal(uploads[1].id,actual('upload_started').at(-1).attempt)
   assert.equal(uploads[1].bytes,fixture.length)
   holdEvents=false;for(const release of held.splice(0))release()
 
@@ -102,9 +103,9 @@ async function run(engine,device){
   // A lost reply reconciled to a saved answer is never counted as a client failure.
   submitStatus=503;mine='pending';await find(submit).click()
   await page.getByRole('heading',{name:'Video submitted'}).waitFor()
-  await waitFor(()=>count('upload_started')===3)
+  await waitFor(()=>actual('upload_started').some(e=>e.attempt===uploads[3].id))
   assert.equal(uploads[3].id,actual('choose_tapped').at(-1).attempt)
-  assert.equal(count('upload_failed'),2)
+  assert(!actual('upload_failed').some(e=>e.attempt===uploads[3].id))
 
   // Exercise distinct XHR failure signals with the real browser transport.
   for(const reason of ['network','invalid_response','timeout','aborted']){
@@ -120,6 +121,20 @@ async function run(engine,device){
    if(reason==='aborted')await page.evaluate(()=>{location.hash='home'})
    await waitFor(()=>actual('upload_failed').some(e=>e.reason===reason&&e.attempt===uploads[before].id),'the '+reason+' failure event')
   }
+  // Native picker denial and OS picker failures are distinct from a user cancelling.
+  for(const [kind,reason] of [['NotAllowedError','picker_denied'],['InvalidStateError','picker_error']]){
+   await page.goto(base+'/#first-impressions');await page.reload();await find(choose).waitFor()
+   await page.evaluate(kind=>{HTMLInputElement.prototype.click=function(){throw new DOMException('fixture',kind)}},kind)
+   await find(choose).click();await waitFor(()=>actual('validation_failed').some(e=>e.reason===reason&&e.attempt===actual('choose_tapped').at(-1).attempt))
+  }
+  await page.reload();await find(choose).waitFor()
+  const unreadable=await open(choose);await unreadable.setFiles(clip);await find(submit).waitFor()
+  await page.evaluate(()=>{Blob.prototype.arrayBuffer=function(){return Promise.reject(new DOMException('fixture','NotReadableError'))}})
+  const beforeRead=uploads.length;await find(submit).click()
+  await waitFor(()=>actual('upload_failed').some(e=>e.reason==='file_read'));assert.equal(uploads.length,beforeRead)
+  const beforeForm=actual('validation_failed').filter(e=>e.reason==='form_unavailable').length;formStatus=503;await page.reload();await find('Try again').waitFor();await waitFor(()=>actual('validation_failed').filter(e=>e.reason==='form_unavailable').length>beforeForm)
+  const beforeClose=count('validation_failed');remaining=0;formStatus=200;await page.reload()
+  await page.getByRole('heading',{name:'All five spots are taken'}).waitFor();assert.equal(count('validation_failed'),beforeClose)
   const pickerIds=[...actual('record_tapped'),...actual('choose_tapped')].map(x=>x.attempt)
   assert.equal(new Set(pickerIds).size,pickerIds.length)
   for(const {payload,origin,referrer} of events){
