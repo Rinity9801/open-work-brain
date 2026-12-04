@@ -1,0 +1,126 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {createHash,randomUUID} from 'node:crypto'
+import fs from 'node:fs'
+import worker from '../src/worker.js'
+import {marketWork} from '../src/market-work.js'
+import {tierOf,weekOf,POSTER_WEEKLY_CAP} from '../src/league.js'
+
+const DAY=86400000,WEEK=7*DAY,origin='https://test.invalid'
+function fixture(){
+ const d=new DatabaseSync(':memory:')
+ for(const f of fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())d.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'))
+ const db={async batch(q){d.exec('BEGIN');try{const out=[];for(const s of q)out.push(await s.run());d.exec('COMMIT');return out}catch(e){d.exec('ROLLBACK');throw e}},prepare(sql){const s=d.prepare(sql);const b=(...v)=>({bind:b,first:async k=>{const row=s.get(...v);return k?(row?.[k]??null):row||null},all:async()=>({results:s.all(...v)}),run:async()=>({meta:{changes:s.run(...v.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x)).changes}})});return b()}}
+ const env={DB:db,REVIEW_TOKEN:'test-only'}
+ // A worker with a known session cookie.
+ const person=()=>{const id=randomUUID(),token=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');d.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').run(id,createHash('sha256').update(token).digest('hex'),Date.now());return {id,cookie:'ow_session='+token}}
+ const call=async(path,{who,body,foreign}={})=>{const r=await worker.fetch(new Request(origin+'/api/'+path,{method:body?'POST':'GET',headers:{cookie:who?.cookie||'',origin:foreign?'https://other.invalid':origin,'content-type':'application/json'},body:body?JSON.stringify(body):undefined}),env);const text=await r.text();return {status:r.status,o:JSON.parse(text),text}}
+ // One of OpenWork's own missions, accepted at a given time.
+ d.exec("UPDATE missions SET budget=5000")
+ const accept=(w,mission,at)=>{const id=randomUUID();d.prepare("INSERT INTO submissions(id,worker,mission,amount,stamp,body,hash) VALUES(?,?,?,(SELECT reward FROM missions WHERE id=?),?,'{}',?)").run(id,w.id,mission,mission,at,id);d.prepare("UPDATE submissions SET state='accepted',reviewed=? WHERE id=?").run(at,id);return id}
+ // A prepaid task on the board, funded the way market-work.test.mjs funds one.
+ d.exec("INSERT INTO wallet_keysets(id,unit,input_fee_ppk,keys,added) VALUES('fake-keys','sat',0,'{}',0)")
+ const post=(owner,{reward=1,poster=null}={})=>{const id=randomUUID()
+  d.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,state,created,request_key,poster) VALUES(?,?,'Task','Details',?,'draft',0,?,?)").run(id,owner.id,reward,id,poster?JSON.stringify(poster):null)
+  d.prepare("INSERT INTO market_deposits(task,amount,state,quote_enc,invoice,payment_hash,expiry,created) VALUES(?,?,'open','sealed',?,?,1,0)").run(id,reward,id,id)
+  d.prepare("UPDATE market_deposits SET state='minting',outputs_enc='test' WHERE task=?").run(id)
+  for(let n=1;n<=reward;n*=2)if(n&reward)d.prepare("INSERT INTO wallet_proofs(y,keyset,amount,enc,origin) VALUES(?,'fake-keys',?,'test',?)").run(randomUUID().replaceAll('-','').padEnd(66,'0'),n,'market:'+id)
+  d.prepare("UPDATE market_deposits SET state='funded' WHERE task=?").run(id)
+  return id}
+ const work=async(task,action,who,data)=>{const req=new Request(origin+'/api/market/'+task+'/'+action,{method:action==='work'?'GET':'POST',headers:{origin}})
+  try{return await marketWork(req,env,{id:who.id,body:async()=>data??{},json:o=>({status:200,o}),fail:(status,msg)=>{throw Object.assign(Error(msg),{status})}},task,action)}catch(e){if(!e.status)throw e;return {status:e.status,o:{error:e.message}}}}
+ const done=async(task,owner,w)=>{await work(task,'claim',w);const v=await work(task,'submit',w,{text:'Done.'});return (await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).o}
+ return {d,env,person,call,accept,post,work,done}
+}
+
+test('Tiers keep the plan badges at 50, 250 and 1,000 book pages (20 XP each)',()=>{
+ assert.deepEqual([0,999,1000,4999,5000,20000,99999].map(x=>tierOf(x).name),['Novice','Novice','Archivist','Archivist','Curator','Luminary','Luminary'])
+ assert.deepEqual(tierOf(750),{name:'Novice',icon:'✳',at:0,next:{name:'Archivist',at:1000},toGo:250,progress:0.75})
+ assert.equal(tierOf(25000).next,null);assert.equal(tierOf(25000).progress,1)
+ // Weeks start on Monday 00:00 UTC.
+ assert.equal(weekOf(Date.parse('2026-11-30T00:00:00Z')),weekOf(Date.parse('2026-12-06T23:59:59Z')))
+ assert.equal(weekOf(Date.parse('2026-11-30T00:00:00Z')),weekOf(Date.parse('2026-11-29T23:59:59Z'))+1)
+})
+
+test('League and You count only accepted work, hide names by default and cap XP per poster per week',async()=>{
+ const {d,call,person,accept,post,done,work}=fixture(),now=Date.now(),week=weekOf(now)
+ const owner=person(),a=person(),b=person(),c=person()
+ // Nothing accepted yet.
+ assert.deepEqual((await call('league')).o.rows,[]);assert.deepEqual((await call('ranks')).o,[])
+ const guest=(await call('me')).o;assert.equal(guest.signedIn,false);assert.equal(guest.tier.name,'Novice');assert.equal(guest.skills.length,8)
+
+ // a: three accepted place photos on three days in a row; b: one last week; a declined or pending one never counts.
+ const aTimes=[now,now-DAY,now-2*DAY];for(const t of aTimes)accept(a,'place',t)
+ accept(b,'place',now-WEEK)
+ d.prepare("INSERT INTO submissions(id,worker,mission,amount,stamp,body,hash) VALUES(?,?,'place',10,?,'{}',?)").run(randomUUID(),b.id,now,randomUUID())
+ // c: 20 tasks from one poster at 20 XP each. Only POSTER_WEEKLY_CAP of the 400 counts this week.
+ for(let i=0;i<20;i++)await done(post(owner),owner,c)
+ assert.equal(d.prepare("SELECT sum(xp) AS n FROM xp_events WHERE worker=?").get(c.id).n,400)
+ // A poster cannot work their own task, so it never adds XP.
+ assert.equal((await work(post(owner),'claim',owner)).status,403)
+
+ const aWeek=aTimes.filter(t=>weekOf(t)===week).length*10
+ const league=await call('league',{who:a})
+ assert.equal(league.status,200);assert.equal(league.o.posterWeeklyCap,POSTER_WEEKLY_CAP)
+ assert.deepEqual(league.o.rows,[
+  {rank:1,name:'A Novice',tier:'Novice',icon:'✳',xp:POSTER_WEEKLY_CAP},
+  {rank:2,name:'You',tier:'Novice',icon:'✳',xp:aWeek,me:true}])
+ assert.deepEqual(league.o.me,{rank:2,xp:aWeek,of:2,toNext:POSTER_WEEKLY_CAP-aWeek+1,toTop3:0})
+ // Last week's board has b, and never shows worker ids.
+ const last=await call('league?week=1')
+ assert.ok(last.o.rows.some(r=>r.xp>=10&&r.name==='A Novice'))
+ for(const w of [owner,a,b,c])for(const x of [league.text,last.text,(await call('ranks')).text])assert.ok(!x.includes(w.id.slice(0,8)))
+ assert.equal((await call('league?week=53')).status,400);assert.equal((await call('league?week=-1')).status,400)
+ // All time: c 300 (capped), a 30, b 10.
+ assert.deepEqual((await call('ranks')).o.map(r=>r.xp),[POSTER_WEEKLY_CAP,30,10])
+
+ // You page.
+ const you=(await call('me',{who:a})).o
+ assert.equal(you.signedIn,true);assert.equal(you.xp.total,30);assert.equal(you.xp.week,aWeek)
+ assert.deepEqual(you.streak,{days:3,today:true});assert.equal(you.shownAs,'A Novice')
+ assert.deepEqual(you.rank.allTime,{rank:2,xp:30,of:3,toNext:POSTER_WEEKLY_CAP-30+1,toTop3:0})
+ assert.equal(you.work.places,3);assert.equal(you.tier.toGo,970)
+ assert.deepEqual(you.skills.filter(s=>s.count).map(s=>[s.name,s.count,s.earned]),[['Photography',3,false],['Local knowledge',3,false]])
+ const cYou=(await call('me',{who:c})).o
+ assert.equal(cYou.work.tasks,20);assert.ok(cYou.skills.find(s=>s.name==='General field work').earned)
+ assert.equal((await call('me',{who:b})).o.streak.days,0)
+ // The poster's side of You: 20 completed, and the one they tried to claim themselves is still live.
+ assert.deepEqual((await call('me',{who:owner})).o.posted,{drafts:0,live:1,completed:20})
+
+ // Names: hidden until the worker turns theirs on. Handles are unique without regard to case.
+ assert.equal((await call('me',{body:{handle:'maya_scans'}})).status,401)
+ assert.equal((await call('me',{who:c,body:{handle:'maya_scans'},foreign:true})).status,403)
+ assert.equal((await call('me',{who:c,body:{showName:true}})).status,400)
+ assert.equal((await call('me',{who:c,body:{handle:'no spaces'}})).status,400)
+ assert.equal((await call('me',{who:c,body:{handle:'Archivist'}})).status,409)
+ const set=await call('me',{who:c,body:{handle:'maya_scans'}})
+ assert.equal(set.status,200);assert.equal(set.o.handle,'maya_scans');assert.equal(set.o.shownAs,'A Novice')
+ assert.equal((await call('league',{who:a})).o.rows[0].name,'A Novice')
+ assert.equal((await call('league',{who:c})).o.rows[0].name,'maya_scans')
+ assert.equal((await call('me',{who:a,body:{handle:'MAYA_SCANS'}})).status,409)
+ assert.equal((await call('me',{who:c,body:{showName:true}})).o.shownAs,'maya_scans')
+ assert.equal((await call('league',{who:a})).o.rows[0].name,'maya_scans')
+ // Clearing the handle hides the name again.
+ const cleared=await call('me',{who:c,body:{handle:null,showName:false}})
+ assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice')
+})
+
+test('Poster placements and campaign credits count once per photo and stay under the poster cap',async()=>{
+ const {d,person,post,work,call}=fixture(),owner=person(),w=person()
+ const task=post(owner,{poster:{count:2}})
+ await work(task,'claim',w)
+ const attempt=d.prepare("SELECT id,created FROM market_attempts WHERE task=?").get(task),t=Date.now()
+ for(let i=0;i<2;i++)d.prepare("INSERT INTO market_placements(id,attempt,digest,lat,lng,accuracy,taken,uploaded,permitted,jpeg) VALUES(?,?,?,10,?,5,?,?,1,?)").run(randomUUID(),attempt.id,createHash('sha256').update(String(i)).digest('hex'),10+i/100,t,t,new Uint8Array(32))
+ const v=await work(task,'submit',w,{text:'Both posters are up.'})
+ assert.equal(v.status,200);await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})
+ assert.deepEqual({...d.prepare("SELECT source,xp,pieces FROM xp_events WHERE worker=?").get(w.id)},{source:'poster',xp:20,pieces:2})
+ // The campaign's own funding is tested elsewhere; here only how a credit reads as XP.
+ d.exec('DROP TRIGGER campaign_credit_guard;DROP TRIGGER campaign_apply_credit')
+ d.prepare('INSERT INTO caracas_members(worker,joined) VALUES(?,1)').run(w.id)
+ d.prepare("INSERT INTO caracas_captures(id,worker,state,taken,uploaded,digest,ai_consent) VALUES('cap1',?,'approved',1,1,'digest1',1)").run(w.id)
+ d.prepare('INSERT INTO campaign_credit(capture,worker,at) VALUES(?,?,?)').run('cap1',w.id,Date.now())
+ const me=(await call('me',{who:w})).o
+ assert.equal(me.xp.total,30);assert.equal(me.work.posters,3)
+ assert.deepEqual(me.skills.filter(s=>s.count).map(s=>s.name),['Photography','Public notices and records'])
+})

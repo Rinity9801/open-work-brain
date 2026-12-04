@@ -6,6 +6,7 @@ import {market,syncMarketplace} from './market.js'
 import {locationResult,placeReview} from './place-review.js'
 import {forge} from './forge.js'
 import {funding} from './funding.js'
+import {league} from './league.js'
 const json=(o,status=200,headers={})=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const hash=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof x==='string'?new TextEncoder().encode(x):x)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -64,7 +65,7 @@ export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env
   if(await user(req,db))return json({ok:true});
   const t=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');await db.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').bind(crypto.randomUUID(),await hash(t),Date.now()).run();return json({ok:true},201,{'set-cookie':'ow_session='+t+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000'})
  }
- if(p==='/api/ranks'&&method==='GET'){const rows=(await db.prepare("SELECT substr(worker,1,8) AS handle, sum(CASE mission WHEN 'place' THEN 10 WHEN 'book' THEN 20 ELSE 30 END) AS xp FROM submissions WHERE state='accepted' AND mission IN ('place','book','nuance') GROUP BY worker ORDER BY xp DESC,worker LIMIT 20").all()).results;return json(rows)}
+ if(p==='/api/league'||p==='/api/ranks'||p==='/api/me')return await league(req,env,{id:await user(req,db),body,json,fail});
  if(p==='/api/submit'&&method==='POST'){
   const id=await user(req,db);if(!id)fail(401,'Start a worker session first.');
   const x=await body(req,430000),m=await db.prepare("SELECT id,level,reward,budget FROM missions WHERE id=? AND id IN ('place','book','nuance')").bind(String(x.mission||'')).first();if(!m)fail(404,'Unknown task.');

@@ -27,3 +27,7 @@ The sample configuration has no production database or wallet credentials. Paid 
 In Earnings, scan a Lightning invoice or paste it. Review the amount and tap Withdraw. A fixed invoice may be smaller than the available balance. Unused earnings remain available. The camera decodes the QR on the device and stops after a scan.
 
 An invoice without an amount requires a whole-sat amount and a mint that supports amountless BOLT11 payments. Forge currently requires a fixed invoice. The app checks the mint's support and the quoted amount before spending.
+
+## League and You
+
+`src/league.js` and `migrations/0022.sql` add the game layer from the Open Work plan. XP comes only from accepted work: the starter missions, task-board jobs, poster placements and campaign credits, through the read-only `xp_events` view. `GET /api/league?week=0` is the weekly league (weeks start Monday 00:00 UTC), `GET /api/ranks` is the all-time board, and `GET /api/me` feeds the You tab: tier, XP, streak, rank, skills and your posts. `POST /api/me` sets a handle and whether it is shown. Ranks use XP, never sats. At most 300 XP a week from any one poster counts for a worker, and work on your own post never counts. Names stay hidden ("A Novice") until a worker shows theirs. Tiers are Novice, Archivist (1,000 XP), Curator (5,000) and Luminary (20,000).
