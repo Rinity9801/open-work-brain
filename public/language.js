@@ -100,8 +100,12 @@ Closing…|Cerrando…
 Sections|Secciones
 Others see you as|Los demás te ven como
 Name (3 to 20 letters, digits or _)|Nombre (de 3 a 20 letras, números o guiones bajos)
+What should others see in the League?|¿Cómo quieres aparecer en la liga?
+Show only my tier|Mostrar solo mi nivel
+Show an animal nickname|Mostrar un apodo de animal
 Show my name in Ranks|Mostrar mi nombre en la clasificación
-Save name|Guardar nombre
+If you choose a nickname, OpenWork gives you one that stays the same each week. You can switch back to your tier at any time.|Si eliges un apodo, OpenWork te asigna uno que se mantiene de una semana a otra. Puedes volver a mostrar solo tu nivel cuando quieras.
+Save changes|Guardar cambios
 Saved.|Guardado.
 Top tier reached.|Alcanzaste el nivel más alto.
 You earn a skill after {n} accepted pieces of work that need it.|Obtienes una habilidad al completar {n} trabajos aprobados que la requieran.
@@ -160,6 +164,8 @@ Choose a name of 3 to 20 letters, digits or _.|Elige un nombre de 3 a 20 letras,
 That name is reserved. Choose another.|Ese nombre está reservado. Elige otro.
 That name is taken. Choose another.|Ese nombre ya está en uso. Elige otro.
 Choose whether to show your name.|Elige si quieres mostrar tu nombre.
+Choose whether to show your nickname.|Elige si quieres mostrar tu apodo.
+Choose either your nickname or your name.|Elige si quieres mostrar tu apodo o tu nombre.
 Choose a name before showing it.|Elige un nombre antes de mostrarlo.
 of {n} this week|de {n} esta semana
 of {n} this week · 🔥 {n}-day streak|de {n} esta semana · 🔥 racha de {n} días
@@ -973,8 +979,8 @@ Tiers|Niveles
 Your tier comes from all-time XP, so it never goes down.|Tu nivel depende de tus XP históricos, así que nunca baja.
 From {n} XP|Desde {n} XP
 On the board you appear as your tier, like “A Novice”.|En la clasificación apareces con tu nivel, como “Principiante”.
-To show a name instead, sign in, open You, pick a name and turn on “Show my name in Ranks”.|Para mostrar un nombre, inicia sesión, abre Tú, elige un nombre y activa “Mostrar mi nombre en la clasificación”.
-The board only shows names or tiers and XP, never your photos or where you were.|La clasificación solo muestra nombres o niveles y XP, nunca tus fotos ni dónde estuviste.
+In You, you can choose an animal nickname like “Swift Fox 27”, or enter a name of your own. Save your choice to show it in the League.|En Tú puedes elegir un apodo de animal como “Zorro Veloz 27” o escribir tu propio nombre. Guarda tu elección para que aparezca en la liga.
+Your name stays private unless you choose to show it. The board never shows your photos or where you were.|Tu nombre se mantiene en privado a menos que decidas mostrarlo. En la clasificación nunca aparecen tus fotos ni los lugares donde estuviste.
 Streaks and skills|Rachas y habilidades
 🔥 Your streak counts the days in a row with approved work.|🔥 Tu racha cuenta los días seguidos con trabajo aprobado.
 You earn a skill after {n} approved pieces of one kind of work. Your skills are listed in You.|Obtienes una habilidad tras {n} trabajos aprobados de un mismo tipo. Tus habilidades aparecen en Tú.

@@ -73,7 +73,7 @@ html:has(.profile-page) { background:var(--ow-canvas) }
 .profile-page .rankrow.me { background:#ebf5d5 }
 .profile-page #earnings { background:#f9fff2; border-color:#c6d9b9 }
 .profile-page #earnings h2 { font-size:clamp(1.65rem,6vw,2.55rem); line-height:1.12 }
-.profile-page article input:not([type=checkbox]),.profile-page article textarea {
+.profile-page article input:not([type=checkbox]):not([type=radio]),.profile-page article textarea {
   width:100%; min-height:46px; border:1px solid #aabfad; border-radius:10px;
   background:#fff; color:#193d31; padding:9px 11px;
 }
@@ -86,3 +86,11 @@ html:has(.profile-page) { background:var(--ow-canvas) }
   .profile-page article .action:active:not(:disabled) { filter:brightness(.92) }
 }
 .guide-link{display:block;margin-top:14px}
+html[lang=es] .nick [data-lang=en],html:not([lang=es]) .nick [data-lang=es]{display:none}
+.podium .spot b.nick{white-space:normal;line-height:1.2}.avatar.animal{font-size:25px}.place-1 .avatar.animal{font-size:32px}.rankrow .avatar.animal{font-size:20px}
+
+.league-name-options{min-width:0;margin:14px 0 6px;padding:0;border:0}
+.league-name-options legend{padding:0;font-weight:650}
+.league-name-options label{display:flex;align-items:center;gap:9px;min-height:44px;margin:0;cursor:pointer}
+.league-name-options input{flex:none;width:18px;height:18px;margin:0;accent-color:#193d31}
+.league-name-options ~ button{margin:12px 0 6px}

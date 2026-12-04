@@ -5,12 +5,14 @@ import {createHash,randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import worker from '../src/worker.js'
 import {marketWork} from '../src/market-work.js'
-import {tierOf,weekOf,POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP} from '../src/league.js'
+import {tierOf,weekOf,nickname,POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP} from '../src/league.js'
 
 const DAY=86400000,WEEK=7*DAY,origin='https://test.invalid'
-function fixture(){
+function fixture({beforeMigration}={}){
  const d=new DatabaseSync(':memory:')
- for(const f of fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())d.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'))
+ const pending=fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort()
+ const migrate=before=>{while(pending.length&&(!before||pending[0]<before))d.exec(fs.readFileSync(new URL('../migrations/'+pending.shift(),import.meta.url),'utf8'))}
+ migrate(beforeMigration)
  const db={async batch(q){d.exec('BEGIN');try{const out=[];for(const s of q)out.push(await s.run());d.exec('COMMIT');return out}catch(e){d.exec('ROLLBACK');throw e}},prepare(sql){const s=d.prepare(sql);const b=(...v)=>({bind:b,first:async k=>{const row=s.get(...v);return k?(row?.[k]??null):row||null},all:async()=>({results:s.all(...v)}),run:async()=>({meta:{changes:s.run(...v.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x)).changes}})});return b()}}
  const env={DB:db,REVIEW_TOKEN:'test-only'}
  // A worker with a known session cookie.
@@ -32,7 +34,7 @@ function fixture(){
  const work=async(task,action,who,data)=>{const req=new Request(origin+'/api/market/'+task+'/'+action,{method:action==='work'?'GET':'POST',headers:{origin}})
   try{return await marketWork(req,env,{id:who.id,body:async()=>data??{},json:o=>({status:200,o}),fail:(status,msg)=>{throw Object.assign(Error(msg),{status})}},task,action)}catch(e){if(!e.status)throw e;return {status:e.status,o:{error:e.message}}}}
  const done=async(task,owner,w)=>{await work(task,'claim',w);const v=await work(task,'submit',w,{text:'Done.'});return (await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).o}
- return {d,env,person,call,accept,post,work,done}
+ return {d,env,person,call,accept,post,work,done,migrate}
 }
 
 test('Tiers keep the plan badges at 50, 250 and 1,000 book pages (20 XP each)',()=>{
@@ -97,15 +99,69 @@ test('League and You count only accepted work, hide names by default and cap XP 
  assert.equal((await call('me',{who:c,body:{handle:'no spaces'}})).status,400)
  assert.equal((await call('me',{who:c,body:{handle:'Archivist'}})).status,409)
  const set=await call('me',{who:c,body:{handle:'maya_scans'}})
- assert.equal(set.status,200);assert.equal(set.o.handle,'maya_scans');assert.equal(set.o.shownAs,'A Novice')
+ assert.equal(set.status,200);assert.equal(set.o.handle,'maya_scans');assert.equal(set.o.shownAs,'A Novice');assert.equal(set.o.alias,null);assert.equal(set.o.showNickname,false)
  assert.equal((await call('league',{who:a})).o.rows[0].name,'A Novice')
- assert.equal((await call('league',{who:c})).o.rows[0].name,'maya_scans')
+ assert.equal((await call('league',{who:c})).o.rows[0].name,'You')
  assert.equal((await call('me',{who:a,body:{handle:'MAYA_SCANS'}})).status,409)
  assert.equal((await call('me',{who:c,body:{showName:true}})).o.shownAs,'maya_scans')
- assert.equal((await call('league',{who:a})).o.rows[0].name,'maya_scans')
+ const named=(await call('league',{who:a})).o.rows[0];assert.equal(named.name,'maya_scans');assert.equal(named.alias,undefined)
+ assert.equal((await call('me',{who:c})).o.alias,null)
  // Clearing the handle hides the name again.
  const cleared=await call('me',{who:c,body:{handle:null,showName:false}})
- assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice')
+ assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice');assert.equal((await call('ranks')).o[0].alias,undefined)
+})
+
+test('Migrating keeps saved handles and requires explicit nickname consent on every leaderboard',async()=>{
+ const {d,person,accept,call,migrate}=fixture({beforeMigration:'0048.sql'})
+ const hidden=person(),named=person(),now=Date.now()
+ // Two real profiles and two weeks of accepted work already exist before the new preference.
+ const save=d.prepare('INSERT INTO worker_profiles(worker,handle,show_name,updated) VALUES(?,?,?,?)')
+ save.run(hidden.id,'PrivateHandle',0,now);save.run(named.id,'PublicHandle',1,now)
+ for(const at of [now,now-WEEK]){accept(hidden,'place',at);accept(named,'place',at);accept(named,'place',at)}
+ migrate()
+ const newWorker=person()
+ const fresh=(await call('me',{who:newWorker})).o
+ assert.equal(fresh.showNickname,false);assert.equal(fresh.alias,null)
+ const firstChoice=await call('me',{who:newWorker,body:{showNickname:true}})
+ assert.equal(firstChoice.status,200);assert.equal(firstChoice.o.handle,null);assert.deepEqual(firstChoice.o.alias,await nickname(newWorker.id))
+ const anon={name:'A Novice',tier:'Novice',icon:'✳'},alias=await nickname(hidden.id)
+ const checkBoards=async(expected,who)=>{
+  for(const [path,unit] of [['league',10],['league?week=1',10],['ranks',20]]){
+   const {o,status}=await call(path,{who});assert.equal(status,200)
+   const rows=path==='ranks'?o:o.rows
+   assert.deepEqual(rows,[{...anon,name:'PublicHandle',rank:1,xp:2*unit},{...anon,...expected,rank:2,xp:unit}])
+  }
+ }
+ const privateMe=async(showName,showNickname)=>{
+  const {o}=await call('me',{who:hidden})
+  assert.equal(o.handle,'PrivateHandle');assert.equal(o.showName,showName);assert.equal(o.showNickname,showNickname)
+  assert.deepEqual(o.alias,showNickname?alias:null);assert.deepEqual(o.xp,{total:20,week:10})
+ }
+ const set=async body=>assert.equal((await call('me',{who:hidden,body})).status,200)
+ await privateMe(false,false);await checkBoards({});await checkBoards({name:'You',me:true},hidden)
+ assert.equal((await call('me',{who:named})).o.showNickname,false)
+ assert.equal((await call('me',{body:{showNickname:true}})).status,401)
+ assert.equal((await call('me',{who:hidden,body:{showNickname:true},foreign:true})).status,403)
+ for(const invalid of [null,0,'false',{}])assert.equal((await call('me',{who:hidden,body:{showNickname:invalid}})).status,400)
+ assert.equal((await call('me',{who:hidden,body:{showName:true,showNickname:true}})).status,400)
+ await checkBoards({})
+ await set({showNickname:true});await privateMe(false,true);await checkBoards({alias});await checkBoards({name:'You',alias,me:true},hidden)
+ await set({showNickname:false});await privateMe(false,false);await checkBoards({})
+ // Editing other fields cannot opt the worker back in. Showing a handle or nickname replaces the other choice.
+ await set({handle:'PrivateHandle'});await checkBoards({})
+ await set({showNickname:true});await set({showName:true});await privateMe(true,false);await checkBoards({name:'PrivateHandle'})
+ await set({showNickname:true});await privateMe(false,true);await checkBoards({alias})
+ await set({showName:false,showNickname:false});await privateMe(false,false);await checkBoards({})
+ // Database constraints cover future writers as well as this API.
+ assert.throws(()=>d.prepare('UPDATE worker_profiles SET show_nickname=1 WHERE worker=?').run(named.id),/CHECK/)
+ assert.throws(()=>d.prepare('UPDATE worker_profiles SET show_nickname=2 WHERE worker=?').run(hidden.id),/CHECK/)
+})
+
+test('Nicknames are stable, bilingual and different for different workers',async()=>{
+ const ids=Array.from({length:200},(_,i)=>'nickname-fixture-'+i),names=await Promise.all(ids.map(nickname))
+ assert.deepEqual(await nickname(ids[0]),names[0])
+ for(const n of names){assert.match(n.en,/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$/);assert.match(n.es,/^\S+ \S+ [1-9][0-9]$/);assert.equal(n.en.slice(-2),n.es.slice(-2));assert.ok(n.emoji)}
+ assert.ok(new Set(names.map(n=>n.en)).size>=198,'almost no repeats among 200 workers')
 })
 
 async function approveTwoPosters({d,post,work},owner,w,reward){
