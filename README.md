@@ -6,7 +6,7 @@ OpenWork lets people post local jobs with a prepaid reward. A worker opens the j
 
 ## Try the app
 
-Open the task board to browse jobs or post one. The practice flow can be replayed without spending money. For the Venezuela campaign, scanning the invitation opens the brief and video. Accepting uses one of 50 worker-account places. Each participant can submit up to five posters at distinct locations across Venezuela. The campaign funds 50 approved placements in total. The hackathon venue demo is separate.
+Open the task board to browse jobs or post one. The practice flow can be replayed without spending money. For the Venezuela campaign, scanning the invitation opens the brief and video. Accepting uses one of 50 worker-account places. Each participant can submit up to five posters at distinct locations across Venezuela. The campaign goal is 150 posters. The initial payment covers 50. Only prepaid placements are open to workers. The hackathon venue demo is separate.
 
 ## Run locally
 

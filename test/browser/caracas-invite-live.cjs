@@ -7,6 +7,7 @@ const { chromium,webkit }=require(process.env.PLAYWRIGHT_CORE||'playwright-core'
  await p.route('**/api/**',r=>{if(r.request().method()!=='GET'&&r.request().method()!=='HEAD'){writes.push(r.request().method());return r.abort()}return r.continue()})
  await p.goto(base+'/join/venezuela',{waitUntil:'domcontentloaded'});await p.getByText(/cupos disponibles|Los 50 cupos/).first().waitFor()
  assert.equal(p.url(),base+'/#caracas-posters');await p.getByText(/Hasta 5 afiches por persona, en cualquier parte de Venezuela/).waitFor()
+ await p.getByText('50 de 150 afiches financiados.',{exact:true}).waitFor();
  const vid=p.locator('video.campaign-video').first();await vid.waitFor()
  assert.equal(await vid.evaluate(v=>v.paused&&!v.autoplay&&v.controls&&v.playsInline),true)
  await vid.evaluate(v=>{v.muted=true;return v.play()});await p.waitForFunction(()=>document.querySelector('video').currentTime>.25).catch(()=>{throw Error(name+' playback did not advance')})

@@ -25,13 +25,14 @@ export async function caracas(req,env,c,svc={}){
  const now=Date.now(),row=await job(db),owner=!!id&&row.owner===id,rule=JSON.parse(row.rule)
  const member=id?await one(db,'SELECT joined FROM caracas_members WHERE worker=?',id):null
  const readfund=()=>funds(env)
+ const capacity=f=>f.status==='funded'&&Number.isSafeInteger(f.totalSats)&&Number.isSafeInteger(f.unitSats)&&f.unitSats>0?Math.min(row.poster_goal,Math.floor(f.totalSats/f.unitSats)):0
  async function summary(){
   const f=await readfund(),approved=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state='approved'")).n
   const entries=async(ownerView)=>{const rows=await list(db,"SELECT id,state AS status,reason FROM caracas_captures "+(ownerView?"WHERE state IN ('review','pass','checking','approved')":"WHERE worker=?")+" ORDER BY uploaded DESC LIMIT 180",...(ownerView?[]:[id]));return rows.map(r=>({...r,earnedSats:r.status==='approved'?f.unitSats:0}))}
   const used=member?(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE worker=? AND state!='rejected'",id)).n:0
   const filled=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state!='rejected'")).n
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
-  return {perWorkerLimit:5,myPlacementsUsed:used,placementsRemaining:Math.max(0,50-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=50?'completed':f.status==='funded'?'published':f.totalSats?'checkout':'draft',title:'Coloca un afiche en Venezuela',requester:'Leo L.',count:50,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
+  return {perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche en Venezuela',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
  }
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){
@@ -114,7 +115,7 @@ export async function caracas(req,env,c,svc={}){
  if(op==='claim'){
   if(owner)fail(403,'El solicitante no puede realizar el trabajo.')
   if(member)return json({claimed:true})
-  if((await one(db,"SELECT count(*) n FROM caracas_captures WHERE state='approved'")).n>=50)fail(409,'La campaña terminó.')
+  if((await one(db,"SELECT count(*) n FROM caracas_captures WHERE state!='rejected'")).n>=capacity(f))fail(409,'Por ahora no hay más afiches financiados.')
   await stmt(db,'INSERT OR IGNORE INTO caracas_members(worker,joined) VALUES(?,?)',id,now).run()
   if(!await one(db,'SELECT joined FROM caracas_members WHERE worker=?',id))fail(409,'Ya se ocuparon los 50 cupos.')
   return json({claimed:true})
@@ -129,7 +130,7 @@ export async function caracas(req,env,c,svc={}){
   for(let i=0;i<5;i++){
    const {revision}=await job(db),seen=await list(db,"SELECT lat,lng,accuracy FROM caracas_captures WHERE state!='rejected'")
    if((await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE worker=? AND state!='rejected'",id)).n>=5)fail(409,'Ya enviaste 5 afiches. Si se rechaza una foto, puedes volver a intentarlo.')
-   if(seen.length>=50)fail(409,'Las 50 plazas ya están ocupadas. Vuelve más tarde.')
+   if(seen.length>=capacity(f))fail(409,'Por ahora no hay más afiches financiados.')
    verifyPosterCapture(rule,x,seen,{now,opens:member.joined,closes:Number.MAX_SAFE_INTEGER},fail)
    if(!insideVenezuela(x.lat,x.lng,x.accuracy))fail(422,'La ubicación no está dentro de Venezuela.')
    const changed=await stmt(db,"INSERT OR IGNORE INTO caracas_captures(id,worker,state,lat,lng,accuracy,taken,uploaded,jpeg,digest,ai_consent) SELECT ?,?,'checking',?,?,?,?,?,?,?,1 WHERE (SELECT revision FROM caracas_job WHERE id=1)=? AND (SELECT count(*) FROM caracas_captures WHERE uploaded>? AND worker=?)<70 AND (SELECT count(*) FROM caracas_captures WHERE uploaded>?)<250",cid,id,x.lat,x.lng,x.accuracy,x.takenAt,now,bytes.buffer,digest,revision,now-day,id,now-day).run()

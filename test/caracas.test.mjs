@@ -109,3 +109,19 @@ test('Published nationwide job accepts mainland and island locations, and reject
  assert.equal((await send('placement','worker',x)).status,status)
  }
 })
+
+test('The 150-poster target only opens prepaid placements and keeps 50 participant seats',async()=>{
+ const {send,fund,raw}=setup()
+ const read=async()=> (await send('',null)).json()
+ const draft=await read();assert.deepEqual([draft.count,draft.fundedCount,draft.placementsRemaining],[150,0,0])
+ fund()
+ let s=await read();assert.deepEqual([s.count,s.fundedCount,s.placementsRemaining,s.seatsRemaining,s.perWorkerLimit],[150,50,50,50,5])
+ for(let n=0;n<10;n++){
+  const w='participant'+n
+  raw.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)').run(w,w)
+  await send('claim',w,{})
+  for(let i=0;i<5;i++) raw.prepare("INSERT INTO caracas_captures(id,worker,state,taken,uploaded,digest,ai_consent) VALUES(?,?,'approved',1,1,?,1)").run(w+i,w,w+i)
+ }
+ s=await read();assert.deepEqual([s.approved,s.state,s.placementsRemaining],[50,'awaiting_funding',0])
+ assert.equal((await send('claim','other',{})).status,409)
+})

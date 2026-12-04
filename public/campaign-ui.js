@@ -32,8 +32,8 @@ function demoReceipt(result,paidEntry=false){
  const title=credited?'Recompensa acreditada':{pass:'Prueba verificada',review:'La IA no pudo verificar la foto',reject:'La foto no cumple la consigna',unknown:'Resultado sin confirmar'}[mode];
  panel.append(n('p',credited||paidEntry?'DEMOSTRACIÓN PRIVADA':'DEMOSTRACIÓN · SIN PAGO','kicker'),n('h2',title));
  if(credited)panel.append(n('p',money(result.earnedSats)+' acreditados en tus ganancias. No se ha enviado un retiro a tu billetera.'),link('Abrir ganancias para retirar','/single-player#earnings','action'));
- else panel.append(n('p',paidEntry?'No se confirmó ningún crédito. Consulta el estado antes de repetir.':'Esta prueba no genera pago ni ocupa una de las 50 colocaciones de Venezuela.'));
- if(credited||paidEntry)panel.append(n('p','Esta demostración no consume una de las 50 colocaciones de Venezuela.','hint'));
+ else panel.append(n('p',paidEntry?'No se confirmó ningún crédito. Consulta el estado antes de repetir.':'Esta prueba no genera pago ni ocupa una colocación de Venezuela.'));
+ if(credited||paidEntry)panel.append(n('p','Esta demostración no consume una colocación de Venezuela.','hint'));
  if(mode!=='unknown'&&result.reason&&mode!=='review')panel.append(n('p',reasons[result.reason]||result.reason,'hint'));
  if(mode==='review'||mode==='reject')panel.append(n('p','Vuelve a tomar la foto con el mensaje legible y suficiente pared visible.'));return panel
 }
@@ -50,7 +50,7 @@ export function showCampaignDemo(root,{api,session,active,onLeave,key}){
   if(d.eligible===true){drop();detail.append(n('h2','Tu demo privada de US$1'));if(d.status!=='funded'||!integer(d.unitSats)){detail.append(n('p','Tu plaza está reservada. Aún falta el pago que financia la recompensa. La cámara se habilita después de confirmarlo.'),btn('Actualizar estado',load));return}detail.append(n('p',(integer(d.unitSats)?'Recompensa de '+money(d.unitSats):'Recompensa equivalente a US$1')+' por una foto verificada en la sede. Máximo una recompensa. El retiro se hace desde Ganancias.'));drawCamera(true);return}
   if(key&&!d.claimedByOther&&!d.credited){detail.append(n('h2','Invitación privada · US$1'),n('p','Reserva en este navegador una demostración con recompensa. No hace falta pagar para participar. La cámara se habilita cuando se confirma la financiación.'),btn('Activar mi demo de US$1',async()=>{if(busy||!active())return;busy=true;err.textContent='';try{await session();await api('caracas/demo-entry',{key});drop()}catch(e){if(active())err.textContent=e.message;return}finally{busy=false}if(active())await load()},true));return}
   if(key&&(d.claimedByOther||d.credited)){drop();detail.append(n('p','La plaza con recompensa ya está asignada. Puedes practicar sin pago.'))}
-  detail.append(n('h2','Práctica sin pago'),n('p','Esta prueba no paga ni ocupa una de las 50 colocaciones en Venezuela.'));drawCamera(false);
+  detail.append(n('h2','Práctica sin pago'),n('p','Esta prueba no paga ni ocupa una colocación en Venezuela.'));drawCamera(false);
  }catch(e){if(active()){err.textContent=e.message;detail.replaceChildren(btn('Actualizar estado',load))}}finally{busy=false}}
  onLeave(()=>dispose());load()
 }
@@ -129,14 +129,14 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(!visible())return;const g=++version;const d=await api('caracas');if(!visible()||g!==version)return;disposeCamera();body.replaceChildren();const owner=ownerMode&&d.owner===true,published=d.state==='published',complete=d.state==='completed';
   if(published||complete){bill=null;clearTimeout(timer)}
   const used=d.myPlacementsUsed??(d.mine||[]).filter(r=>r.status!=='rejected').length;
-  const about=card(),approved=Number(d.approved)||0,count=d.count||50;
-  about.append(n('p',d.requester||'Leo L.','kicker'),n('h2',d.title||'Coloca un afiche en Venezuela'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. 50 afiches en total.'),n('p',approved+' de '+count+' aprobadas','state'));
+  const about=card(),approved=Number(d.approved)||0,count=d.count;
+  about.append(n('p',d.requester||'Leo L.','kicker'),n('h2',d.title||'Coloca un afiche en Venezuela'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: '+count+' afiches.'),n('p',approved+' de '+count+' aprobadas','state'));
   if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Los 50 cupos están ocupados.':d.seatsRemaining+' de 50 cupos disponibles para participantes.','state'));
-  if(!ownerMode&&!d.owner&&published&&!d.claimed&&d.seatsRemaining!==0)addAction(about,'Aceptar trabajo','claim',{},true);
-  if(d.placementsRemaining===0&&!complete)about.append(n('p','Ya se entregaron los 50 afiches. Si se rechaza una foto, volverá a haber una colocación disponible.','notice'));
+  if(!ownerMode&&!d.owner&&published&&!d.claimed&&d.seatsRemaining!==0&&d.placementsRemaining!==0)addAction(about,'Aceptar trabajo','claim',{},true);
+  if(d.placementsRemaining===0&&!complete)about.append(n('p','Por ahora no quedan afiches financiados disponibles.','notice'));
   about.append(campaignVideo());
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
-  about.append(n('p',complete?'Campaña completada.':published?'Campaña financiada y abierta.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
+  about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?d.fundedCount+' de '+count+' afiches financiados.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
   if(!ownerMode||owner)about.append(link(venueDemoLabel,'#caracas-demo','action secondary'));
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
   if(published)share(about);
