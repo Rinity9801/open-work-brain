@@ -6,14 +6,14 @@ All participant spots are taken.|Todos los cupos están ocupados.
 OpenWork prototype|Prototipo de OpenWork
 The goal is to put up 250 posters across Venezuela by 2:00 p.m. Caracas time. Up to five per person.|La meta es pegar hasta 250 afiches en Venezuela antes de las 2:00 p. m., hora de Caracas. Máximo cinco por persona.
 Task 1 · Make and put up a poster|Tarea 1 · Haz y pega un afiche
-Watch Leo’s video above.|Mira el video explicativo de Leo que aparece arriba.
-Make a simple handwritten poster calling for the release of political prisoners.|Haz un afiche sencillo, escrito a mano, con un mensaje que pida la libertad de los presos políticos.
-Put it on a street-facing wall where you have permission. Leave at least 50 metres between posters.|Pégalo en una pared que dé a la calle y donde tengas permiso para colocarlo. Deja al menos 50 metros entre afiches.
-In OpenWork, tap Accept job. When your phone asks for your location, tap Allow. Photograph the poster on the wall and submit the photo so OpenWork can verify the location.|En OpenWork, toca Aceptar trabajo. Cuando el teléfono te pida acceso a tu ubicación, toca Permitir. Toma una foto del afiche ya pegado y envíala para que OpenWork verifique dónde la tomaste.
+Watch the video above.|Mira el video de arriba.
+Make a poster calling for the release of political prisoners.|Haz un afiche que pida la libertad de los presos políticos.
+Put it on a street-facing wall.|Pégalo en una pared que dé a la calle.
+In OpenWork, tap Accept job. When your phone asks for your location, tap Allow. Take a picture of the poster on the wall and submit the photo so OpenWork can verify the location.|En OpenWork, toca Aceptar trabajo. Cuando el teléfono te pida acceso a tu ubicación, toca Permitir. Toma una foto del afiche ya pegado y envíala para que OpenWork verifique dónde la tomaste.
 OpenWork reviews each submission. For each approved poster, you earn US$1 in bitcoin via Lightning, up to US$5 per person.|OpenWork revisará cada envío. Por cada afiche aprobado recibirás el equivalente a US$1 en bitcoin a través de Lightning, hasta US$5 por persona.
 Withdraw from Earnings. If you use Binance, you can send the bitcoin there using a BTC Lightning deposit invoice from your account.|Retira el pago desde Ganancias. Si usas Binance, puedes enviarlo allí con una factura de depósito de BTC por Lightning generada en tu cuenta.
 Funded posters: {n}. Approved: {n}.|Afiches financiados: {n}. Aprobados: {n}.
-US$1 per approved handwritten poster. Currently funded: {n}.|US$1 por afiche escrito a mano y aprobado. Afiches financiados por ahora: {n}.
+US$1 per approved poster. Currently funded: {n}.|US$1 por afiche aprobado. Afiches financiados por ahora: {n}.
 Task 2 · Record a video testimonial|Tarea 2 · Graba un video testimonial
 After you’ve received your payment, record a short video about what it was like to receive the job, complete it and get paid from your phone. Tell it in your own words.|Una vez que hayas cobrado, graba un video corto contando cómo fue recibir la tarea, completarla y cobrar desde tu teléfono. Cuéntalo con tus propias palabras.
 One video per person. Honest feedback earns the same US$1. We’ll ask your permission before featuring your video and identify it as a paid testimonial.|Un video por persona. Recibirás el mismo US$1 por una opinión sincera. Si queremos publicar tu video, primero te pediremos permiso y diremos que es un testimonio pagado.
@@ -212,9 +212,9 @@ AI verified the photo · awaiting approval|Foto verificada con IA · pendiente d
 Not approved|No aprobada
 Approved|Aprobada
 Status unconfirmed|Estado sin confirmar
-Photograph the poster on the wall again to retry.|Toma otra foto del afiche en la pared para volver a intentarlo.
+Take a picture of the poster on the wall again to retry.|Toma otra foto del afiche en la pared para volver a intentarlo.
 Record a poster|Registrar un afiche
-Photograph the poster on the wall. GPS checks the location.|Fotografía el afiche en la pared. El GPS comprueba la ubicación.
+Take a picture of the poster on the wall. GPS checks the location.|Fotografía el afiche en la pared. El GPS comprueba la ubicación.
 Send photo for review|Enviar foto para revisión
 When you send the photo, Cloudflare AI will review it.|Al enviar la foto, la IA de Cloudflare la revisará.
 Open camera|Abrir cámara
