@@ -8,8 +8,55 @@ import {posterEditor,posterBrief,proofList,placementCamera,shareTask} from './po
 // All money amounts and task states are confirmed by the Worker. Rendering a QR never publishes a task.
 const root=document.querySelector('#content');
 const homeHeading=root.querySelector('.deck-intro'),homePageTitle=document.title;
-const schema=['title','details','mustShow','reward','link'], draftKey='ow.market.draft.v1', fileLimit=1024*1024;
-const types=new Set(['image/jpeg','image/png','image/webp','video/mp4','video/webm','application/pdf','text/plain']);
+const schema=['title','details','mustShow','reward','link'],draftKey='ow.market.draft.v1';
+const fileLimit=64*1024*1024,previewLimit=1024*1024;
+const taskFileFormats=new Map([
+ ['image/jpeg',['jpg','jpeg','jfif']],['image/png',['png']],['image/webp',['webp']],
+ ['image/heic',['heic']],['image/heif',['heif']],['image/heic-sequence',['heics']],['image/heif-sequence',['heifs']],
+ ['application/pdf',['pdf']],['text/plain',['txt']],['video/mp4',['mp4','m4v']],
+ ['video/quicktime',['mov']],['video/webm',['webm']],['video/3gpp',['3gp','3gpp']],['video/3gpp2',['3g2','3gp2','3gpp2']]
+]);
+const taskMimeAliases=new Map([['image/jpg','image/jpeg'],['image/pjpeg','image/jpeg'],['video/x-m4v','video/mp4'],['video/mov','video/quicktime'],['video/x-quicktime','video/quicktime'],['video/3gp','video/3gpp'],['video/3g2','video/3gpp2']]);
+function taskFileMime(file){
+ const mime=file.type.split(';')[0].trim().toLowerCase();
+ if(mime&&mime!=='application/octet-stream'&&mime!=='binary/octet-stream')return taskMimeAliases.get(mime)||mime;
+ const ext=/\.([a-z0-9]+)$/i.exec(file.name.trim())?.[1].toLowerCase();
+ return [...taskFileFormats].find(([,exts])=>exts.includes(ext))?.[0]||'';
+}
+const posterMime=mime=>mime.startsWith('image/')||mime==='application/pdf';
+function taskFileAccept(k){
+ const formats=[...taskFileFormats].filter(([mime])=>k.video?mime.startsWith('video/'):!k.poster||posterMime(mime));
+ return formats.flatMap(([mime,exts])=>[mime,...exts.map(ext=>'.'+ext)]).join(',');
+}
+function taskFileIssue(file,k){
+ if(!file)return '';
+ if(!file.name.trim()||file.name.trim().length>150||/[\\/\p{Cc}\p{Cs}]/u.test(file.name))return 'Rename this file using 150 characters or fewer and choose it again.';
+ if(!file.size)return 'This file is empty. Choose another file or remove it.';
+ if(file.size>fileLimit)return 'This file is over 64 MiB. Choose a smaller file or remove it and paste an HTTPS link.';
+ const mime=taskFileMime(file);
+ if(k.video&&!(taskFileFormats.has(mime)&&mime.startsWith('video/')))return 'Choose an MP4, MOV, WebM or 3GP video, or remove the file and paste an HTTPS link.';
+ if(k.poster&&!(taskFileFormats.has(mime)&&posterMime(mime)))return 'Choose a JPEG, PNG, WebP, HEIC, HEIF or PDF poster, or remove the file and paste an HTTPS link.';
+ return taskFileFormats.has(mime)?'':'This file type is not supported. Choose a format listed above or remove the file.';
+}
+// Keep the original File in the request body. Only the short JSON header is encoded in memory.
+function sendTaskFile(xhr,payload,file,onProgress,onSent){
+ const metadata=new TextEncoder().encode(JSON.stringify({...payload,file:{name:file.name,mime:taskFileMime(file),size:file.size}}));
+ const length=new DataView(new ArrayBuffer(4));length.setUint32(0,metadata.byteLength,false);
+ const type='application/vnd.openwork.task-file',body=new Blob([length,metadata,file],{type});
+ return new Promise((resolve,reject)=>{
+  xhr.open('POST','/api/market');xhr.responseType='json';xhr.setRequestHeader('Content-Type',type);
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded/e.total)};
+  xhr.upload.onload=onSent;
+  xhr.onload=()=>{const data=xhr.response;
+   if(xhr.status>=200&&xhr.status<300)return resolve(data||{});
+   const fallback=xhr.status===413?'Choose a file up to 64 MiB, or paste an HTTPS link.':'Could not confirm the saved task. Check Your posts.';
+   reject(Object.assign(Error(typeof data?.error==='string'?data.error:fallback),{status:xhr.status}));
+  };
+  xhr.onerror=xhr.onabort=()=>reject(Error('The upload was interrupted. Your draft is saved. Try again.'));
+  // A large file on a cellular connection can take several minutes. Let the browser finish.
+  xhr.send(body);
+ });
+}
 let generation=0,stopPolling=()=>{}, selectedFile=null;
 function stored(key){try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}}
 function save(key,value){try{if(value===null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify(value))}catch{/* Private browsing can decline storage. */}}
@@ -79,11 +126,14 @@ const title=field(form,'title','Task title','text',{required:true,maxLength:120,
 let details,mustShow,file,link;
 const addDetails=()=>{details=field(form,'details',k.video?'What should the worker do? (optional)':'What should the worker do?','textarea',{required:!k.video,maxLength:4000,placeholder:k.video?'Leave this empty if the video says it all.':'Include the location, what to deliver, and how you’ll check it.'}).n;
  mustShow=field(form,'mustShow','What must the result show? (optional)','text',{maxLength:500,placeholder:k.mustShowHint||k.mustShow||'The poster on a public noticeboard'}).n};
-const addMedia=()=>{file=field(form,'file',k.video?'Your video (MP4 or WebM)':k.poster?'Poster file (image or PDF)':'Supporting file (optional)','file',{accept:k.video?'video/mp4,video/webm':k.poster?'image/jpeg,image/png,image/webp,application/pdf':[...types].join(',')});
- file.wrap.append(el('small',k.video?'Up to 1 MiB, about 10 to 20 seconds from a phone. For a longer video, paste a link to it below instead.':k.poster?'An image or PDF of the printable poster, up to 1 MiB. For a larger file, add its HTTPS link below.':'JPEG, PNG, WebP, MP4, WebM, PDF or plain text. Up to 1 MiB. For larger files, add a link below.','hint'));
- link=field(form,'link',k.video?'Link to your video (if not attached)':'Supporting link (optional)','url',{maxLength:2000,placeholder:'https://…'}).n};
+const addMedia=()=>{file=field(form,'file',k.video?'Your video':k.poster?'Poster file (image or PDF)':'Supporting file (optional)','file',{accept:taskFileAccept(k)});
+ const hint=el('small',k.video?'MP4, MOV, WebM or 3GP. Up to 64 MiB. You can also paste an HTTPS link below.':k.poster?'JPEG, PNG, WebP, HEIC, HEIF or PDF. Up to 64 MiB. You can also paste an HTTPS link below.':'JPEG, PNG, WebP, HEIC, HEIF, PDF, plain text, MP4, MOV, WebM or 3GP. Up to 64 MiB. You can also paste an HTTPS link below.','hint');
+ hint.id='task-file-hint';file.wrap.append(hint);
+ link=field(form,'link',k.video?'Link to your video (if not attached)':k.poster?'Link to your poster (if not attached)':'Supporting link (optional)','url',{maxLength:2000,placeholder:'https://…'}).n};
 if(k.video){addMedia();addDetails()}else{addDetails();addMedia()}
-const savedFile=el('small','', 'hint');file.wrap.append(savedFile);
+const savedFile=el('small','', 'hint task-file-summary'),fileError=notice('',true);
+savedFile.id='task-file-selection';fileError.id='task-file-error';file.wrap.append(savedFile,fileError);
+file.n.setAttribute('aria-describedby','task-file-hint task-file-selection task-file-error');
 const getPoster=k.poster||k.posterOption?posterEditor(form,draft.poster,!!k.poster,poster=>{if(poster)draft.poster=poster;else delete draft.poster;delete draft.key;draftSave();showPay()}):()=>null;
 const reward=field(form,'reward','Reward in sats','number',{required:true,min:'1',step:'1',inputMode:'numeric',placeholder:'100'}).n;
 const pay=el('div',undefined,'pay-summary');form.append(pay);
@@ -92,25 +142,70 @@ function rewardHint(){return /^\d+$/.test(reward.value)&&!Number.isSafeInteger(N
 function showPay(){const n=Number(reward.value),ok=validReward(),count=draft.poster?.count;clear(pay);const line=el('div',undefined,'row');line.append(el('b',ok?'The worker gets '+sats(n):rewardHint()),el('span',ok?sats(n):'–','reward'));
  pay.append(line,el('p',(ok&&Number.isInteger(count)&&count>0?'One worker puts up all '+count+' posters for the whole reward: about '+sats(Math.floor(n/count))+' a poster. ':'')+'No fee: you pay only the worker, and the reward is released when you accept the work.','hint'))}
 const fields={title,details,mustShow,reward,link};for(const key of schema)fields[key].value=typeof draft[key]==='string'?draft[key]:'';showPay();
-function describeFile(){savedFile.textContent=selectedFile?'Selected file · '+selectedFile.name:draft.fileName?'Reattach '+draft.fileName+' before continuing.':''}
-describeFile();file.n.onchange=()=>{error.textContent='';selectedFile=file.n.files[0]||null;draft.fileName=selectedFile?.name||'';delete draft.key;draftSave();describeFile()};
-const remove=button('Remove file',()=>{selectedFile=null;file.n.value='';draft.fileName='';delete draft.key;draftSave();describeFile();remove.hidden=true},true);remove.hidden=!draft.fileName;file.wrap.append(remove);file.n.addEventListener('change',()=>remove.hidden=!draft.fileName);
-form.addEventListener('input',()=>{error.textContent='';for(const key of schema)draft[key]=fields[key].value;delete draft.key;draftSave();showPay()});
-const warning=notice(),error=notice('',true),send=el('button','Checking checkout…','action');send.type='submit';send.disabled=true;const storage=el('small','Workers can see the published task and its supporting material. Use this browser to review the work. Clearing site data can remove your access.','hint');
-form.append(storage,warning,error,send);root.append(form);let open=null,busy=false;
+function showFileError(message,focus=false){
+ fileError.textContent=message;if(message)file.n.setAttribute('aria-invalid','true');else file.n.removeAttribute('aria-invalid');
+ if(focus)file.n.focus();
+}
+function describeFile(){
+ clear(savedFile);remove.hidden=!draft.fileName;
+ if(draft.fileName)savedFile.append(el('span',selectedFile?'Selected file':'Reattach this file or remove it to continue.'),' · ',original('bdi',draft.fileName));
+}
+const remove=button('Remove file',()=>{
+ selectedFile=null;file.n.value='';delete draft.fileName;delete draft.fileInfo;delete draft.key;draftSave();
+ showFileError('');error.textContent='';describeFile();link.focus();
+},true);file.wrap.append(remove);describeFile();showFileError(taskFileIssue(selectedFile,k));
+file.n.onchange=()=>{
+ const next=file.n.files[0];
+ if(!next)return; // Dismissing the picker keeps the current draft attachment.
+ const info=JSON.stringify([next.size,taskFileMime(next),next.lastModified]);
+ if(draft.fileName!==next.name||draft.fileInfo!==info)delete draft.key;
+ selectedFile=next;draft.fileName=next.name;draft.fileInfo=info;draftSave();
+ error.textContent='';describeFile();showFileError(taskFileIssue(next,k));
+};
+form.addEventListener('input',e=>{
+ const key=e.target.name;if(!schema.includes(key)||draft[key]===fields[key].value)return;
+ error.textContent='';if(key==='link'&&external(link.value)&&!draft.fileName)showFileError('');
+ draft[key]=fields[key].value;delete draft.key;draftSave();showPay();
+});
+const warning=notice(),error=notice('',true),meter=el('progress'),send=el('button','Checking checkout…','action');send.type='submit';send.disabled=true;meter.max=100;meter.hidden=true;meter.setAttribute('aria-label','File upload progress');const storage=el('small','Anyone who opens the published task can download the original file. Photos may include their location. Review the work in this browser. Clearing site data can remove your access.','hint');
+form.append(storage,warning,meter,error,send);root.append(form);let open=null,busy=false,upload;
+stopPolling=()=>upload?.abort();
 async function getMarket(){try{const m=await api('market');if(!active(g))return;open=m.paidOpen===true;warning.textContent=open?'':'Public checkout is not open yet. You can prepare and keep your draft here.';send.textContent=open?'Continue to payment':'Save draft'}catch(e){if(active(g)){open=null;warning.textContent='Checkout status is unavailable. Your draft stays here.';send.textContent='Try again'}}finally{if(active(g))send.disabled=false}}
 getMarket();
 // What the result must show is part of the task text, so workers see it with the details.
 const fullDetails=()=>{const d=details.value.trim()||(k.video?VIDEO_BRIEF:''),m=mustShow.value.trim();return m?d+'\n\nThe result must show: '+m:d};
 form.onsubmit=async ev=>{ev.preventDefault();if(busy)return;error.textContent='';if(!form.reportValidity())return;if(!validReward()){error.textContent=rewardHint();reward.focus();return}if(link.value&&!external(link.value)){error.textContent='Use an HTTPS link without a username or password.';return}
-if(k.video&&!link.value.trim()&&!(selectedFile?.type||'').startsWith('video/')){error.textContent='Attach your video or paste a link to it.';return}
+const attached=selectedFile,issue=taskFileIssue(attached,k)||(draft.fileName&&!attached?'Reattach this file or remove it to continue.':'');
+if(issue){showFileError(issue,true);return}
+if(k.video&&!link.value.trim()&&!attached){showFileError('Attach your video or paste a link to it.',true);return}
 if(fullDetails().length>4000){error.textContent='Shorten the details: together with what the result must show, keep them under 4,000 characters.';return}
-let poster;try{poster=getPoster();if(poster&&!link.value.trim()&&!((selectedFile?.type||'').startsWith('image/')||selectedFile?.type==='application/pdf'))throw Error('Attach the printable poster or provide its HTTPS link.')}catch(e){error.textContent=errMsg(e);return}
-if(draft.fileName&&!selectedFile){error.textContent='Reattach your supporting file or remove it to continue.';return}
-if(selectedFile&&(!types.has(selectedFile.type)||selectedFile.size>fileLimit||!selectedFile.size)){error.textContent='Choose a supported file between 1 byte and 1 MiB, or share an HTTPS link.';return}
+let poster;try{poster=getPoster()}catch(e){error.textContent=errMsg(e);return}
+if(poster&&!link.value.trim()&&!(attached&&posterMime(taskFileMime(attached)))){showFileError('Attach the printable poster or provide its HTTPS link.',true);return}
 if(open!==true){send.disabled=true;await getMarket();if(active(g)&&open===false)warning.textContent='Draft saved in this tab. Public checkout is not open yet.';return}
-busy=true;send.disabled=true;send.textContent='Preparing checkout…';try{await session();if(!active(g))return;draft.key||=crypto.randomUUID();draftSave();const payload={requestKey:draft.key,title:title.value.trim(),details:fullDetails(),reward:Number(reward.value)};if(poster)payload.poster=poster;if(link.value)payload.link=link.value.trim();if(selectedFile){const raw=new Uint8Array(await selectedFile.arrayBuffer());let bin='';for(let i=0;i<raw.length;i+=4096)bin+=String.fromCharCode(...raw.subarray(i,i+4096));payload.file={name:selectedFile.name,mime:selectedFile.type,data:btoa(bin)}}
-const r=await api('market',payload);if(!idOK(r.id))throw Error('Could not confirm the saved task. Check Your posts.');if(!active(g))return;selectedFile=null;delete drafts[kind];draft={};draftSave();routeTo('pay/'+r.id)}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;send.disabled=false;send.textContent='Continue to payment'}}
+busy=true;const controls=[...form.querySelectorAll('input:enabled, textarea:enabled, button:enabled, select:enabled')];for(const n of controls)n.disabled=true;
+let focusFile=false;send.textContent='Preparing checkout…';showFileError('');
+try{
+ await session();if(!active(g))return;
+ draft.key||=crypto.randomUUID();draftSave();
+ const payload={requestKey:draft.key,title:title.value.trim(),details:fullDetails(),reward:Number(reward.value)};
+ if(poster)payload.poster=poster;if(link.value)payload.link=link.value.trim();
+ let r;
+ if(attached){
+  try{await attached.slice(0,1).arrayBuffer()}catch{throw Error('Your phone could not read this file. Save it to your phone and choose it again.')}
+  if(!active(g))return;
+  warning.textContent='Uploading your file. Keep this page open.';meter.removeAttribute('value');meter.hidden=false;
+  upload=new XMLHttpRequest();
+  r=await sendTaskFile(upload,payload,attached,fraction=>{meter.value=Math.round(fraction*100)},()=>{meter.value=100;warning.textContent='File sent. Saving your task…'});
+ }else r=await api('market',payload);
+ if(!idOK(r.id))throw Error('Could not confirm the saved task. Check Your posts.');
+ if(!active(g))return;selectedFile=null;delete drafts[kind];draft={};draftSave();routeTo('pay/'+r.id);
+}catch(e){if(active(g)){
+ const message=e.status===415?'This file could not be read in the selected format. Choose another file or remove it and paste an HTTPS link.':e instanceof TypeError?'Could not connect.':errMsg(e);
+ if(attached&&(e.status===413||e.status===415||message==='Your phone could not read this file. Save it to your phone and choose it again.'||message==='Choose a file with a valid name.')){showFileError(message);focusFile=true}
+ else error.textContent=message;
+}}finally{
+ upload=null;busy=false;warning.textContent='';meter.hidden=true;for(const n of controls)n.disabled=false;send.textContent='Continue to payment';if(focusFile)file.n.focus();
+}}
 }
 async function checkout(id,g){
  head('Prepay your task','', '#post','Your posts');const panel=card();panel.classList.add('qr-card');root.append(panel);panel.append(el('p','Loading checkout…','busy'));
@@ -165,15 +260,15 @@ let browsedJob;
 // Market uploads are served as downloads. Preview only the verified image/video formats
 // on the active card, using the MIME recorded at upload and the existing same-origin route.
 function previewUpload(frame,job){
- const media=(job.media||[]).find(m=>m.type==='file'&&types.has(m.mime)&&/^(image|video)\//.test(m.mime)&&m.url==='/api/market/'+job.id+'/media');
+ const media=(job.media||[]).find(m=>m.type==='file'&&!(m.size>previewLimit)&&taskFileFormats.has(m.mime)&&/^(image|video)\//.test(m.mime)&&m.url==='/api/market/'+job.id+'/media');
  if(!media)return;
  const controller=new AbortController();
  let objectURL;
  (async()=>{
   const res=await fetch(media.url,{signal:controller.signal,credentials:'same-origin'});
-  if(!res.ok)return;
+  if(!res.ok||Number(res.headers.get('content-length'))>previewLimit){controller.abort();return}
   const bytes=await res.blob();
-  if(controller.signal.aborted||!bytes.size||bytes.size>fileLimit)return;
+  if(controller.signal.aborted||!bytes.size||bytes.size>previewLimit)return;
   const isVideo=media.mime.startsWith('video/'),node=el(isVideo?'video':'img');
   if(isVideo){node.controls=true;node.playsInline=true;node.preload='metadata';node.setAttribute('aria-label',media.name)}
   else node.alt=media.name;

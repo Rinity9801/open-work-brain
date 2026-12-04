@@ -1,6 +1,6 @@
 # Developing OpenWork
 
-The application on `main` runs on Cloudflare Workers. D1 stores jobs, submissions and reward records. R2 holds private video submissions. Workers AI reviews photos for jobs that use automated checks.
+The application on `main` runs on Cloudflare Workers. D1 stores jobs, submissions and reward records. R2 holds private video submissions and new task attachments. Workers AI reviews photos for jobs that use automated checks.
 
 | Directory | Contents |
 | --- | --- |
@@ -9,6 +9,12 @@ The application on `main` runs on Cloudflare Workers. D1 stores jobs, submission
 | [migrations](../migrations/) | Ordered changes to the D1 database |
 | [front](../front/) | Public routes that forward requests to the Worker |
 | [test](../test/) | Local tests for jobs, payments, permissions and browser flows |
+
+### Files attached by a job poster
+
+A task can include one file up to 64 MiB (67,108,864 bytes). The browser sends the original file with the task details in one request. File bytes go to the private R2 bucket under `market-attachments/`. The draft keeps its existing checkout flow. Only its requester can download the file while the task is a draft. The file is downloadable from the job once it is published. Older files stored in D1 still work.
+
+Apply migration `0043.sql` before deploying the attachment handler. Keep the existing `IMPRESSION_VIDEOS` R2 binding. The separate video testimonial upload and planner materials keep their own size limits.
 
 ## Local development
 

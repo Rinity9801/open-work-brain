@@ -700,11 +700,38 @@ Include the location, what to deliver, and how you’ll check it.|Indica el luga
 Reward in sats|Recompensa en sats
 Supporting file (optional)|Archivo de apoyo (opcional)
 Supporting link (optional)|Enlace de apoyo (opcional)
-JPEG, PNG, WebP, MP4, WebM, PDF or plain text. Up to 1 MiB. For larger files, add a link below.|JPEG, PNG, WebP, MP4, WebM, PDF o texto. Máximo 1 MiB. Para archivos más grandes, agrega un enlace abajo.
+JPEG, PNG, WebP, HEIC, HEIF, PDF, plain text, MP4, MOV, WebM or 3GP. Up to 64 MiB. You can also paste an HTTPS link below.|JPEG, PNG, WebP, HEIC, HEIF, PDF, texto sin formato, MP4, MOV, WebM o 3GP. Máximo 64 MiB. También puedes pegar un enlace HTTPS abajo.
+MP4, MOV, WebM or 3GP. Up to 64 MiB. You can also paste an HTTPS link below.|MP4, MOV, WebM o 3GP. Máximo 64 MiB. También puedes pegar un enlace HTTPS abajo.
+JPEG, PNG, WebP, HEIC, HEIF or PDF. Up to 64 MiB. You can also paste an HTTPS link below.|JPEG, PNG, WebP, HEIC, HEIF o PDF. Máximo 64 MiB. También puedes pegar un enlace HTTPS abajo.
+Selected file|Archivo seleccionado
+Rename this file using 150 characters or fewer and choose it again.|Cambia el nombre del archivo a uno de 150 caracteres o menos y vuelve a elegirlo.
+This file could not be read in the selected format. Choose another file or remove it and paste an HTTPS link.|No se pudo leer el archivo en el formato seleccionado. Elige otro o quítalo y pega un enlace HTTPS.
+The request took too long. Check its status before trying again.|La solicitud tardó demasiado. Comprueba su estado antes de volver a intentarlo.
+Reattach this file or remove it to continue.|Vuelve a adjuntar este archivo o quítalo para continuar.
+This file is empty. Choose another file or remove it.|Este archivo está vacío. Elige otro archivo o quita este.
+This file is over 64 MiB. Choose a smaller file or remove it and paste an HTTPS link.|Este archivo supera los 64 MiB. Elige uno más pequeño o quita este y pega un enlace HTTPS.
+Choose an MP4, MOV, WebM or 3GP video, or remove the file and paste an HTTPS link.|Elige un video MP4, MOV, WebM o 3GP, o quita el archivo y pega un enlace HTTPS.
+Choose a JPEG, PNG, WebP, HEIC, HEIF or PDF poster, or remove the file and paste an HTTPS link.|Elige un afiche en formato JPEG, PNG, WebP, HEIC, HEIF o PDF, o quita el archivo y pega un enlace HTTPS.
+This file type is not supported. Choose a format listed above or remove the file.|Este tipo de archivo no es compatible. Elige uno de los formatos indicados arriba o quita el archivo.
+File upload progress|Progreso de la carga del archivo
+Uploading your file. Keep this page open.|Subiendo el archivo. Mantén abierta esta página.
+File sent. Saving your task…|Archivo enviado. Guardando tu tarea…
+The upload was interrupted. Your draft is saved. Try again.|Se interrumpió la carga. Tu borrador está guardado. Vuelve a intentarlo.
+Your phone could not read this file. Save it to your phone and choose it again.|Tu teléfono no pudo leer este archivo. Guárdalo en el teléfono y vuelve a elegirlo.
+Could not confirm the saved task. Check Your posts.|No se pudo confirmar si se guardó la tarea. Revisa Tus publicaciones.
+Choose a file up to 64 MiB, or paste an HTTPS link.|Elige un archivo de hasta 64 MiB o pega un enlace HTTPS.
+Choose a JPEG, PNG, WebP, HEIC, HEIF, MP4, MOV, WebM, 3GP, PDF or text file, or paste an HTTPS link.|Elige un archivo JPEG, PNG, WebP, HEIC, HEIF, MP4, MOV, WebM, 3GP, PDF o de texto, o pega un enlace HTTPS.
+The upload was incomplete. Try again.|La carga quedó incompleta. Vuelve a intentarlo.
+The attachment could not be saved. Try again.|No se pudo guardar el archivo adjunto. Vuelve a intentarlo.
+Choose a file with a valid name.|Elige un archivo con un nombre válido.
+The attachment details could not be read. Choose the file again.|No se pudieron leer los datos del archivo adjunto. Vuelve a elegirlo.
+Use an HTTPS link without a username or password.|Usa un enlace HTTPS sin nombre de usuario ni contraseña.
+Attach the printable poster or provide its HTTPS link.|Adjunta el afiche para imprimir o pega su enlace HTTPS.
+Link to your poster (if not attached)|Enlace al afiche (si no lo adjuntas)
 Poster placements|Colocación de afiches
 Require a separate on-site photo for each poster|Pedir una foto en el lugar por cada afiche
 Continue to payment|Continuar al pago
-Workers can see the published task and its supporting material. Use this browser to review the work. Clearing site data can remove your access.|Los participantes pueden ver la tarea publicada y sus archivos. Usa este navegador para revisar las entregas. Si borras sus datos, puedes perder el acceso.
+Anyone who opens the published task can download the original file. Photos may include their location. Review the work in this browser. Clearing site data can remove your access.|Quien abra la tarea publicada podrá descargar el archivo original. Las fotos pueden incluir el lugar donde se tomaron. Revisa las entregas en este navegador. Si borras los datos del sitio, puedes perder el acceso.
 Your posts|Tus publicaciones
 Remove file|Quitar archivo
 Save draft|Guardar borrador
@@ -763,7 +790,6 @@ Upload a short video that shows what you need, give it a title and set one rewar
 Upload your poster, choose where it goes and set one reward for all placements. It goes live after payment.|Sube tu afiche, elige dónde va y fija una recompensa para todas las colocaciones. Se publica al confirmar el pago.
 What should the worker do? (optional)|¿Qué debe hacer la persona? (opcional)
 What must the result show? (optional)|¿Qué debe mostrar el resultado? (opcional)
-Your video (MP4 or WebM)|Tu video (MP4 o WebM)
 Link to your video (if not attached)|Enlace a tu video (si no lo adjuntas)
 Poster file (image or PDF)|Archivo del afiche (imagen o PDF)
 Leave this empty if the video says it all.|Déjalo vacío si el video lo dice todo.
@@ -771,8 +797,6 @@ Put up posters for our Sunday jazz night|Colocar afiches para nuestra noche de j
 Hang our banner at the market entrance|Colgar nuestra pancarta en la entrada del mercado
 The poster on a public noticeboard|El afiche en una cartelera pública
 A photo of the banner up at the entrance|Una foto de la pancarta colgada en la entrada
-Up to 1 MiB, about 10 to 20 seconds from a phone. For a longer video, paste a link to it below instead.|Máximo 1 MiB, unos 10 a 20 segundos grabados con el teléfono. Para un video más largo, pega abajo su enlace.
-An image or PDF of the printable poster, up to 1 MiB. For a larger file, add its HTTPS link below.|Una imagen o PDF del afiche para imprimir, máximo 1 MiB. Para un archivo más grande, agrega abajo su enlace HTTPS.
 The worker gets {n} sats|La persona recibe {n} sats
 Enter a positive whole number of sats.|Ingresa una cantidad entera de sats mayor que cero.
 This amount is too large to record exactly.|Esta cantidad es demasiado grande para registrarla con exactitud.

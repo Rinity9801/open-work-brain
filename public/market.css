@@ -204,6 +204,7 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 .market-page .field input:not([type=file]),.market-page .field textarea { min-height:49px; border-radius:11px }
 .market-page .field input[type=file] { padding:10px; border-style:dashed; background:#f7faf3 }
 .market-page .field input[type=file]::file-selector-button { min-height:36px; padding:6px 9px }
+.market-page .task-file-summary { min-width:0; overflow-wrap:anywhere }
 .market-page .pay-summary { background:#ecf5d6; border-radius:14px }
 .market-page .qr-card { background:#f9fff2 }
 @media(prefers-reduced-motion:no-preference) {
