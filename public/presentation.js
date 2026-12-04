@@ -130,12 +130,21 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
   const list=tile('ul','cr-photo-list');list.dataset.filter=activity.filter
   for(const row of activity.rows){
    const item=el('li'),src='/api/caracas/proof/'+encodeURIComponent(row.id)
+   const manual=pending&&row.status==='review'&&row.hasPhoto&&row.canApprove===true
+   let photoReady=false,approveButton
    const unavailable=()=>tile('p','cr-photo-missing','Photo is no longer available.')
    if(row.hasPhoto){
-    const image=el('img'),open=el('a');open.href=src;open.target='_blank';open.rel='noopener noreferrer';open.className='cr-photo-link'
+    const image=el('img'),open=el('a');let reloads=0;open.href=src;open.target='_blank';open.rel='noopener noreferrer';open.className='cr-photo-link'
     open.setAttribute('aria-label','Open full-size poster photo')
-    image.alt='Placement photo';image.loading='lazy';image.decoding='async';image.src=src
-    image.onerror=()=>{const retry=a('Open full-size poster photo',src);retry.target='_blank';retry.rel='noopener noreferrer';open.replaceWith(retry)}
+    image.alt='Placement photo';image.loading='lazy';image.decoding='async'
+    image.onload=()=>{photoReady=true;if(approveButton)approveButton.disabled=false}
+    image.onerror=()=>{
+     photoReady=false;if(approveButton)approveButton.disabled=true
+     if(manual){
+      const retry=button('Reload photo',async()=>{retry.replaceWith(open);image.src=src+'?reload='+(++reloads)});retry.classList.add('secondary');open.replaceWith(retry)
+     }else{const link=a('Open full-size poster photo',src);link.target='_blank';link.rel='noopener noreferrer';open.replaceWith(link)}
+    }
+    image.src=src
     open.append(image);item.append(open)
    }else item.append(unavailable())
    const caption=tile('div','cr-photo-caption')
@@ -143,24 +152,30 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    const date=new Date(row.uploaded),time=el('time',date.toISOString().slice(0,10));time.dateTime=date.toISOString();time.dataset.localMinute=''
    caption.append(state,time);item.append(caption)
    if(pending){
+    if(manual)item.append(el('p','GPS verified. The AI could not verify the photo.'))
     if(row.reason)item.append(tile('p','cr-reason',row.reason))
     const actions=tile('div','cr-photo-actions')
     function act(label,op,decision){
      const run=safe(async()=>{
+      if(manual&&decision==='accept'&&!photoReady)return
+      if(decision==='accept')msg.textContent='Crediting the worker…'
       await api('caracas/'+op,{id:row.id,...(decision?{decision}:{})})
       if(!active())return
       await dashboard()
-      if(active()){goToActivity();msg.textContent=decision==='accept'?'Placement approved.':decision==='reject'?'Placement rejected.':'Verification updated.'}
+      if(active()){goToActivity();msg.textContent=decision==='accept'?'Poster approved. The reward is in the worker’s Earnings.':decision==='reject'?'Placement rejected.':'Verification updated.'}
      })
+     if(manual&&decision==='accept'){
+      approveButton=button(label,run);approveButton.disabled=!photoReady;actions.append(approveButton);return
+     }
      if(!decision){actions.append(button(label,run));return}
      const confirm=tile('details','cr-confirm'),title=el('summary',label)
      const cancel=button('Cancel',async()=>{confirm.open=false;title.focus()});cancel.classList.add('secondary')
      confirm.append(title,el('p',decision==='accept'?'Approve this poster and credit its reward?':'Reject this placement and remove its proof photo?'),button('Confirm',run),cancel);actions.append(confirm)
     }
-    if(row.status==='pass')act('Approve and credit','review','accept')
+    if(row.canApprove===true&&row.hasPhoto&&(row.status==='pass'||manual))act('Approve and credit','review','accept')
     if(row.retryState==='ready')act('Retry verification','retry')
-    if(row.retryState==='wait')actions.append(el('small','Verification in progress. Refresh shortly.'))
-    if(row.retryState==='exhausted')actions.append(el('small','No verification attempts remain. You can request a new photo by rejecting this placement.'))
+    if(row.retryState==='wait'&&!manual)actions.append(el('small','Verification in progress. Refresh shortly.'))
+    if(!manual&&row.retryState==='exhausted')actions.append(el('small','No verification attempts remain. You can request a new photo by rejecting this placement.'))
     act('Reject placement','review','reject');item.append(actions)
    }
    list.append(item)

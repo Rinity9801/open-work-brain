@@ -2,7 +2,7 @@ import {privateVenuePhoto} from './private-venue.js'
 import {publishPosterThumbnail} from './poster-gallery.js'
 import {reviewerLogin,signedKey,campaignReviewer} from './reviewer.js'
 import {roomWork,roomStatus,roomFunding} from './room.js'
-import {campaignDashboard} from './caracas-admin.js'
+import {campaignDashboard,manualReviewable} from './caracas-admin.js'
 import {demoFundingState,demoCheckout,demoCredit} from './demo-pay.js'
 import {posterConfig,readPosterCapture,verifyPosterCapture} from './posters.js'
 import {locationResult} from '../public/venue.js'
@@ -18,9 +18,11 @@ const list=async(db,q,...v)=>(await stmt(db,q,...v).all()).results
 const job=db=>stmt(db,'SELECT * FROM caracas_job WHERE id=1').first()
 const one=(db,q,...v)=>stmt(db,q,...v).first()
 const autoApprove=env=>env.CARACAS_AUTO_APPROVE==='1'&&env.CAMPAIGN_ENABLED==='1'&&env.LIVE_PAYMENTS==='on'
-function approvePlacement(db,id,source,credit=campaignCredit){
+function approvePlacement(db,id,source,credit=campaignCredit,reviewerId=null){
  return db.batch([
-  stmt(db,"UPDATE caracas_captures SET state='approved',approval_source=? WHERE id=? AND state='pass'",source,id),
+  source==='reviewer'
+   ?stmt(db,`UPDATE caracas_captures SET state='approved',approval_source=? WHERE id=? AND worker!=? AND ${manualReviewable}`,source,id,reviewerId)
+   :stmt(db,"UPDATE caracas_captures SET state='approved',approval_source=? WHERE id=? AND state='pass'",source,id),
   credit(db,id)
  ])
 }
@@ -67,13 +69,14 @@ export async function caracas(req,env,c,svc={}){
    (SELECT count(*) FROM caracas_captures WHERE worker=? AND state!='rejected') AS used,
    (SELECT count(*) FROM caracas_members) AS participantCount`,id??null)
   const entries=async(ownerView)=>{
-   const rows=await list(db,"SELECT id,state AS status,reason,tries,checked,gallery_ok,EXISTS(SELECT 1 FROM poster_gallery g WHERE g.capture=caracas_captures.id) AS featured FROM caracas_captures "+(ownerView?"WHERE state IN ('review','pass','checking','approved')":"WHERE worker=?")+" ORDER BY uploaded DESC LIMIT 180",...(ownerView?[]:[id]))
+   const controls=ownerView?`,(worker!=? AND ? AND ${manualReviewable}) AS canApprove`:''
+   const rows=await list(db,`SELECT id,state AS status,reason,tries,checked,gallery_ok,EXISTS(SELECT 1 FROM poster_gallery g WHERE g.capture=caracas_captures.id) AS featured${controls} FROM caracas_captures `+(ownerView?"WHERE state IN ('review','pass','checking','approved')":"WHERE worker=?")+" ORDER BY uploaded DESC LIMIT 180",...(ownerView?[id,Number(capacity(f)>approved)]:[id]))
    return rows.map(({tries,checked,...r})=>{
     // A running check holds its lock for two minutes. An inconclusive result can be retried after 15 seconds.
     let retryState=null
     if(r.status==='checking'&&checked>now-120000)retryState='wait'
     else if(r.status==='checking'||r.status==='review')retryState=tries>=3?'exhausted':checked>now-15000?'wait':'ready'
-    return {...r,retryState,earnedSats:r.status==='approved'?f.unitSats:0}
+    return {...r,...(ownerView?{canApprove:Boolean(r.canApprove)}:{}),retryState,earnedSats:r.status==='approved'?f.unitSats:0}
    })
   }
   const venueOpen=f.status==='funded'&&!await one(db,'SELECT 1 FROM demo_credit LIMIT 1')
@@ -92,7 +95,7 @@ export async function caracas(req,env,c,svc={}){
   return json(await campaignDashboard(db,new URL(req.url).searchParams,{
    funded:capacity(f),goal:row.poster_goal,unitSats:f.unitSats,
    autoApprove:autoApprove(env),canFundRoom:owner
-  },fail))
+  },fail,id))
  }
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){
@@ -250,8 +253,19 @@ export async function caracas(req,env,c,svc={}){
   const r=await stmt(db,"UPDATE caracas_captures SET state='rejected',reason='El solicitante pidió otra foto.',jpeg=NULL,lat=NULL,lng=NULL WHERE id=? AND state IN ('checking','review','pass')",entry.id).run()
   if(!r.meta.changes&&entry.state!=='rejected')fail(409,'Esa entrega ya está finalizada.');return json({ok:true})
  }
- if(x.decision!=='accept'||!['pass','approved'].includes(entry.state))fail(409,'La aprobación requiere GPS válido y una verificación visual satisfactoria.')
- if(entry.state!=='approved')await approvePlacement(db,entry.id,'reviewer',credit)
+ if(x.decision!=='accept'||!['review','pass','approved'].includes(entry.state))fail(409,'Esta entrega no está lista para aprobar.')
+ if(entry.state!=='approved'){
+  try{await approvePlacement(db,entry.id,'reviewer',credit,id)}catch(e){
+   if(/no funded placements remaining|unfunded/.test(String(e)+' '+String(e?.cause)))fail(409,'No hay recompensas financiadas disponibles.')
+   throw e
+  }
+ }
+ // A retry may have taken the inspection lock, or a concurrent decision may
+ // have rejected the entry. Only acknowledge an actual worker earnings credit.
+ const credited=await one(db,`SELECT 1 FROM campaign_credit k JOIN submissions s
+  ON s.id='campaign:'||k.capture AND s.worker=k.worker AND s.state='accepted'
+  WHERE k.capture=? AND k.worker=?`,entry.id,entry.worker)
+ if(!credited)fail(409,'Esta entrega no está lista para aprobar. Actualiza el panel.')
  return json({ok:true})
 }
 export async function cleanCaracas(env){

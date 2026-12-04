@@ -668,6 +668,11 @@ All checks have been used. If you ask for a new photo, select “Reject placemen
 All checks have been used. The reviewer must release this submission before you can send another photo of the same spot.|Se agotaron las comprobaciones. El revisor debe liberar esta entrega antes de que puedas enviar otra foto del mismo lugar.
 Review placements|Revisar colocaciones
 Approve and credit|Aprobar y acreditar
+GPS verified. The AI could not verify the photo.|GPS verificado. La IA no pudo verificar la foto.
+Crediting the worker…|Acreditando la recompensa…
+Poster approved. The reward is in the worker’s Earnings.|Afiche aprobado. La recompensa ya está en las ganancias de la persona que lo colocó.
+Reload photo|Volver a cargar la foto
+The photo is waiting for manual review.|La foto está pendiente de revisión manual.
 Reject placement|Rechazar colocación
 Verification in progress|Verificación en curso
 AI verified the photo · awaiting approval|Foto verificada con IA · pendiente de aprobación

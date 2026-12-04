@@ -20,21 +20,22 @@ const posters=[{id:activityRows[1].id,lat:10.5,lng:-66.9,status:'paid',sats:1900
 const fixture={jobs:3,open:2,inProgress:0,completed:0,awaitingFunding:0,drafts:4,toReview:8,fundedSats:487500,creditedSats:102600,withdrawnSats:26600};
 const campaign={goal:250,funded:250,participantCount:47,placementsRemaining:198,submitted:61,counts:{checking:1,review:2,pass:2,approved:52,rejected:4},autoApprove:true,creditedSats:98800,withdrawnSats:24700,fullyWithdrawn:12,partlyWithdrawn:1,unitSats:1900,canFundRoom:false};
 const types={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png',woff2:'font/woff2',jpg:'image/jpeg',webp:'image/webp'};
+const preview=require('jpeg-js').encode({width:2,height:2,data:Buffer.alloc(16,128)}).data;
 const compact=s=>s.replace(/[.,\s]/g,'');
 async function test(engine,name,width){
  const small=width<=400,locale=width===320?'es-VE':'en-US',es=locale.startsWith('es');
  const ctx=await engine.newContext({locale,viewport:{width,height:small?780:900},reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'America/Caracas'});
- const errors=[],requests=[],decisions=[];let pendingState='review';let auth=200,empty=false,busy=false,unlock,sawLoading,loadingGate;
+ const errors=[],requests=[],decisions=[];let pendingState='review',hasPhoto=true,approveAllowed=true,proofFails=false,reviewGate;let auth=200,empty=false,busy=false,unlock,sawLoading,loadingGate;
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),p=url.pathname;
   // Exercise every reviewer action against an intercepted endpoint; no external request or payment.
   if(url.origin===base&&req.method()==='POST'&&['/api/caracas/retry','/api/caracas/review'].includes(p)){
-   const payload=req.postDataJSON();assert.equal(payload.id,activityRows[0].id);decisions.push({p,payload})
+   const payload=req.postDataJSON();assert.equal(payload.id,activityRows[0].id);decisions.push({p,payload});if(reviewGate)await reviewGate
    pendingState=p.endsWith('/retry')?'pass':payload.decision==='accept'?'approved':'rejected'
    return route.fulfill({json:{ok:true}})
   }
   if(url.origin!==base || req.method()!=='GET') {errors.push('Unexpected request '+req.method()+' '+p);return route.abort()}
-  if(p.startsWith('/api/caracas/proof/')){requests.push(p);return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jc/EAAAAASUVORK5CYII=','base64')})}
+  if(p.startsWith('/api/caracas/proof/')){requests.push(p);if(proofFails)return route.fulfill({status:503,body:''});return route.fulfill({contentType:'image/jpeg',body:preview})}
   if(p==='/api/nostr/status')return route.fulfill({json:{signedIn:auth===200}});
   if(p==='/api/admin/jobs'||p==='/api/caracas/dashboard'){
    requests.push(url.pathname+url.search);
@@ -46,7 +47,7 @@ async function test(engine,name,width){
     return route.fulfill({json:id?{job:jobs.find(j=>j.id===id),testimonialTracking:tracking}:{summary:{...fixture,filteredCount:rows.length},jobs:rows,pageSize:20,page:1,filter,testimonialTracking:tracking}});
    }
    const selected=filter==='inbox'?'pending':filter;
-   const rows=(empty?[]:activityRows.map((r,i)=>i===0?{...r,status:pendingState,retryState:pendingState==='review'?'ready':null}:r)).filter(j=>selected==='all'||j.status===selected||(selected==='pending'&&['checking','review','pass'].includes(j.status)));
+   const rows=(empty?[]:activityRows.map((r,i)=>i===0?{...r,hasPhoto,canApprove:approveAllowed&&hasPhoto&&['pass','review'].includes(pendingState),status:pendingState,retryState:pendingState==='review'?'ready':null}:r)).filter(j=>selected==='all'||j.status===selected||(selected==='pending'&&['checking','review','pass'].includes(j.status)));
    return route.fulfill({json:{activity:{filter:selected,page:1,pageSize:30,total:rows.length,rows},summary:campaign,posters}});
   }
   if(p.startsWith('/api/')){errors.push('Unexpected API '+p);return route.abort()}
@@ -82,13 +83,37 @@ async function test(engine,name,width){
   await pg.goto(base+'/#poster-dashboard');const cfilter=pg.locator('#campaign-filter'),tabs=pg.locator('.cr-photo-tabs');
   await tabs.waitFor();await pg.locator('.cr-photo-list[data-filter=pending] li').waitFor();
   assert.equal(await pg.locator('.cr-photo-list img').count(),1);await target(tabs.locator('[data-filter=approved]'));
-  const reject=pg.locator('.cr-photo-list details>summary');await reject.click();assert.equal(await pg.locator('.cr-photo-list details[open]').count(),1);await pg.locator('.cr-photo-list details[open] button.secondary').click();assert.equal(decisions.length,0);
-  await pg.locator('.cr-photo-actions>button').click();await pg.locator('.cr-photo-list strong[data-state=pass]').waitFor();
-  await pg.locator('.cr-photo-list details').first().locator('summary').click();await pg.locator('.cr-photo-list details[open] button').first().click();await pg.locator('.cr-photo-list').waitFor({state:'detached'});
-  assert.deepEqual(decisions.map(x=>x.payload.decision||'retry'),['retry','accept']);
-  // Reset the synthetic fixture and exercise rejected/retake separately.
-  pendingState='review';await pg.reload();await pg.locator('.cr-photo-list details>summary').click();await pg.locator('.cr-photo-list details[open] button').first().click();
-  await pg.locator('.cr-photo-list').waitFor({state:'detached'});assert.equal(decisions.at(-1).payload.decision,'reject');pendingState='review';
+  const list=pg.locator('.cr-photo-list'),approve=es?'Aprobar y acreditar':'Approve and credit',reject=es?'Rechazar colocación':'Reject placement'
+  const manual=list.getByRole('button',{name:approve,exact:true})
+  const specific=(name)=>list.locator('details').filter({has:pg.locator('summary',{hasText:name})})
+  const waitPending=()=>pg.locator('.cr-photo-list[data-filter=pending]').waitFor()
+  await list.getByText(es?'GPS verificado. La IA no pudo verificar la foto.':'GPS verified. The AI could not verify the photo.',{exact:true}).waitFor()
+  await target(manual);await target(specific(reject).locator('summary'))
+  await specific(reject).locator('summary').click();await specific(reject).locator('button.secondary').click();assert.equal(decisions.length,0)
+  // A broken preview can be reloaded without approving anything. A successful preview enables approval.
+  proofFails=true;await pg.reload();await waitPending()
+  const reloadPhoto=list.getByRole('button',{name:es?'Volver a cargar la foto':'Reload photo',exact:true});await reloadPhoto.waitFor()
+  assert(await manual.isDisabled());proofFails=false;await reloadPhoto.click()
+  await pg.waitForFunction(()=>!!document.querySelector('.cr-photo-list img')?.naturalWidth)
+  // Two quick taps send exactly one accept request, without needing to rerun the AI.
+  let releaseCredit;reviewGate=new Promise(resolve=>releaseCredit=resolve)
+  await manual.evaluate(b=>{b.click();b.click()})
+  await pg.getByText(es?'Acreditando la recompensa…':'Crediting the worker…',{exact:true}).waitFor()
+  assert(await manual.isDisabled());releaseCredit();reviewGate=null
+  await list.waitFor({state:'detached'})
+  await pg.getByText(es?'Afiche aprobado. La recompensa ya está en las ganancias de la persona que lo colocó.':'Poster approved. The reward is in the worker’s Earnings.',{exact:true}).waitFor()
+  assert.deepEqual(decisions.map(x=>x.payload.decision),['accept'])
+  // The reviewer cannot approve an active check, an ineligible row or a row without proof.
+  for(const [state,photo,allowed] of [['review',true,false],['checking',true,true],['review',false,false]]){
+   pendingState=state;hasPhoto=photo;approveAllowed=allowed;await pg.reload();await waitPending()
+   assert.equal(await manual.count(),0);assert.equal(await specific(approve).count(),0)
+  }
+  pendingState='review';hasPhoto=true;approveAllowed=true;await pg.reload();await waitPending()
+  await list.locator('.cr-photo-actions>button').filter({hasNotText:approve}).click();await list.locator('strong[data-state=pass]').waitFor()
+  await specific(approve).locator('summary').click();await specific(approve).locator('button').first().click();await list.waitFor({state:'detached'})
+  assert.deepEqual(decisions.map(x=>x.payload.decision||'retry'),['accept','retry','accept'])
+  pendingState='review';await pg.reload();await specific(reject).locator('summary').click();await specific(reject).locator('button').first().click();
+  await list.waitFor({state:'detached'});assert.equal(decisions.at(-1).payload.decision,'reject');pendingState='review';
   await tabs.locator('[data-filter=approved]').click();await pg.locator('.cr-photo-list[data-filter=approved]').waitFor();assert.equal(await pg.locator('.cr-photo-list img').count(),2);
   await shot('completed-photos');await pg.locator('.cr-other-views button').nth(1).click();await cfilter.waitFor();await layout('campaign');await shot('campaign');
   const cbody=compact(await pg.locator('main').innerText());for(const metric of ['250','47','52','98800','24700'])assert(cbody.includes(metric),'campaign missing '+metric);

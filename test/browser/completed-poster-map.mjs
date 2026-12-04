@@ -45,6 +45,7 @@ async function fixture(){
  for(const [id,who,lat,lng,state] of [['11111111-1111-4111-8111-111111111111','a',10.48123,-66.91123,'approved'],['22222222-2222-4222-8222-222222222222','b',8.12123,-63.54123,'approved'],['33333333-3333-4333-8333-333333333333','a',10.23,-69.25,'review']]){
   insert.run(id,who,state,lat,lng,id,sample)
   if(state==='approved')campaignCredit(db,id).run()
+  else d.prepare('UPDATE caracas_captures SET accuracy=20,tries=1,checked=?,reason=? WHERE id=?').run(Date.now(),'The poster looks mounted. Take a clearer photo of the words.',id)
  }
  // The test ledger requires reserved inputs for a settled reward, including a zero-fee one.
  d.exec("INSERT INTO wallet_payouts VALUES('local','a',1280,1280,2,0,NULL,'local','local','local','test','test',100,'new',1,1)")
@@ -70,7 +71,7 @@ async function serve(env){
   if(p.startsWith('/api/')){
    const chunks=[];for await(const b of req)chunks.push(b)
    const method=req.method
-   if(method!=='GET')assert(['POST /api/session','POST /api/nostr/challenge','POST /api/nostr/login'].includes(method+' '+p),'unexpected write '+method+' '+p)
+   if(method!=='GET')assert(['POST /api/session','POST /api/nostr/challenge','POST /api/nostr/login','POST /api/caracas/review'].includes(method+' '+p),'unexpected write '+method+' '+p)
    const response=await worker.fetch(new Request(url,{method,headers:{...req.headers,'x-ow-work-enabled':'yes'},body:chunks.length?Buffer.concat(chunks):undefined}),env)
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return
   }
@@ -182,14 +183,14 @@ async function testReviewerBookmark(browser,engine,origin){
   await page.goto(origin+'/#leo-caracas');await page.waitForURL('**/#poster-dashboard')
   assert.equal(calls,2,'no extra signature for a returning reviewer')
   await page.goto(origin+'/#leo-caracas/manage')
-  await page.locator('a[href="#poster-dashboard"]').waitFor()
+  await page.getByRole('link',{name:/Abrir panel de la campaña|Open campaign dashboard/i}).first().waitFor()
   console.log(engine,'old bookmark, wrong account retry and private sharing link PASS')
  }finally{await ctx.close()}
 }
 
 // Exercise the actual browser return path after a phone switches to the signer. Only
 // the external Primal transport is substituted. The Worker verifies a real signature.
-async function testReviewerInbox(browser,engine,origin){
+async function testReviewerInbox(browser,engine,origin,d){
  const ctx=await browser.newContext({...pw.devices[profiles[engine].device],locale:profiles[engine].locale,ignoreHTTPSErrors:true})
  const errors=[],signed=[]
  try{
@@ -222,7 +223,22 @@ async function testReviewerInbox(browser,engine,origin){
   }
   await validPhotos(1)
   if(process.env.MAP_SHOTS)await p.screenshot({path:path.join(process.env.MAP_SHOTS,engine+'-leo-review-queue.png')})
-  await completed.click();await validPhotos(2)
+  const approve=list.getByRole('button',{name:/Approve and credit|Aprobar y acreditar/i})
+  const id='33333333-3333-4333-8333-333333333333'
+  const balanceBefore=d.prepare("SELECT sats AS balance FROM wallet_available WHERE worker='a'").get().balance
+  const unit=d.prepare('SELECT unit_sats FROM bundle_price').get().unit_sats
+  const response=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/caracas/review')
+  await approve.click();assert.equal((await response).status(),200)
+  await p.waitForFunction(()=>!document.querySelector('.cr-photo-list[data-filter="pending"] img'))
+  assert.equal(d.prepare('SELECT approval_source FROM caracas_captures WHERE id=?').get(id).approval_source,'reviewer')
+  assert.equal(d.prepare("SELECT COUNT(*) AS n FROM submissions WHERE id=? AND worker='a' AND state='accepted'").get('campaign:'+id).n,1)
+  assert.equal(d.prepare("SELECT sats AS balance FROM wallet_available WHERE worker='a'").get().balance,balanceBefore+unit)
+  // Repeat the same signed-in request after the response, as after a lost connection.
+  const replay=await ctx.request.post(origin+'/api/caracas/review',{headers:{origin},data:{id,decision:'accept'}})
+  assert.equal(replay.status(),200);assert.equal(d.prepare("SELECT sats AS balance FROM wallet_available WHERE worker='a'").get().balance,balanceBefore+unit)
+  if(await completed.getAttribute('aria-pressed')!=='true')await completed.click()
+  await validPhotos(3)
+  console.log(engine,'one-tap inconclusive photo approval credits worker exactly once PASS')
   if(process.env.MAP_SHOTS)await p.screenshot({path:path.join(process.env.MAP_SHOTS,engine+'-leo-completed-photos.png')})
   await p.goto(origin+'/league#you')
   await p.locator('.profile-links a[href="/#poster-dashboard"]').click()
@@ -232,10 +248,10 @@ async function testReviewerInbox(browser,engine,origin){
  }finally{await ctx.close()}
 }
 
-const {env,d}=await fixture(),server=await serve(env)
-try{
- for(const engine of (process.env.MAP_ENGINES||'webkit,chromium').split(',')){
+for(const engine of (process.env.MAP_ENGINES||'webkit,chromium').split(',')){
+ const {env,d}=await fixture(),server=await serve(env)
+ try{
   const browser=await pw[engine].launch({headless:true,executablePath:process.env[engine.toUpperCase()+'_BIN']})
-  try{for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerInbox(browser,engine,server.origin);await testReviewerBookmark(browser,engine,server.origin)}finally{await browser.close()}
- }
-}finally{await server.close();d.close()}
+  try{for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerBookmark(browser,engine,server.origin);await testReviewerInbox(browser,engine,server.origin,d)}finally{await browser.close()}
+ }finally{await server.close();d.close()}
+}

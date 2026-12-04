@@ -126,10 +126,12 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(r.status==='rejected')a.append(n('p','Toma otra foto del afiche en la pared para volver a intentarlo.','hint'));const det=n('details'),s=n('summary','Ver foto');det.append(s);det.ontoggle=()=>{if(!det.open||det.querySelector('img'))return;const img=n('img');img.loading='lazy';img.alt='Foto de la colocación';img.src='/api/caracas/proof/'+encodeURIComponent(r.id);det.append(img)};if(r.status!=='rejected')a.append(det);
    if(['review','checking'].includes(r.status)){
     if(r.retryState==='ready')addAction(a,'Reintentar comprobación','retry',{id:r.id});
+    else if(r.retryState==='exhausted'&&r.status==='review')a.append(n('p','La foto está pendiente de revisión manual.','hint'));
     else if(r.retryState==='exhausted')a.append(n('p',owner?'Se agotaron las comprobaciones. Si pides otra foto, selecciona «Rechazar colocación» para liberar este lugar.':'Se agotaron las comprobaciones. El revisor debe liberar esta entrega antes de que puedas enviar otra foto del mismo lugar.','hint'));
     else a.append(n('p','Actualiza el estado en unos momentos para consultar la comprobación.','hint'));
    }
-   if(owner&&r.status==='pass')addAction(a,'Aprobar y acreditar','review',{id:r.id,decision:'accept'},true);
+   if(owner&&r.status==='review'&&r.canApprove===true)a.append(link('Abrir panel de la campaña','#poster-dashboard','action'));
+   if(owner&&r.status==='pass'&&r.canApprove===true)addAction(a,'Aprobar y acreditar','review',{id:r.id,decision:'accept'},true);
    if(owner&&['checking','review','pass'].includes(r.status))addAction(a,'Rechazar colocación','review',{id:r.id,decision:'reject'});
    if(r.gallery_ok)addAction(a,'Retirar permiso para mostrar la foto','hide-photo',{id:r.id});
    c.append(a)});host.append(c)

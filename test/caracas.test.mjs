@@ -36,7 +36,7 @@ function setup(){
  }
  return {send,fund,raw,key,env}
 }
-test('Caracas campaign requires funding, venue, visual pass and requester review for every $1 credit; no public location or proofs',async()=>{
+test('Caracas campaign requires funding, successful location check and authorized review for each credit; no public location or proofs',async()=>{
  const {send,fund,raw,key,env}=setup()
  assert.equal((await send('claim','worker',{})).status,409)
  assert.equal((await send('owner','leo',{key})).status,200);assert.equal((await send('owner','other',{key})).status,409)
@@ -52,7 +52,7 @@ test('Caracas campaign requires funding, venue, visual pass and requester review
  assert.equal((await send('proof/'+id,'other')).status,404);assert.equal((await send('proof/'+id,'leo')).status,200)
  assert.equal((await send('review','other',{id,decision:'accept'})).status,403)
  await send('claim','other',{});const uncertain=await (await send('placement','other',{...photo,takenAt:Date.now(),lat:10.4915,jpeg:frame(2)},'review')).json()
- assert.equal((await send('review','leo',{id:uncertain.id,decision:'accept'})).status,409)
+ assert.equal((await send('dashboard?filter=pending','leo').then(r=>r.json())).activity.rows.find(r=>r.id===uncertain.id).canApprove,true)
  await send('review','leo',{id:uncertain.id,decision:'reject'});assert.equal((await send('proof/'+uncertain.id,'worker')).status,404)
  for(let i=0;i<2;i++)assert.equal((await send('review','leo',{id,decision:'accept'})).status,200)
  const worker=await (await send('','worker')).json();assert.equal(worker.approved,1);assert.equal(worker.mine.find(x=>x.id===id).earnedSats,2000)
@@ -474,9 +474,10 @@ test('one personal sign-in opens the assigned campaign dashboard, proofs, review
   const proof=await api('caracas/proof/'+capture,ordinary);assert.equal(proof.status,200);assert.equal(proof.headers.get('content-type'),'image/jpeg')
   assert.match(proof.headers.get('cache-control'),/no-store/);assert.ok((await proof.arrayBuffer()).byteLength>0)
  }
- assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'accept'})).status,409,'retains the vision requirement')
- assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'reject'})).status,200)
- assert.equal(raw.prepare('SELECT state FROM caracas_captures WHERE id=?').get(pending).state,'rejected')
+ assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'accept'})).status,200,'the signed campaign reviewer can approve an inconclusive photo')
+ assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'accept'})).status,200)
+ assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'reject'})).status,409)
+ assert.equal(raw.prepare("SELECT approval_source FROM caracas_captures WHERE id=? AND state='approved'").get(pending).approval_source,'reviewer')
  assert.equal((await api('caracas/room-checkout',ordinary,{})).status,403)
  assert.equal((await api('caracas/completed-map',ordinary,{})).status,405)
  assert.equal((await api('caracas/completed-map/other',ordinary)).status,404)
@@ -511,4 +512,62 @@ test('worldwide map keeps a pending poster private through GPS purge, moves only
  raw.prepare('DELETE FROM poster_map_cells WHERE capture=?').run(good.id)
  assert.deepEqual(await taskMap(env.DB),{points:[],withoutLocation:1})
 
+})
+
+test('manual inconclusive review checks scope, GPS receipt, photo and settled credit and remains idempotent',async()=>{
+ const {send,fund,raw,key,env}=setup();await send('owner','leo',{key});fund()
+ await send('claim','worker',{})
+ const photo={aiConsent:true,lat:10.49,lng:-66.89,accuracy:8,takenAt:Date.now(),jpeg:frame(0)}
+ const {id}=await (await send('placement','worker',photo,'review')).json()
+ const claim=()=>send('review','leo',{id,decision:'accept'})
+ const eligible=async()=>(await (await send('dashboard?filter=pending','leo')).json()).activity.rows.find(r=>r.id===id)?.canApprove
+ const creditCount=()=>raw.prepare("SELECT count(*) n FROM submissions WHERE id=? AND worker='worker' AND state='accepted'").get('campaign:'+id).n
+ assert.equal(creditCount(),0);assert.equal(await eligible(),true)
+ assert.equal((await send('review','worker',{id,decision:'accept'})).status,403)
+ // Leases for in-flight checks and definite rejections cannot be overridden.
+ for(const state of ['checking','rejected']){
+  raw.prepare('UPDATE caracas_captures SET state=? WHERE id=?').run(state,id)
+  assert.equal((await claim()).status,409);assert.equal(Boolean(await eligible()),false)
+ }
+ raw.prepare("UPDATE caracas_captures SET state='review',accuracy=NULL WHERE id=?").run(id)
+ assert.equal((await claim()).status,409);assert.equal(await eligible(),false)
+ const bytes=raw.prepare('SELECT jpeg FROM caracas_captures WHERE id=?').get(id).jpeg
+ raw.prepare('UPDATE caracas_captures SET accuracy=8,jpeg=NULL WHERE id=?').run(id)
+ assert.equal((await claim()).status,409);assert.equal(await eligible(),false)
+ raw.prepare('UPDATE caracas_captures SET jpeg=?,lat=NULL,lng=NULL WHERE id=?').run(bytes,id)
+ // Even pre-retention-table uploads remain eligible after their coordinates were removed.
+ raw.prepare('DELETE FROM pending_poster_map_cells WHERE capture=?').run(id)
+ assert.equal(await eligible(),true)
+ const oldRawBudget=raw.prepare("SELECT budget FROM missions WHERE id='campaign:caracas-50-v1'").get().budget
+ raw.prepare("UPDATE missions SET budget=0 WHERE id='campaign:caracas-50-v1'").run()
+ assert.equal((await claim()).status,409);assert.equal(creditCount(),0)
+ assert.equal(raw.prepare('SELECT state FROM caracas_captures WHERE id=?').get(id).state,'review')
+ raw.prepare("UPDATE missions SET budget=? WHERE id='campaign:caracas-50-v1'").run(oldRawBudget)
+ // As in D1, write batches execute serially even when two HTTP requests overlap.
+ let serial=Promise.resolve();const batch=env.DB.batch.bind(env.DB)
+ env.DB.batch=statements=>{const r=serial.then(()=>batch(statements));serial=r.catch(()=>{});return r}
+ for(const result of await Promise.all([claim(),claim()]))assert.equal(result.status,200)
+ assert.equal(creditCount(),1);assert.equal(raw.prepare("SELECT budget FROM missions WHERE id='campaign:caracas-50-v1'").get().budget,oldRawBudget-2000)
+ assert.equal(raw.prepare('SELECT approval_source FROM caracas_captures WHERE id=?').get(id).approval_source,'reviewer')
+})
+test('a concurrent retry or rejection wins over a stale manual approval without a false success',async()=>{
+ const {send,fund,raw,key,env}=setup();await send('owner','leo',{key});fund();await send('claim','worker',{})
+ const {id}=await(await send('placement','worker',{aiConsent:true,lat:10.49,lng:-66.89,accuracy:8,takenAt:Date.now(),jpeg:frame(0)},'review')).json()
+ const batch=env.DB.batch.bind(env.DB)
+ for(const concurrent of ['checking','rejected']){
+  raw.prepare("UPDATE caracas_captures SET state='review' WHERE id=?").run(id)
+  env.DB.batch=statements=>{raw.prepare('UPDATE caracas_captures SET state=? WHERE id=?').run(concurrent,id);return batch(statements)}
+  assert.equal((await send('review','leo',{id,decision:'accept'})).status,409)
+  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
+ }
+ // An AI credit committed while Leo was looking at the photo remains a single automatic credit.
+ raw.prepare("UPDATE caracas_captures SET state='review' WHERE id=?").run(id)
+ env.DB.batch=async statements=>{
+  env.DB.batch=batch;raw.prepare("UPDATE caracas_captures SET state='pass' WHERE id=?").run(id)
+  env.LIVE_PAYMENTS='on';env.CARACAS_AUTO_APPROVE='1';await cleanCaracas(env)
+  return batch(statements)
+ }
+ assert.equal((await send('review','leo',{id,decision:'accept'})).status,200)
+ assert.equal(raw.prepare('SELECT approval_source FROM caracas_captures WHERE id=?').get(id).approval_source,'automatic')
+ assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,1)
 })
