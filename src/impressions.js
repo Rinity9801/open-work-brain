@@ -1,4 +1,4 @@
-import {readVideo,playVideo} from './impression-video.js'
+import {storeVideo,playVideo} from './impression-video.js'
 import {lockedDeposit} from './market-pay.js'
 import {reviewerKey} from './reviewer.js'
 export async function syncImpressions(env){
@@ -19,8 +19,8 @@ export async function impressions(req,env,{id,json,fail,body}){
   if(op==='submit'){
    if(reviewer)fail(403,'The requester cannot submit.')
    if(!await db.prepare("SELECT 1 FROM impression_deposit WHERE state='funded' AND NOT EXISTS(SELECT 1 FROM impression_answers WHERE worker=?) AND (SELECT count(*) FROM impression_answers WHERE state!='declined')<5").bind(id).first())fail(409,'No spot is available for this account.')
-   const {bytes,mime}=await readVideo(req,fail),ref=crypto.randomUUID()
-   await env.IMPRESSION_VIDEOS.put(ref,bytes,{httpMetadata:{contentType:mime}})
+   const ref=crypto.randomUUID()
+   await storeVideo(req,env.IMPRESSION_VIDEOS,ref,fail)
    try{await db.prepare("INSERT INTO impression_answers(id,worker,answer,at) VALUES(?,?,'video:v1',?)").bind(ref,id,Date.now()).run()}catch(e){if(!/unique|no funded spots/i.test(String(e)+e.cause))throw e;await env.IMPRESSION_VIDEOS.delete(ref);fail(409,'You already responded or all funded spots are taken.')}
   }else if(op==='review'){
    if(!reviewer)fail(403,'Sign in as Leo to review.')

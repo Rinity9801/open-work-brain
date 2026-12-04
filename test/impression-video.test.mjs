@@ -9,7 +9,7 @@ import {lockedDeposit} from '../src/market-pay.js'
 import {activateWalletLimit} from '../src/campaign-pay.js'
 test('private video submission, reviewer playback and credit',async()=>{
  const bytes=fs.readFileSync(new URL('./fixtures/first-impression.mp4',import.meta.url)),w=new Fake(),{db,d}=await dbFixture(w),store=new Map()
- const bucket={put:async(k,v,m)=>store.set(k,{v,...m}),head:async k=>({size:store.get(k).v.length,httpMetadata:store.get(k).httpMetadata}),get:async(k,{range:r})=>({body:store.get(k).v.slice(r.offset,r.offset+r.length)})}
+ const bucket={put:async(k,body,m)=>store.set(k,{v:new Uint8Array(await new Response(body).arrayBuffer()),...m}),delete:async k=>store.delete(k),head:async k=>({size:store.get(k).v.length,httpMetadata:store.get(k).httpMetadata}),get:async(k,{range:r})=>({body:store.get(k).v.slice(r.offset,r.offset+r.length)})}
  const npub='npub1yxd53jkacz02yxfskkcmuwpscnfgzxx4mfpem6fs96a0jze8dfasgx3ylt',env={DB:db,WALLET_KEY:'f3'.repeat(32),CAMPAIGN_ENABLED:'1',CARACAS_REVIEWER_NPUB:npub,IMPRESSION_VIDEOS:bucket},o={create:true,unitSats:1925,now:()=>w.now,walletFactory:()=>w,fetcher:exchange(w.now)}
  await activateWalletLimit(env,o);d.exec('INSERT INTO impression_price VALUES(1,1925,1)')
  await lockedDeposit(env,'leo-impressions-v1',9625,o);w.quotes.get('q1').state='PAID';await lockedDeposit(env,'leo-impressions-v1',9625,o)

@@ -5,8 +5,7 @@ import {proofSeal} from '../../src/funding.js'
 export function exchange(time,{coin='78125.00',kraken='78125.00000',coinAt=time,krakenAt=time,code=200}={}){
  return async url=>new Response(JSON.stringify(url.includes('coinbase')?{price:coin,time:new Date(coinAt).toISOString()}:{error:[],result:{XXBTZUSD:[[kraken,'0.3',krakenAt/1000]]}}),{status:code})
 }
-export async function dbFixture(w,{through="9999.sql"}={}){
- const d=new DatabaseSync(':memory:')
+export async function dbFixture(w,{through="9999.sql",d=new DatabaseSync(':memory:')}={}){
  for(const f of fs.readdirSync(new URL('../../migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')&&f<=through).sort())d.exec(fs.readFileSync(new URL('../../migrations/'+f,import.meta.url),'utf8'))
  const db={prepare(sql){const s=d.prepare(sql);const b=(...v)=>({bind:b,all:async()=>({results:s.all(...v)}),first:async(k)=>{const row=s.get(...v);return k?row?.[k]:row},run:()=>s.run(...v)});return b()},async batch(items){d.exec('BEGIN');try{const result=[];for(const i of items)result.push(i.run());d.exec('COMMIT');return result}catch(e){d.exec('ROLLBACK');throw e}}}
  // Bootstrap using the normal guards. Only the separate test mint creates real blind signatures.

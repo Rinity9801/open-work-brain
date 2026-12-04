@@ -327,10 +327,119 @@ async function deck(g){
  show()
 }
 const impressionTitle='Task 2 · Record a video testimonial'
-const impressionCopy='After you’ve received your payment, record a short video about what it was like to receive the job, complete it and get paid from your phone. Tell it in your own words.'
+const impressionLimit=96*1024*1024
+const impressionTypes='video/*,.mp4,.m4v,.mov,.webm,.3gp,.3gpp,.3g2,.3gp2,.3gpp2'
+const impressionStates=new Set(['pending','accepted','declined'])
+
+function impressionResult(panel,heading,d,focus=false){
+ const state=impressionStates.has(d.mine)?d.mine:d.funded?'full':'unfunded'
+ const [title,copy]={
+  pending:['Video submitted','Leo will review your video. You can check its status here.'],
+  accepted:['Video approved','Your US$1 reward is in Earnings.'],
+  declined:['Video declined','Leo reviewed your video. No reward was issued.'],
+  full:['All five spots are taken','Submissions are closed for now.'],
+  unfunded:['Waiting for funding','You can submit a video once Leo funds this job.']
+ }[state]
+ heading.textContent=title;panel.classList.add('impression-result')
+ panel.replaceChildren(el('p',copy,'impression-note'))
+ if(state==='accepted')panel.append(actionLink('Open Earnings','/league#earnings',true))
+ if(focus)heading.focus()
+}
+
+// The native camera and library keep private clips on the phone until the contributor submits.
+function impressionUpload(panel,heading,g,d){
+ const meta=el('div',undefined,'impression-meta')
+ meta.append(el('strong','US$1 per approved video'),el('span',d.remaining+' of 5 spots available'))
+ const prompt=el('p','After you get paid, tell us how you got the job, did the work and received your payment on your phone.','impression-prompt')
+ panel.before(prompt,meta)
+ const title=el('h2','Your video'),hint=el('p','MP4, MOV, WebM or 3GP · Up to 96 MiB','impression-note');title.tabIndex=-1
+ const choices=el('div',undefined,'impression-choices');choices.id='impression-choices'
+ const record=button('Record a video',()=>{tell('If your library opens, record in your Camera app, then choose the saved video here.');cam.click()}),choose=button('Choose a video',()=>pick.click(),true)
+ record.classList.add('impression-record');choose.classList.add('impression-choose')
+ const cam=el('input'),pick=el('input')
+ for(const input of [cam,pick]){input.type='file';input.hidden=true;input.accept=impressionTypes}
+ cam.accept='video/*';cam.setAttribute('capture','user')
+ choices.append(record,choose,cam,pick)
+ const clip=el('figure',undefined,'impression-clip'),preview=el('video'),filename=original('figcaption','')
+ clip.hidden=true;preview.playsInline=true;preview.controls=true;preview.preload='metadata';preview.setAttribute('aria-label','Video preview')
+ const fallback=el('p','This phone can’t play the preview. You can still submit this file.','impression-note');fallback.hidden=true
+ clip.append(preview,fallback,filename)
+ const actions=el('div',undefined,'impression-submit'),send=button('Submit video',submit)
+ const change=button('Change video',()=>{choices.hidden=!choices.hidden;change.setAttribute('aria-expanded',String(!choices.hidden));if(!choices.hidden)record.focus()},true)
+ change.setAttribute('aria-controls',choices.id);actions.hidden=true;actions.append(send,change)
+ const status=el('p','','impression-status');status.setAttribute('role','status')
+ const meter=el('div',undefined,'impression-meter'),bar=el('progress'),pct=el('span');bar.max=100;bar.setAttribute('aria-label','Video upload progress');pct.setAttribute('aria-hidden','true');meter.hidden=true;meter.append(bar,pct)
+ const policy=el('div',undefined,'impression-policy')
+ policy.append(el('p','One video per person. Honest feedback earns the same US$1.'),el('p','We’ll ask before publishing your video and label it as a paid testimonial.'))
+ panel.append(title,hint,clip,actions,choices,status,meter,policy)
+ let selected=null,url='',request=null,busy=false,disposed=false
+ function release(){preview.onerror=null;preview.removeAttribute('src');preview.load();if(url)URL.revokeObjectURL(url);url=''}
+ function cleanup(){if(disposed)return;disposed=true;selected=null;if(request)request.abort();release()}
+ stopPolling=cleanup
+ function tell(text,error=false){status.classList.toggle('is-error',error);status.textContent=text}
+ function outcome(result){cleanup();prompt.remove();meta.remove();impressionResult(panel,heading,result,true)}
+ function fileChosen(e){
+  const file=e.target.files?.[0];e.target.value=''
+  if(!file||busy)return
+  // Mobile pickers can omit the MIME type or give a generic type. Let the server check those bytes.
+  const type=file.type.toLowerCase(),knownFormat=/\.(mp4|m4v|mov|webm|3gp|3gpp|3g2|3gp2|3gpp2)$/i.test(file.name)||/^video\/(mp4|x-m4v|quicktime|webm|3gpp2?)$/.test(type)
+  const unsupported=!knownFormat&&/^(image|audio|video|text)\//.test(type)
+  const issue=!file.size?'This video is empty. Record or choose another one.':file.size>impressionLimit?'This video is over 96 MiB. Trim it on your phone or record a shorter clip.':unsupported?'Choose a video saved as MP4, MOV, WebM or 3GP.':null
+  if(issue){tell(issue,true);return}
+  release();selected=file;clip.hidden=actions.hidden=false;choices.hidden=true;hint.hidden=true;fallback.hidden=true;preview.hidden=false
+  heading.textContent='Review your video';title.hidden=prompt.hidden=true;filename.textContent=file.name;change.setAttribute('aria-expanded','false');send.textContent='Submit video';tell('')
+  preview.onerror=()=>{preview.hidden=true;fallback.hidden=false}
+  url=URL.createObjectURL(file);preview.src=url;heading.focus()
+ }
+ pick.onchange=cam.onchange=fileChosen
+ function upload(file){
+  return new Promise((resolve,reject)=>{
+   const x=request=new XMLHttpRequest()
+   x.open('POST','/api/impressions/submit');x.responseType='json';x.timeout=15*60*1000;x.setRequestHeader('X-OpenWork-Video-Bytes',String(file.size))
+   x.upload.onprogress=e=>{if(disposed||!e.lengthComputable)return;const n=Math.min(100,Math.floor(100*e.loaded/e.total));bar.value=n;pct.textContent=n+'%'}
+   x.upload.onload=()=>{if(!disposed){bar.value=100;pct.textContent='100%';tell('Confirming your submission…')}}
+   x.onload=()=>{if(x.status>=200&&x.status<300&&impressionStates.has(x.response?.mine))resolve(x.response);else reject(Object.assign(Error(),{status:x.status}))}
+   x.ontimeout=x.onerror=x.onabort=()=>reject(Error())
+   x.send(file)
+  })
+ }
+ async function submit(){
+  if(!selected||busy||disposed)return
+  busy=true;choices.hidden=true;change.setAttribute('aria-expanded','false');send.disabled=change.disabled=pick.disabled=cam.disabled=record.disabled=choose.disabled=true
+  meter.hidden=false;bar.removeAttribute('value');pct.textContent='';tell('Preparing upload…')
+  let attempted=false
+  try{
+   await session();if(disposed||!active(g))return
+   attempted=true;tell('Uploading your video…');const result=await upload(selected)
+   if(!disposed&&active(g))outcome(result)
+  }catch(e){
+   if(disposed||!active(g))return
+   // If the reply was lost (or the spot was taken), check the contributor's own status before offering a retry.
+   if(attempted&&![400,401,403,413,415].includes(e.status)){
+    tell('Checking whether your video arrived…')
+    const state=await api('impressions').catch(()=>null)
+    if(disposed||!active(g))return
+    if(impressionStates.has(state?.mine)||(state?.funded===true&&state.remaining===0)||state?.funded===false){outcome(state);return}
+   }
+   tell(e.status===415?'Choose a video saved as MP4, MOV, WebM or 3GP.':e.status===413?'This video could not be accepted. Trim it on your phone or choose a smaller file.':attempted?'We couldn’t confirm your submission. Your video is still selected.':'Couldn’t start the upload. Your video is still selected.',true)
+   if(e.status===413||e.status===415){actions.hidden=true;choices.hidden=false;hint.hidden=false}
+   else send.textContent='Retry upload'
+  }finally{
+   request=null
+   if(!disposed&&active(g)){busy=false;meter.hidden=true;send.disabled=change.disabled=pick.disabled=cam.disabled=record.disabled=choose.disabled=false}
+  }
+ }
+}
+
 async function impressionPage(g,funding){
- head(funding?'Fund five first impressions':impressionTitle,'Leo L. · US$1 per approved video · 5 spots')
- const box=card();root.append(box)
+ let box,title
+ if(funding){head('Fund five first impressions','Leo L. · US$1 per approved video · 5 spots');box=card();root.append(box)}
+ else{
+  const page=el('div',undefined,'impression-page'),heading=el('div',undefined,'impression-heading')
+  title=el('h1','Share your video');title.tabIndex=-1;heading.append(el('p','Task 2 · Leo L.','impression-byline'),title)
+  box=el('section',undefined,'impression-panel');box.append(el('p','Loading job…','impression-note'))
+  page.append(a('← Jobs','#home','back'),heading,box);root.replaceChildren(page);document.title='Share your video · OpenWork'
+ }
  try{
  if(funding){const d=await api('impressions/fund');if(!active(g))return
  if(d.funded){box.append(el('p','Payment confirmed. The five rewards are funded.'),actionLink('Open job','#first-impressions'));return}
@@ -339,19 +448,11 @@ async function impressionPage(g,funding){
  const canvas=el('canvas',undefined,'qr');canvas.setAttribute('aria-label','Lightning invoice for five testimonials')
  box.append(el('h2',sats(d.total)),canvas,actionLink('Open Lightning wallet','lightning:'+d.invoice),button('Copy invoice',async()=>{await navigator.clipboard.writeText(d.invoice)}));await (await import('/market-qr.js')).renderQR(canvas,d.invoice);return}
  const d=await api('impressions');if(!active(g))return
- box.append(el('p',impressionCopy),el('p','One video per person. Honest feedback earns the same US$1. We’ll ask your permission before featuring your video and identify it as a paid testimonial.'))
- const msg=el('p');msg.setAttribute('role','status');box.append(msg)
- if(d.reviewer){for(const item of d.queue){const row=card();if(item.answer==='video:v1'){const v=el('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.className='campaign-video';v.src='/api/impressions/video?id='+encodeURIComponent(item.id);row.append(v)}else row.append(el('p',item.answer));for(const [label,state] of [['Approve and credit','accepted'],['Decline','declined']])row.append(button(label,async()=>{try{await api('impressions/review',{id:item.id,state});render()}catch(e){msg.textContent=errMsg(e)}}));box.append(row)}msg.textContent=d.queue.length?'Responses awaiting review':'No responses awaiting review.';return}
- if(d.mine){msg.textContent={pending:'Your response is with Leo for review.',accepted:'Approved. Your reward is in Earnings.',declined:'Your response was declined.'}[d.mine];return}
- if(!d.funded||!d.remaining){msg.textContent=d.funded?'All five spots are taken.':'Awaiting Leo’s prepayment. Submissions open after payment.';return}
- msg.textContent=d.remaining+' of 5 spots available'
- const pick=el('input');pick.type='file';pick.accept='video/mp4,video/quicktime,.mp4,.mov'
- const cam=el('input');cam.type='file';cam.accept='video/*';cam.setAttribute('capture','user');cam.hidden=true;const record=button('Record a video',()=>cam.click());const label=el('label','Or choose an MP4 or MOV (up to 32 MiB)');label.append(pick)
- const preview=el('video');preview.controls=true;preview.playsInline=true;preview.className='campaign-video';preview.hidden=true
- let objectUrl,selected;stopPolling=()=>{if(objectUrl)URL.revokeObjectURL(objectUrl)}
- const send=button('Submit video',async()=>{const f=selected;if(!f)return;send.disabled=true;pick.disabled=record.disabled=true;msg.textContent='Uploading your video…';try{await session();const r=await fetch('/api/impressions/submit',{method:'POST',body:f,credentials:'same-origin'});if(!r.ok)throw Error((await r.json()).error||'Upload failed. Try again.');render()}catch(e){msg.textContent=errMsg(e);send.disabled=false;pick.disabled=record.disabled=false}})
- send.disabled=true;cam.onchange=pick.onchange=e=>{stopPolling();const f=selected=e.target.files[0];send.disabled=!f||f.size>32*1024*1024;preview.hidden=send.disabled;preview.removeAttribute('src');if(!send.disabled){objectUrl=URL.createObjectURL(f);preview.src=objectUrl;msg.textContent='Review your video, then tap Submit video.'}else msg.textContent=f?'Choose a smaller video (up to 32 MiB).':'Choose a video.'};box.append(record,cam,label,preview,send)
-
+ clear(box)
+ const msg=el('p');msg.setAttribute('role','status')
+ if(d.reviewer){title.textContent='Video testimonials';box.append(msg);for(const item of d.queue){const row=card();if(item.answer==='video:v1'){const v=el('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.className='campaign-video';v.src='/api/impressions/video?id='+encodeURIComponent(item.id);row.append(v)}else row.append(el('p',item.answer));for(const [label,state] of [['Approve and credit','accepted'],['Decline','declined']])row.append(button(label,async()=>{try{await api('impressions/review',{id:item.id,state});render()}catch(e){msg.textContent=errMsg(e)}}));box.append(row)}msg.textContent=d.queue.length?'Responses awaiting review':'No responses awaiting review.';return}
+ if(impressionStates.has(d.mine)||!d.funded||!d.remaining){impressionResult(box,title,d);return}
+ impressionUpload(box,title,g,d)
  }catch(e){if(active(g))errorRetry(box,e)}
 }
 

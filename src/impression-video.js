@@ -1,34 +1,71 @@
-// Accept camera MP4/MOV files with a declared video track and media payload.
-export const videoLimit=32*1024*1024
-export function videoType(bytes){
- const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=i=>String.fromCharCode(...bytes.subarray(i,i+4))
- let brand='',track=false,data=false,boxes=0
- function scan(start,end,path){
-  for(let i=start;i<end;){
-   if(++boxes>20000||i+8>end)throw Error()
-   let len=v.getUint32(i),header=8;const kind=tag(i+4)
-   if(len===1){if(i+16>end||v.getUint32(i+8)!==0)throw Error();len=v.getUint32(i+12);header=16}
-   if(!len)len=end-i
-   if(len<header||len>end-i)throw Error()
-   const p=i+header,next=i+len
-   if(!path&&kind==='ftyp'&&next-p>=8)brand=tag(p)
-   if(!path&&kind==='mdat'&&next-p>0)data=true
-   if(path==='moov/trak/mdia'&&kind==='hdlr'&&p+12<=next&&tag(p+8)==='vide')track=true
-   if((!path&&kind==='moov')||(path==='moov'&&kind==='trak')||(path==='moov/trak'&&kind==='mdia'))scan(p,next,path?path+'/'+kind:kind)
-   i=next
+import {createVideoInspector,sniffVideoType} from './video-stream.js'
+
+export const videoLimit=96*1024*1024
+
+// A phone sends the file directly. Its explicit size also works behind a proxy
+// that omits Content-Length. Always enforce that size against the actual stream.
+export async function storeVideo(req,bucket,key,fail){
+ const length=req.headers.get('content-length'),hint=req.headers.get('x-openwork-video-bytes')
+ const parse=s=>s!==null&&/^\d+$/.test(s)?Number(s):NaN
+ const n=parse(length??hint)
+ if(length!==null&&hint!==null&&n!==parse(hint))fail(400,'The video size changed. Choose it again.')
+ if(!Number.isSafeInteger(n)||n<32||n>videoLimit)fail(413,'Choose a video up to 96 MiB.')
+ const reader=req.body?.getReader()
+ if(!reader)fail(400,'Choose a video.')
+ const invalid=()=>fail(415,'Choose an MP4, MOV, WebM or 3GP file with a video track.')
+ const sizeError=()=>fail(400,'The upload was incomplete. Try again.')
+ const stop=()=>reader.cancel().catch(()=>{})
+ const first=[],prefix=new Uint8Array(32)
+ let used=0,total=0
+ try{
+  while(used<prefix.length){
+   const {done,value}=await reader.read()
+   if(done)sizeError()
+   if(!value.length)continue
+   if(value.length>n-total)sizeError()
+   first.push(value);total+=value.length
+   const part=value.subarray(0,prefix.length-used)
+   prefix.set(part,used);used+=part.length
   }
- }
- try{scan(0,bytes.length,'')}catch{return null}
- return brand&&track&&data?(brand==='qt  '?'video/quicktime':'video/mp4'):null
+  const mime=sniffVideoType(prefix)
+  if(!mime)invalid()
+  const inspector=createVideoInspector()
+  let pos=0,next=0
+  const source=new ReadableStream({
+   async pull(controller){
+    let chunk
+    if(next<first.length){chunk=first[next];first[next++]=null}
+    else{const part=await reader.read();if(part.done)sizeError();chunk=part.value}
+    pos+=chunk.byteLength
+    if(pos>n)sizeError()
+    try{inspector.push(chunk)}catch{invalid()}
+    // Validate before releasing the last bytes to storage or recording a spot.
+    if(pos===n){
+     if(!(await reader.read()).done)sizeError()
+     let result
+     try{result=inspector.finish()}catch{invalid()}
+     if(result!==mime)invalid()
+     controller.enqueue(chunk);controller.close()
+    }else controller.enqueue(chunk)
+   },
+   cancel:stop,
+  },{highWaterMark:0})
+  // R2 accepts a stream of known length. Transfer under backpressure instead
+  // of loading an entire camera recording into the Worker's memory.
+  const stream=typeof FixedLengthStream==='function'?new FixedLengthStream(n):new TransformStream()
+  const abort=new AbortController()
+  const pump=source.pipeTo(stream.writable,{signal:abort.signal})
+  const save=Promise.resolve().then(()=>bucket.put(key,stream.readable,{httpMetadata:{contentType:mime}}))
+  try{await Promise.all([pump,save])}
+  catch(e){
+   abort.abort()
+   await stream.readable.cancel().catch(()=>{})
+   await Promise.allSettled([pump,save])
+   throw e
+  }
+ }finally{await stop();reader.releaseLock()}
 }
-export async function readVideo(req,fail){
- const n=Number(req.headers.get('content-length'));if(!Number.isSafeInteger(n)||n<32||n>videoLimit)fail(413,'Choose an MP4 or MOV video up to 32 MiB.')
- const reader=req.body?.getReader();if(!reader)fail(400,'Choose a video.')
- const bytes=new Uint8Array(n);let pos=0
- while(true){const {done,value}=await reader.read();if(done)break;if(pos+value.length>n){await reader.cancel();fail(413,'Video exceeds the size limit.')}bytes.set(value,pos);pos+=value.length}
- const mime=pos===n&&videoType(bytes);if(!mime)fail(415,'Choose an MP4 or MOV file with a video track.')
- return {bytes,mime}
-}
+
 export async function playVideo(req,bucket,key){
  const headers={'cache-control':'private, no-store','cross-origin-resource-policy':'same-origin','x-content-type-options':'nosniff','accept-ranges':'bytes'}
  const meta=await bucket.head(key);if(!meta)return new Response(null,{status:404})

@@ -215,6 +215,45 @@ Task 2 · Record a video testimonial|Tarea 2 · Graba un video testimonial
 After you’ve received your payment, record a short video about what it was like to receive the job, complete it and get paid from your phone. Tell it in your own words.|Una vez que hayas cobrado, graba un video corto contando cómo fue recibir la tarea, completarla y cobrar desde tu teléfono. Cuéntalo con tus propias palabras.
 One video per person. Honest feedback earns the same US$1. We’ll ask your permission before featuring your video and identify it as a paid testimonial.|Un video por persona. Recibirás el mismo US$1 por una opinión sincera. Si queremos publicar tu video, primero te pediremos permiso y diremos que es un testimonio pagado.
 Leo L. · US$1 per approved video · 5 spots|Leo L. · US$1 por video aprobado · 5 cupos
+Share your video|Comparte tu video
+Share your video · OpenWork|Comparte tu video · OpenWork
+Task 2 · Leo L.|Tarea 2 · Leo L.
+Loading job…|Cargando trabajo…
+After you get paid, tell us how you got the job, did the work and received your payment on your phone.|Después de cobrar, cuéntanos cómo recibiste la tarea, la hiciste y cobraste desde tu teléfono.
+US$1 per approved video|US$1 por video aprobado
+Your video|Tu video
+MP4, MOV, WebM or 3GP · Up to 96 MiB|MP4, MOV, WebM o 3GP · Hasta 96 MiB
+Choose a video|Elegir un video
+If your library opens, record in your Camera app, then choose the saved video here.|Si se abre tu galería, graba el video con la cámara de tu teléfono y luego elígelo aquí.
+Video preview|Vista previa del video
+Review your video|Revisa tu video
+Change video|Cambiar video
+Video upload progress|Progreso de la carga del video
+One video per person. Honest feedback earns the same US$1.|Un video por persona. Recibirás el mismo US$1 por dar tu opinión sincera.
+We’ll ask before publishing your video and label it as a paid testimonial.|Te pediremos permiso antes de publicar tu video e indicaremos que es un testimonio pagado.
+This phone can’t play the preview. You can still submit this file.|Este teléfono no puede reproducir la vista previa. Igual puedes enviar el archivo.
+This video is empty. Record or choose another one.|El archivo está vacío. Graba o elige otro video.
+This video is over 96 MiB. Trim it on your phone or record a shorter clip.|El video supera los 96 MiB. Recórtalo en tu teléfono o graba uno más corto.
+Preparing upload…|Preparando la carga…
+Uploading your video…|Subiendo tu video…
+Confirming your submission…|Confirmando el envío…
+Checking whether your video arrived…|Comprobando si llegó tu video…
+Choose a video saved as MP4, MOV, WebM or 3GP.|Elige un video en formato MP4, MOV, WebM o 3GP.
+This video could not be accepted. Trim it on your phone or choose a smaller file.|No se pudo aceptar el video. Recórtalo en tu teléfono o elige un archivo más pequeño.
+We couldn’t confirm your submission. Your video is still selected.|No pudimos confirmar el envío. Tu video sigue seleccionado.
+Couldn’t start the upload. Your video is still selected.|No se pudo iniciar la carga. Tu video sigue seleccionado.
+Retry upload|Reintentar envío
+Video submitted|Video enviado
+Leo will review your video. You can check its status here.|Leo revisará tu video. Puedes consultar el estado aquí.
+Video approved|Video aprobado
+Your US$1 reward is in Earnings.|Tu recompensa de US$1 está en Ganancias.
+Open Earnings|Abrir Ganancias
+Video declined|Video rechazado
+Leo reviewed your video. No reward was issued.|Leo revisó tu video. No se otorgó la recompensa.
+All five spots are taken|Ya se ocuparon los cinco cupos
+Submissions are closed for now.|Por ahora no se aceptan más videos.
+Waiting for funding|Pendiente de prepago
+You can submit a video once Leo funds this job.|Podrás enviar tu video cuando Leo haga el prepago.
 Record a video|Grabar un video
 Submit video|Enviar video
 Or choose an MP4 or MOV (up to 32 MiB)|O elige un MP4 o MOV (hasta 32 MiB)

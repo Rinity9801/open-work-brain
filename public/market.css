@@ -339,3 +339,53 @@ poster-strip { display:block; min-width:0; padding-top:8px }
   .job-admin :is(.job-admin-money,.jobs-overview) { grid-template-columns:repeat(3,minmax(0,1fr)) }
   .job-admin-counts { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
+
+/* The contributor has one task and one primary action at each step. */
+.impression-page { width:min(100%,33rem); margin:0 auto; padding-bottom:clamp(12px,3vh,30px) }
+.impression-page .back { margin-bottom:clamp(12px,2.8vh,25px) }
+.impression-heading { display:grid; gap:6px }
+.impression-byline { font-size:.78rem; font-weight:700; letter-spacing:.085em; text-transform:uppercase; color:var(--muted) }
+.market-page .impression-heading h1 { font:700 clamp(2.35rem,1.75rem + 3.4vw,3.45rem)/1.04 Georgia,serif; letter-spacing:-.045em }
+.impression-prompt { max-width:47ch; margin-top:12px; line-height:1.48 }
+.impression-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-top:14px; font-size:.84rem; color:var(--muted) }
+.impression-meta strong { display:inline-flex; align-items:center; min-height:28px; padding:3px 10px; border-radius:99px; background:#e5f0c7; color:var(--pine); font-weight:680 }
+.impression-panel { margin-top:clamp(18px,3.5vh,32px); padding-top:clamp(18px,3vh,25px); border-top:1px solid #c4d0bf; min-width:0 }
+.impression-panel h2 { font:700 clamp(1.18rem,1.06rem + .5vw,1.38rem)/1.2 system-ui,sans-serif; letter-spacing:-.03em }
+.impression-panel h2:focus { outline:none }
+.impression-note,.impression-policy,.impression-status { color:var(--muted); font-size:.9rem; line-height:1.46 }
+.impression-note { margin-top:5px }
+.impression-choices,.impression-submit { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:8px; margin-top:14px }
+.impression-panel .action { gap:8px; border-radius:11px; min-height:50px; padding:10px; line-height:1.25 }
+.impression-panel .action.secondary { border-color:#b9c8b8; background:transparent }
+.impression-record::before,.impression-choose::before { content:''; width:1.15em; height:1.15em; flex:none; background:currentColor; mask:center / contain no-repeat var(--impression-icon) }
+.impression-record { --impression-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Crect x='2' y='6' width='13' height='12' rx='3'/%3E%3Cpath d='m15 10 6-3v10l-6-3z'/%3E%3C/svg%3E") }
+.impression-choose { --impression-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='4.5' width='19' height='15' rx='3'/%3E%3Cpath d='m10 9 5 3-5 3z'/%3E%3C/svg%3E") }
+.impression-clip { margin:12px 0 0 }
+.impression-clip video { display:block; width:100%; max-height:36svh; border-radius:12px; background:var(--ow-night); object-fit:contain }
+.impression-clip figcaption { margin-top:5px; color:var(--muted); font-size:.82rem; overflow-wrap:anywhere }
+.impression-policy { margin-top:clamp(17px,3vh,25px); max-width:52ch; font-size:.82rem }
+.impression-policy p+p { margin-top:4px }
+.impression-status:not(:empty) { margin-top:12px }
+.impression-status.is-error { color:#912e1e }
+.impression-meter { display:flex; align-items:center; gap:10px; margin-top:4px }
+.impression-meter progress { flex:1; min-width:0; accent-color:var(--pine) }
+.impression-meter span { font-size:.82rem; font-variant-numeric:tabular-nums }
+.impression-panel > a { margin-top:12px }
+@media(max-width:600px) {
+  /* Stay on one header row while recording, with language and account still available. */
+  .market-page:has(.impression-page) .ow-header { flex-wrap:nowrap; padding:6px 12px }
+  .market-page:has(.impression-page) .ow-header .post-link:not([data-account]) { display:none }
+  .market-page:has(.impression-page) .ow-header .header-actions { flex-wrap:nowrap }
+  .impression-page .back { margin-bottom:6px }
+}
+@media(max-width:400px) {
+  .market-page:has(.impression-page) .ow-header .brand span { display:none }
+}
+@media(max-width:360px) {
+  .impression-choices,.impression-submit { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .impression-panel .action { gap:5px; padding-inline:5px; font-size:.92rem }
+  .impression-meta { gap:5px 8px }
+}
+.impression-heading h1:focus { outline:none }
+.impression-panel.impression-result { margin-top:12px; padding-top:0; border:0 }
+.impression-result .impression-note { font-size:1rem; max-width:43ch }
