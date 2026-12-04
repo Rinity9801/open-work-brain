@@ -43,14 +43,18 @@ const staticLayer = document.createElement('canvas'), labelLayer = document.crea
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const MAX_SPARKS = 2500
 let sparks = [], dirty = true
-function glowSprite([r, g, b]) {
+function glowSprite([r, g, b], core = `rgba(${r},${g},${b},1)`) {
  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64
  const grad = x.createRadialGradient(32, 32, 0, 32, 32, 32)
- grad.addColorStop(0, `rgba(${r},${g},${b},1)`); grad.addColorStop(.22, `rgba(${r},${g},${b},.9)`)
+ grad.addColorStop(0, core); grad.addColorStop(.22, `rgba(${r},${g},${b},.9)`)
  grad.addColorStop(.5, `rgba(${r},${g},${b},.3)`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`)
  x.fillStyle = grad; x.fillRect(0, 0, 64, 64); return c
 }
-const GLOW = {density: glowSprite([203,255,130]), outcome: [[64, 190, 110], [240, 180, 40], [225, 95, 65]].map(glowSprite)}
+const GLOW = {density: glowSprite([203,255,130]), outcome: [[64, 190, 110], [240, 180, 40], [225, 95, 65]].map(color => glowSprite(color))}
+// Cache the in-between hues so a twinkle still needs just one draw per light.
+const STAR_HUES = [[165, 255, 153], [255, 231, 136], [133, 246, 255]]
+const STAR_GLOWS = Array.from({length: 18}, (_, index) =>
+ glowSprite(lerpRamp([...STAR_HUES, STAR_HUES[0]], index / 18), '#faffef'))
 const hash = (a, b) => { const v = Math.sin(a * 12.9898e3 + b * 78.233e3) * 43758.5453; return v - Math.floor(v) }
 
 // Project base map data once
@@ -208,9 +212,11 @@ function drawDensity(W, H) {
   const p = first[i]; if (p < 0) continue
   const h = hash(xs[p], ys[p]); if (h > keep) continue
   const counts = [raw[0][i], raw[1][i], raw[2][i]], t = rank(total[i])
-  sparks.push({x: (i % gw + .5) * CELL, y: (Math.floor(i / gw) + .5) * CELL, size: Math.max(7 + 11 * t, r),
+  const approved = counts[0] > 0
+  const variation = hash(xs[p] + 1, ys[p])
+  sparks.push({x: (i % gw + .5) * CELL, y: (Math.floor(i / gw) + .5) * CELL, size: Math.max(7 + 11 * t, r), approved,
    sprite: mode === 'density' ? GLOW.density : GLOW.outcome[counts.indexOf(Math.max(...counts))],
-   phase: hash(ys[p], xs[p]) * Math.PI * 2, speed: (2 * Math.PI) / (1600 + 2600 * hash(xs[p] + 1, ys[p]))})
+   phase: hash(ys[p], xs[p]), hueOffset: h, period: approved ? 480 + 420 * variation : 1600 + 2600 * variation})
  }
 }
 
@@ -269,9 +275,21 @@ function render(now) {
  if (animate) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = true
   for (const s of sparks) {
-   const a = Math.sin(now * s.speed + s.phase); if (a <= .35) continue  // off most of the time
-   const glow = Math.min(1, (a - .35) / .12), size = s.size                // switches on and off quickly
-   ctx.globalAlpha = glow; ctx.drawImage(s.sprite, s.x - size, s.y - size, size * 2, size * 2)
+   const cycle = now / s.period + s.phase
+   const wave = Math.sin(cycle * 2 * Math.PI)
+   let sprite = s.sprite
+   let size = s.size
+   if (s.approved) {
+    const pulse = (1 + wave) / 2
+    const hueCycle = (cycle / 2.7 + s.hueOffset) % 1
+    sprite = STAR_GLOWS[Math.floor(hueCycle * STAR_GLOWS.length)]
+    ctx.globalAlpha = .16 + .8 * pulse ** 2
+    size *= .85 + .15 * pulse
+   } else {
+    if (wave <= .35) continue
+    ctx.globalAlpha = Math.min(1, (wave - .35) / .12)
+   }
+   ctx.drawImage(sprite, s.x - size, s.y - size, size * 2, size * 2)
   }
   ctx.globalAlpha = 1; ctx.setTransform(1, 0, 0, 1, 0, 0)
  }
