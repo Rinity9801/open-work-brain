@@ -10,8 +10,9 @@ CREATE TABLE worker_profiles(
 );
 
 -- Every piece of accepted work, as XP. Read-only: XP cannot be written, only earned.
--- poster is who paid for the work (NULL for OpenWork's own missions); the league caps XP
--- per poster per week so nobody can buy a leaderboard spot. Work on your own post never counts.
+-- poster is who paid for the work (NULL for OpenWork's own missions). A task-board job earns at
+-- most one XP per sat of its reward. The league (src/league.js) caps XP per poster per week and
+-- from all posters together per week. Work on your own post never counts.
 -- Campaign posters count from campaign_credit (Venezuela), demo_credit (the hackathon venue's
 -- single reward) and room_credits (the hackathon room's 25 rewards).
 -- week counts Mondays 00:00 UTC (1970-01-05 was a Monday); day counts UTC days.
@@ -23,7 +24,7 @@ SELECT worker,source,poster,xp,pieces,at,(at-345600000)/604800000 AS week,at/864
  FROM submissions s WHERE s.state='accepted' AND s.mission IN ('place','book','nuance')
  UNION ALL
  SELECT a.worker,CASE WHEN t.poster IS NULL THEN 'task' ELSE 'poster' END,t.owner,
-  CASE WHEN t.poster IS NULL THEN 20 ELSE 10*json_extract(t.poster,'$.count') END,
+  min(CASE WHEN t.poster IS NULL THEN 20 ELSE 10*json_extract(t.poster,'$.count') END,t.reward),
   CASE WHEN t.poster IS NULL THEN 1 ELSE json_extract(t.poster,'$.count') END,
   coalesce(a.decided,a.submitted,a.created)
  FROM market_attempts a JOIN market_tasks t ON t.id=a.task

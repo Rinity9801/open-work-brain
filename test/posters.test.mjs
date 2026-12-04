@@ -67,7 +67,8 @@ test('Real Worker routes: ten distinct private placements from one 48-hour claim
  const r={submission:answer.submission.id,decision:'accept'};assert.equal((await t.send('review',r,b)).status,403)
  assert.equal((await t.send('review',r,owner)).status,200);assert.equal((await t.send('review',r,owner)).status,200)
  assert.equal(raw.prepare("SELECT sum(amount) n FROM submissions WHERE mission='posted:'||? AND state='accepted'").get(t.id).n,32)
- const lg=await (await send('league',null,a)).json();assert.equal(lg.me.xp,100);assert.deepEqual(lg.rows.map(r=>[r.name,r.xp]),[['You',100]])
+ // Ten posters would be 100 XP, but a job earns at most one XP per sat it paid (32), counted once despite the repeat review.
+ const lg=await (await send('league',null,a)).json();assert.equal(lg.me.xp,32);assert.deepEqual(lg.rows.map(r=>[r.name,r.xp]),[['You',32]])
  assert.equal((await (await send('me',null,a)).json()).work.posters,10);assert.equal((await (await send('me',null,owner)).json()).xp.total,0)
 })
 test('Expired or rejected attempts cannot transfer their proof count to the next claimant',async()=>{

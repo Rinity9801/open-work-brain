@@ -1,0 +1,66 @@
+// Local fixture for the single-player League and You tabs. Every /api/* call is answered here.
+const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core')
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const dir=path.resolve(__dirname,'../../public')
+const status={level:2,places:1,books:0,firstPlace:null,missions:[],earned:500,pending:1,history:[1,2,3,4].map(i=>({mission:'place',state:'accepted',amount:10*i}))}
+const wallet={available:500,withdrawable:500,payouts:[{amount:100,state:'pending'}],amountlessSupported:false}
+const tier={name:'Novice',icon:'✳',at:0,next:{name:'Archivist',at:1000},toGo:900,progress:.1}
+const me={signedIn:true,handle:null,showName:false,shownAs:'A Novice',tier,xp:{total:100,week:100},rank:{week:null,allTime:null},streak:{days:2,today:true},work:{places:10,pages:0,answers:0,tasks:0,posters:0},posted:{drafts:0,live:0,completed:0},skills:[{name:'Photography',what:'Sharp photos.',count:10,need:5,earned:true,open:true}],rules:{posterWeeklyCap:300,marketWeeklyCap:900,tiers:[]}}
+const row=(rank,name,xp,mine)=>({rank,name,tier:'Novice',icon:'✳',xp,...(mine?{me:true}:{})})
+const week={ago:0,start:new Date(Date.now()-86400000).toISOString(),end:new Date(Date.now()+86400000).toISOString()}
+const five=[row(1,'A Novice',400),row(2,'maya_scans',300),row(3,'A Novice',200),row(4,'A Novice',150),row(5,'You',100,true)]
+const boards={
+ // Ranked 5th of 5: the chase names #4 and the gap to the podium.
+ fifth:{week,posterWeeklyCap:300,marketWeeklyCap:900,workers:5,rows:five,me:{rank:5,xp:100,of:5,toNext:51,nextRank:4,tied:false,toTop3:101}},
+ // Ranked 80th: only the top rows are sent, so the rank to pass comes from the server, not the last row shown.
+ far:{week,posterWeeklyCap:300,marketWeeklyCap:900,workers:80,rows:five.slice(0,4),me:{rank:80,xp:20,of:80,toNext:6,nextRank:79,tied:false,toTop3:181}},
+ // Two workers share #1: no "You lead" for a tie.
+ tied:{week,posterWeeklyCap:300,marketWeeklyCap:900,workers:3,rows:[row(1,'A Novice',400),row(1,'You',400,true),row(3,'A Novice',100)],me:{rank:1,xp:400,of:3,toNext:0,nextRank:null,tied:true,toTop3:0}},
+}
+let board='fifth',meFails=false
+const server=http.createServer((req,res)=>{
+ const p=new URL(req.url,'http://localhost').pathname
+ if(p.startsWith('/api/')){
+  const out=p==='/api/status'?status:p==='/api/wallet/balance'?wallet:p==='/api/league'?boards[board]:p==='/api/ranks'?five:p==='/api/me'?me:{}
+  res.setHeader('content-type','application/json')
+  if(p==='/api/me'&&meFails){res.statusCode=500;return res.end(JSON.stringify({error:'League unavailable.'}))}
+  return res.end(JSON.stringify(out))
+ }
+ const f=path.join(dir,p==='/single-player'?'index.html':p.slice(1));if(!f.startsWith(dir+'/')||!fs.existsSync(f)){res.writeHead(404);return res.end()}
+ res.setHeader('content-type',({'.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.html':'text/html'})[path.extname(f)]||'text/plain');fs.createReadStream(f).pipe(res)
+})
+;(async()=>{await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN,headless:true});try{
+ const ctx=await browser.newContext({viewport:{width:375,height:667},isMobile:true}),pg=await ctx.newPage(),errors=[];pg.on('pageerror',e=>errors.push(e.message))
+ const url='http://127.0.0.1:'+server.address().port
+ // (1) /single-player#earnings opens You at the Earnings card: tier card first, then balance and the withdraw form, in view.
+ await pg.goto(url+'/single-player#earnings')
+ await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
+ assert.equal(await pg.locator('#heading').textContent(),'You')
+ assert.equal(await pg.locator('nav [aria-current=page]').textContent(),'You')
+ assert.match(await pg.locator('#earnings').evaluate(e=>e.previousElementSibling.textContent),/NOVICE.*100 XP · 100 this week/)
+ await pg.getByLabel('Lightning invoice').waitFor();await pg.getByRole('button',{name:'Withdraw'}).waitFor()
+ await pg.getByRole('button',{name:'Check payment status'}).waitFor()
+ assert.equal(await pg.locator('#earnings details summary').textContent(),'Earlier work (1)')
+ const box=await pg.locator('#earnings').evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,h:innerHeight,scrolled:scrollY}})
+ assert.ok(box.scrolled>0&&box.top>=0&&box.top<box.h/2,'Earnings card scrolled into view: '+JSON.stringify(box))
+ // (2) Ranks: podium of 3, the other 2 in the list, YOU on the viewer's row and the chase text.
+ await pg.getByRole('button',{name:'Ranks',exact:true}).click()
+ await pg.locator('.podium .spot').nth(2).waitFor()
+ assert.equal(await pg.locator('.podium .spot').count(),3);assert.equal(await pg.locator('.ranklist .rankrow').count(),2)
+ assert.equal(await pg.locator('.rankrow.me .you-chip').textContent(),'YOU');assert.equal(await pg.locator('.you-chip').count(),1)
+ assert.equal(await pg.locator('.league-hero .chase').textContent(),'51 XP to pass #4 · 101 to the podium')
+ // Beyond the rows sent, the chase uses the server's nextRank.
+ board='far';await pg.getByRole('button',{name:'You',exact:true}).click();await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
+ await pg.getByRole('button',{name:'Ranks',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
+ assert.equal(await pg.locator('.league-hero .chase').textContent(),'6 XP to pass #79 · 181 to the podium')
+ // A shared #1 is a tie, not a lead.
+ board='tied';await pg.getByRole('button',{name:'You',exact:true}).click();await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
+ await pg.getByRole('button',{name:'Ranks',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
+ assert.equal(await pg.locator('.league-hero .chase').textContent(),'You’re tied for #1. One more task takes the crown!')
+ // (3) /api/me failing still leaves the balance and the withdraw form on You.
+ meFails=true;await pg.goto('about:blank');await pg.goto(url+'/single-player#earnings')
+ await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
+ await pg.getByLabel('Lightning invoice').waitFor();await pg.getByRole('button',{name:'Withdraw'}).waitFor()
+ assert.equal(await pg.getByRole('button',{name:'Try again'}).count(),0);assert.equal(await pg.getByRole('heading',{name:'Your name'}).count(),0)
+ assert.deepEqual(errors,[]);console.log('chromium: You opens at Earnings, Ranks shows the podium and chase, and Earnings survives a failed /api/me.')
+}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1})

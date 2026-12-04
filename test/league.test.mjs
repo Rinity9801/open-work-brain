@@ -5,7 +5,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import worker from '../src/worker.js'
 import {marketWork} from '../src/market-work.js'
-import {tierOf,weekOf,POSTER_WEEKLY_CAP} from '../src/league.js'
+import {tierOf,weekOf,POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP} from '../src/league.js'
 
 const DAY=86400000,WEEK=7*DAY,origin='https://test.invalid'
 function fixture(){
@@ -54,8 +54,8 @@ test('League and You count only accepted work, hide names by default and cap XP 
  const aTimes=[now,now-DAY,now-2*DAY];for(const t of aTimes)accept(a,'place',t)
  accept(b,'place',now-WEEK)
  d.prepare("INSERT INTO submissions(id,worker,mission,amount,stamp,body,hash) VALUES(?,?,'place',10,?,'{}',?)").run(randomUUID(),b.id,now,randomUUID())
- // c: 20 tasks from one poster at 20 XP each. Only POSTER_WEEKLY_CAP of the 400 counts this week.
- for(let i=0;i<20;i++)await done(post(owner),owner,c)
+ // c: 20 tasks from one poster at 20 XP each (20 sats each). Only POSTER_WEEKLY_CAP of the 400 counts this week.
+ for(let i=0;i<20;i++)await done(post(owner,{reward:20}),owner,c)
  assert.equal(d.prepare("SELECT sum(xp) AS n FROM xp_events WHERE worker=?").get(c.id).n,400)
  // A poster cannot work their own task, so it never adds XP.
  assert.equal((await work(post(owner),'claim',owner)).status,403)
@@ -66,7 +66,8 @@ test('League and You count only accepted work, hide names by default and cap XP 
  assert.deepEqual(league.o.rows,[
   {rank:1,name:'A Novice',tier:'Novice',icon:'✳',xp:POSTER_WEEKLY_CAP},
   {rank:2,name:'You',tier:'Novice',icon:'✳',xp:aWeek,me:true}])
- assert.deepEqual(league.o.me,{rank:2,xp:aWeek,of:2,toNext:POSTER_WEEKLY_CAP-aWeek+1,toTop3:0})
+ assert.deepEqual(league.o.me,{rank:2,xp:aWeek,of:2,toNext:POSTER_WEEKLY_CAP-aWeek+1,nextRank:1,tied:false,toTop3:0})
+ assert.deepEqual((await call('league',{who:c})).o.me,{rank:1,xp:POSTER_WEEKLY_CAP,of:2,toNext:0,nextRank:null,tied:false,toTop3:0})
  // Last week's board has b, and never shows worker ids.
  const last=await call('league?week=1')
  assert.ok(last.o.rows.some(r=>r.xp>=10&&r.name==='A Novice'))
@@ -79,7 +80,7 @@ test('League and You count only accepted work, hide names by default and cap XP 
  const you=(await call('me',{who:a})).o
  assert.equal(you.signedIn,true);assert.equal(you.xp.total,30);assert.equal(you.xp.week,aWeek)
  assert.deepEqual(you.streak,{days:3,today:true});assert.equal(you.shownAs,'A Novice')
- assert.deepEqual(you.rank.allTime,{rank:2,xp:30,of:3,toNext:POSTER_WEEKLY_CAP-30+1,toTop3:0})
+ assert.deepEqual(you.rank.allTime,{rank:2,xp:30,of:3,toNext:POSTER_WEEKLY_CAP-30+1,nextRank:1,tied:false,toTop3:0})
  assert.equal(you.work.places,3);assert.equal(you.tier.toGo,970)
  assert.deepEqual(you.skills.filter(s=>s.count).map(s=>[s.name,s.count,s.earned]),[['Photography',3,false],['Local knowledge',3,false]])
  const cYou=(await call('me',{who:c})).o
@@ -108,7 +109,7 @@ test('League and You count only accepted work, hide names by default and cap XP 
 
 test('Poster placements and campaign credits count once per photo and stay under the poster cap',async()=>{
  const {d,person,post,work,call}=fixture(),owner=person(),w=person()
- const task=post(owner,{poster:{count:2}})
+ const task=post(owner,{reward:20,poster:{count:2}})
  await work(task,'claim',w)
  const attempt=d.prepare("SELECT id,created FROM market_attempts WHERE task=?").get(task),t=Date.now()
  for(let i=0;i<2;i++)d.prepare("INSERT INTO market_placements(id,attempt,digest,lat,lng,accuracy,taken,uploaded,permitted,jpeg) VALUES(?,?,?,10,?,5,?,?,1,?)").run(randomUUID(),attempt.id,createHash('sha256').update(String(i)).digest('hex'),10+i/100,t,t,new Uint8Array(32))
@@ -123,4 +124,45 @@ test('Poster placements and campaign credits count once per photo and stay under
  const me=(await call('me',{who:w})).o
  assert.equal(me.xp.total,30);assert.equal(me.work.posters,3)
  assert.deepEqual(me.skills.filter(s=>s.count).map(s=>s.name),['Photography','Public notices and records'])
+ // A requester earns nothing from their own campaign's credits (Venezuela, venue or room).
+ d.prepare('UPDATE caracas_job SET owner=? WHERE id=1').run(w.id)
+ assert.equal((await call('me',{who:w})).o.xp.total,20)
+ assert.equal(d.prepare("SELECT count(*) AS n FROM xp_events WHERE worker=? AND source='campaign'").get(w.id).n,0)
+})
+
+test('Market XP is bounded by the sats paid, and by one weekly cap across all posters',async()=>{
+ const {d,person,post,done,call}=fixture(),w=person(),cheap=person()
+ // 15 one-sat tasks are worth 15 XP, not 300.
+ const owner=person();for(let i=0;i<15;i++)await done(post(owner,{reward:1}),owner,cheap)
+ assert.equal((await call('me',{who:cheap})).o.xp.week,15)
+ // Four poster accounts each give w their full POSTER_WEEKLY_CAP in one week: only MARKET_WEEKLY_CAP counts.
+ const posters=[person(),person(),person(),person()]
+ for(const p of posters)for(let i=0;i<POSTER_WEEKLY_CAP/20;i++)await done(post(p,{reward:20}),p,w)
+ assert.equal(d.prepare('SELECT sum(xp) AS n FROM xp_events WHERE worker=?').get(w.id).n,4*POSTER_WEEKLY_CAP)
+ assert.ok(MARKET_WEEKLY_CAP<4*POSTER_WEEKLY_CAP)
+ const me=(await call('me',{who:w})).o
+ assert.equal(me.xp.week,MARKET_WEEKLY_CAP);assert.equal(me.xp.total,MARKET_WEEKLY_CAP)
+ const lg=(await call('league',{who:w})).o
+ assert.equal(lg.marketWeeklyCap,MARKET_WEEKLY_CAP);assert.equal(lg.me.xp,MARKET_WEEKLY_CAP)
+ // OpenWork's own missions are not poster XP, so they still count on top of the cap.
+ d.exec("UPDATE missions SET budget=5000")
+ const id=randomUUID(),now=Date.now();d.prepare("INSERT INTO submissions(id,worker,mission,amount,stamp,body,hash) VALUES(?,?,'place',(SELECT reward FROM missions WHERE id='place'),?,'{}',?)").run(id,w.id,now,id);d.prepare("UPDATE submissions SET state='accepted',reviewed=? WHERE id=?").run(now,id)
+ assert.equal((await call('me',{who:w})).o.xp.week,MARKET_WEEKLY_CAP+10)
+})
+
+test('Standing names the rank to pass beyond the top 50, and a shared #1 is a tie',async()=>{
+ const {d,person,accept,call}=fixture(),now=Date.now()
+ // Only how the board reads is tested here: lift the mission budget and the pilot's lifetime reward limit.
+ d.exec('UPDATE missions SET budget=1000000;DROP TRIGGER reward_cap')
+ // Worker k has k accepted place photos (10 XP each), so 55 distinct ranks.
+ const ws=[];for(let k=1;k<=55;k++){const w=person();ws.push(w);for(let i=0;i<k;i++)accept(w,'place',now)}
+ const low=(await call('league',{who:ws[0]})).o
+ assert.equal(low.rows.length,50);assert.equal(low.rows.at(-1).rank,50)
+ assert.deepEqual(low.me,{rank:55,xp:10,of:55,toNext:11,nextRank:54,tied:false,toTop3:521})
+ // Two workers tie at the top: both are #1, and neither is told they lead.
+ // ws[53] has 540 XP and ws[54] 550: both reach 560.
+ accept(ws[53],'place',now);accept(ws[53],'place',now);accept(ws[54],'place',now)
+ const [x,y]=[(await call('league',{who:ws[53]})).o.me,(await call('league',{who:ws[54]})).o.me]
+ assert.deepEqual([x.rank,x.xp,x.tied,x.nextRank],[1,560,true,null]);assert.deepEqual([y.rank,y.xp,y.tied,y.nextRank],[1,560,true,null])
+ assert.equal((await call('league',{who:ws[52]})).o.me.tied,false)
 })

@@ -1,11 +1,12 @@
 // League and You: the game layer over accepted work (Open Work plan, item 2).
 // XP is read from the xp_events view (migration 0022), so it can only be earned, never written.
 // A worker controls two things: their handle, and whether it is shown.
-// - Ranks are by XP, never by sats, so a leaderboard spot cannot be bought.
-// - At most POSTER_WEEKLY_CAP XP a week from any one poster's tasks counts for a worker.
-//   OpenWork's own missions (place, book, nuance) have no poster and no cap.
+// - Ranks are by XP, never by sats. A task-board job earns at most one XP per sat it pays.
+// - At most POSTER_WEEKLY_CAP XP a week from any one poster's tasks counts for a worker, and at
+//   most MARKET_WEEKLY_CAP a week from all posters together, so extra poster accounts add nothing
+//   past it. OpenWork's own missions (place, book, nuance) have no poster and no cap.
 // - Names stay hidden ("An Archivist") unless the worker turns theirs on.
-export const POSTER_WEEKLY_CAP=300
+export const POSTER_WEEKLY_CAP=300,MARKET_WEEKLY_CAP=3*POSTER_WEEKLY_CAP
 const DAY=86400000,WEEK=7*DAY,MONDAY=4*DAY,BOARD=50,SKILL_AT=5,HISTORY_WEEKS=52
 // Tier thresholds keep the plan's badges (50, 250 and 1,000 accepted book pages) at 20 XP a page.
 export const TIERS=[{name:'Novice',icon:'✳',at:0},{name:'Archivist',icon:'❖',at:1000},{name:'Curator',icon:'✦',at:5000},{name:'Luminary',icon:'☀',at:20000}]
@@ -31,12 +32,14 @@ export function tierOf(xp){
 }
 const anonymous=tier=>(/^[AEIOU]/.test(tier)?'An ':'A ')+tier
 
-// One row per worker with work: all-time XP and the XP of one week, both after the poster cap.
+// One row per worker with work: all-time XP and the XP of one week, both after the poster caps.
 async function standings(db,week){
  return (await db.prepare(`WITH capped AS (
-  SELECT worker,week,CASE WHEN poster IS NULL THEN sum(xp) ELSE min(sum(xp),?) END AS xp FROM xp_events GROUP BY worker,poster,week)
- SELECT c.worker,sum(c.xp) AS total,sum(CASE WHEN c.week=? THEN c.xp ELSE 0 END) AS week_xp,p.handle,p.show_name
- FROM capped c LEFT JOIN worker_profiles p ON p.worker=c.worker GROUP BY c.worker`).bind(POSTER_WEEKLY_CAP,week).all()).results
+  SELECT worker,week,poster,CASE WHEN poster IS NULL THEN sum(xp) ELSE min(sum(xp),?1) END AS xp FROM xp_events GROUP BY worker,poster,week),
+ weekly AS (
+  SELECT worker,week,coalesce(sum(CASE WHEN poster IS NULL THEN xp END),0)+min(coalesce(sum(CASE WHEN poster IS NOT NULL THEN xp END),0),?2) AS xp FROM capped GROUP BY worker,week)
+ SELECT c.worker,sum(c.xp) AS total,sum(CASE WHEN c.week=?3 THEN c.xp ELSE 0 END) AS week_xp,p.handle,p.show_name
+ FROM weekly c LEFT JOIN worker_profiles p ON p.worker=c.worker GROUP BY c.worker`).bind(POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP,week).all()).results
 }
 // Sorts by one XP column and numbers ties alike (1, 2, 2, 4). Workers without XP there are left out.
 function ranked(rows,key){
@@ -48,11 +51,12 @@ function publicRow(r,key,me){
  const tier=tierOf(r.total),mine=r.worker===me
  return {rank:r.rank,name:mine?(r.handle||'You'):r.show_name&&r.handle?r.handle:anonymous(tier.name),tier:tier.name,icon:tier.icon,xp:r[key],...(mine?{me:true}:{})}
 }
-// Where the viewer stands: XP to pass the worker above, and to reach the top 3.
+// Where the viewer stands: XP to pass the worker above (ranked nextRank), and to reach the top 3.
+// tied is true when another worker has the same XP, so a shared #1 is not shown as a lead.
 function standing(list,key,me){
  const i=list.findIndex(r=>r.worker===me);if(i<0)return null
  const r=list[i],above=list.slice(0,i).findLast(x=>x[key]>r[key]),third=list[2]
- return {rank:r.rank,xp:r[key],of:list.length,toNext:above?above[key]-r[key]+1:0,toTop3:r.rank>3&&third?third[key]-r[key]+1:0}
+ return {rank:r.rank,xp:r[key],of:list.length,toNext:above?above[key]-r[key]+1:0,nextRank:above?above.rank:null,tied:list.some(x=>x!==r&&x[key]===r[key]),toTop3:r.rank>3&&third?third[key]-r[key]+1:0}
 }
 
 async function profile(db,id){return id?await db.prepare('SELECT handle,show_name FROM worker_profiles WHERE worker=?').bind(id).first():null}
@@ -80,7 +84,7 @@ async function me(db,id,now){
   work:{places:count('place'),pages:count('book'),answers:count('nuance'),tasks:count('task'),posters:count('poster')+count('campaign')},
   posted:{drafts:postedCount('draft'),live:postedCount('published','claimed','submitted'),completed:postedCount('completed')},
   skills:SKILLS.map(([name,what,sources])=>{const n=sources.reduce((k,s)=>k+count(s),0);return {name,what,count:n,need:SKILL_AT,earned:n>=SKILL_AT,open:sources.length>0}}),
-  rules:{posterWeeklyCap:POSTER_WEEKLY_CAP,tiers:TIERS}
+  rules:{posterWeeklyCap:POSTER_WEEKLY_CAP,marketWeeklyCap:MARKET_WEEKLY_CAP,tiers:TIERS}
  }
 }
 
@@ -99,7 +103,7 @@ export async function league(req,env,c){
   const back=Number(url.searchParams.get('week')||0)
   if(!Number.isSafeInteger(back)||back<0||back>HISTORY_WEEKS)fail(400,'Choose a week from 0 (this week) to '+HISTORY_WEEKS+' weeks ago.')
   const week=weekOf(now)-back,list=ranked(await standings(db,week),'week_xp')
-  return json({week:{ago:back,...weekRange(week)},posterWeeklyCap:POSTER_WEEKLY_CAP,workers:list.length,rows:list.slice(0,BOARD).map(r=>publicRow(r,'week_xp',id)),me:standing(list,'week_xp',id)})
+  return json({week:{ago:back,...weekRange(week)},posterWeeklyCap:POSTER_WEEKLY_CAP,marketWeeklyCap:MARKET_WEEKLY_CAP,workers:list.length,rows:list.slice(0,BOARD).map(r=>publicRow(r,'week_xp',id)),me:standing(list,'week_xp',id)})
  }
  if(p==='/api/ranks'&&req.method==='GET'){
   const list=ranked(await standings(db,weekOf(now)),'total')

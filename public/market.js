@@ -9,7 +9,10 @@ const types=new Set(['image/jpeg','image/png','image/webp','video/mp4','video/we
 let generation=0,stopPolling=()=>{}, selectedFile=null;
 function stored(key){try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}}
 function save(key,value){try{if(value===null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify(value))}catch{/* Private browsing can decline storage. */}}
-let draftScope=draftKey,draft=stored(draftKey)||{};
+// One draft per kind of work ({drafts:{kind:draft}}), so opening another kind never loses one.
+// A single draft saved before kinds existed is kept under its kind, or under Create your own.
+const drafts=(s=>{if(s?.drafts&&typeof s.drafts==='object')return s.drafts;return s&&Object.keys(s).length?{[s.kind||'custom']:{...s,kind:s.kind||'custom'}}:{}})(stored(draftKey));
+let draft={};
 function el(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n}
 function original(tag,text,cls){const node=el(tag,text,cls);node.setAttribute('translate','no');return node}
 function a(txt,href,cls){const n=el('a',txt,cls);n.href=href;return n}
@@ -38,7 +41,7 @@ function work(){head('Choose your work','');const list=el('div',undefined,'choic
 function fundedCampaign(c,paid){return paid===true&&(c?.venueOpen===true||(c?.state==='published'&&(c.claimed||(c.placementsRemaining!==0&&c.seatsRemaining!==0))))}
 async function tasks(g){head('Openwork tasks','Prepaid tasks and their rewards.','#work','Work on a Task');const list=el('div',undefined,'card-list');root.append(list);list.append(el('p','Loading tasks…','busy'));try{const [d,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);if(!active(g))return;clear(list);const items=d.paidOpen?(d.tasks||[]):[],campaignLive=fundedCampaign(campaign,d.paidOpen);if(campaignLive){const c=card(),line=el('div',undefined,'row');line.append(el('h2','Coloca un afiche por la libertad de los presos políticos'),el('span','US$1 por colocación','reward'));c.append(line,campaignVideo(),el('p','Hasta 5 afiches por persona en Venezuela. Pueden ser impresos o hechos a mano, en inglés o español. '+campaign.fundedCount+' de '+campaign.count+' afiches financiados.','hint'),a('Ver trabajo','#caracas-posters','small-link'));list.append(c)}if(items.length)list.append(...items.map(taskCard));else if(!campaignLive){const c=card();c.append(el('h2','No open tasks yet'),el('p','Tasks appear here once their Lightning payment is confirmed.','detail'),actionLink('Post a Task','#post'));list.append(c)}if((d.assigned||[]).length){list.append(el('h2','Your work','subhead'),...d.assigned.map(taskCard))}}catch(e){if(active(g))errorRetry(list,e)}}
 function field(form,key,label,type,opts={}){const wrap=el('div',undefined,'field'),n=el(type==='textarea'?'textarea':'input');n.id='field-'+key;n.name=key;if(type!=='textarea')n.type=type;const l=el('label',label);l.htmlFor=n.id;for(const [k,v] of Object.entries(opts))n[k]=v;wrap.append(l,n);form.append(wrap);return {n,wrap}}
-function draftSave(){save(draftScope,draft)}
+function draftSave(){if(draft.kind)drafts[draft.kind]=draft;save(draftKey,Object.keys(drafts).length?{drafts}:null)}
 // Post (Alex's Post tab): pick what you need done, then one form. Every form keeps all of the task
 // board's fields (title, details, reward, file, link, poster placements), so the Worker's checks are unchanged.
 const KINDS={
@@ -49,12 +52,12 @@ const KINDS={
  custom:{icon:'✎',name:'Create your own',what:'Say what to do, attach a file or a link if they need one, and set the reward.',title:'',details:'',mustShow:'',posterOption:true},
 }
 const VIDEO_BRIEF='Watch the video and do what it shows. Describe your result in your answer and add a link to any photo or video.'
-function postKind(kind){const k=KINDS[kind];if(draft.kind!==kind){draft={kind,title:k.title,details:k.details,mustShow:k.mustShow,...(k.poster?{poster:{requester:'',count:5,city:'caracas',areas:[]}}:{})};selectedFile=null;draftSave()}return k}
-function post(g,kind){if(!draft.kind&&Object.keys(draft).length)draft.kind='custom';if(Object.hasOwn(KINDS,kind))postForm(g,kind);else postPick(g)}
+function postKind(kind){const k=KINDS[kind];if(draft.kind!==kind){selectedFile=null;if(drafts[kind])draft=drafts[kind];else{draft={kind,title:k.title,details:k.details,mustShow:k.mustShow,...(k.poster?{poster:{requester:'',count:5,city:'caracas',areas:[]}}:{})};draftSave()}}return k}
+function post(g,kind){for(const x of Object.keys(drafts))if(!Object.hasOwn(KINDS,x)){drafts.custom??={...drafts[x],kind:'custom'};delete drafts[x]}if(Object.hasOwn(KINDS,kind))postForm(g,kind);else postPick(g)}
 function postPick(g){
  head('What do you need done?','Pick a template or write your own. You pay only the workers, up front, with no fee. You review the work before its reward is released.');
  const list=el('div',undefined,'choices'),pick=(k,primary)=>choose(KINDS[k].icon+' '+KINDS[k].name,KINDS[k].what,'#post/'+k,primary);
- if(Object.hasOwn(KINDS,draft.kind)&&(draft.title||'').trim())list.append(choose('Continue your draft','“'+draft.title.trim()+'” · '+KINDS[draft.kind].name,'#post/'+draft.kind));
+ for(const [kind,d] of Object.entries(drafts))if(Object.hasOwn(KINDS,kind)&&(d.title||'').trim())list.append(choose('Continue your draft','“'+d.title.trim()+'” · '+KINDS[kind].name,'#post/'+kind));
  list.append(el('span','Featured','pick-label'),pick('poster',true),el('span','More templates','pick-label'),pick('video'),pick('place'),pick('product'),el('span','Custom','pick-label'),pick('custom'));
  const warning=notice(),mine=el('div',undefined,'card-list');root.append(list,warning,mine);
  api('market').then(m=>{if(!active(g))return;warning.textContent=m.paidOpen===true?'':'Public checkout is not open yet. You can prepare a draft here.';if(!m.mine?.length)return;mine.append(el('h2','Your posts','subhead'));for(const t of m.mine){const c=card();c.append(original('h3',t.title),el('p',sats(t.reward)+' · '+stateLabel(t.state),'hint'),a(t.state==='draft'?'Resume checkout':'View task',t.state==='draft'?'#pay/'+encodeURIComponent(t.id):openTask(t.id),'small-link'));mine.append(c)}}).catch(()=>{if(active(g))warning.textContent='Your posts are unavailable right now. Your draft stays here.'})
@@ -93,7 +96,7 @@ if(draft.fileName&&!selectedFile){error.textContent='Reattach your supporting fi
 if(selectedFile&&(!types.has(selectedFile.type)||selectedFile.size>fileLimit||!selectedFile.size)){error.textContent='Choose a supported file between 1 byte and 1 MiB, or share an HTTPS link.';return}
 if(open!==true){if(open===null)await getMarket();if(open!==true){warning.textContent='Draft saved in this tab. Public checkout is not open yet.';return}}
 busy=true;send.disabled=true;send.textContent='Preparing checkout…';try{await session();if(!active(g))return;draft.key||=crypto.randomUUID();draftSave();const payload={requestKey:draft.key,title:title.value.trim(),details:fullDetails(),reward:Number(reward.value)};if(poster)payload.poster=poster;if(link.value)payload.link=link.value.trim();if(selectedFile){const raw=new Uint8Array(await selectedFile.arrayBuffer());let bin='';for(let i=0;i<raw.length;i+=4096)bin+=String.fromCharCode(...raw.subarray(i,i+4096));payload.file={name:selectedFile.name,mime:selectedFile.type,data:btoa(bin)}}
-const r=await api('market',payload);if(!idOK(r.id))throw Error('Could not confirm the saved task. Check Your posts.');if(!active(g))return;selectedFile=null;draft={};draftSave();routeTo('pay/'+r.id)}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;send.disabled=false;send.textContent='Continue to payment'}}
+const r=await api('market',payload);if(!idOK(r.id))throw Error('Could not confirm the saved task. Check Your posts.');if(!active(g))return;selectedFile=null;delete drafts[kind];draft={};draftSave();routeTo('pay/'+r.id)}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;send.disabled=false;send.textContent='Continue to payment'}}
 }
 async function checkout(id,g){
  head('Prepay your task','', '#post','Your posts');const panel=card();panel.classList.add('qr-card');root.append(panel);panel.append(el('p','Loading checkout…','busy'));
