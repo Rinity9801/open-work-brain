@@ -1,5 +1,6 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Completed work worldwide. The map fits the locations when you load tasks.|Trabajos completados en todo el mundo. El mapa se ajusta a las ubicaciones al cargar las tareas.
+const pairs = `Sign-in failed or expired. Try again.|No se pudo iniciar sesión o la solicitud venció. Inténtalo de nuevo.
+Completed work worldwide. The map fits the locations when you load tasks.|Trabajos completados en todo el mundo. El mapa se ajusta a las ubicaciones al cargar las tareas.
 Sign in with Nostr|Iniciar sesión con Nostr
 Fit completed work|Encuadrar trabajos completados
 World|Mundo

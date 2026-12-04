@@ -17,11 +17,11 @@ const boards={
  // Two workers share #1: no "You lead" for a tie.
  tied:{week,posterWeeklyCap:300,marketWeeklyCap:900,workers:3,rows:[row(1,'A Novice',400),row(1,'You',400,true),row(3,'A Novice',100)],me:{rank:1,xp:400,of:3,toNext:0,nextRank:null,tied:true,toTop3:0}},
 }
-let board='fifth',meFails=false
+let board='fifth',meFails=false,reviewer=false
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname
  if(p.startsWith('/api/')){
-  const out=p==='/api/status'?status:p==='/api/wallet/balance'?wallet:p==='/api/league'?boards[board]:p==='/api/ranks'?five:p==='/api/me'?me:{}
+  const out=p==='/api/nostr/status'?{signedIn:true,taskMap:reviewer}:p==='/api/status'?status:p==='/api/wallet/balance'?wallet:p==='/api/league'?boards[board]:p==='/api/ranks'?five:p==='/api/me'?me:{}
   res.setHeader('content-type','application/json')
   if(p==='/api/me'&&meFails){res.statusCode=500;return res.end(JSON.stringify({error:'League unavailable.'}))}
   return res.end(JSON.stringify(out))
@@ -43,8 +43,11 @@ const server=http.createServer((req,res)=>{
  assert.equal(await pg.locator('#earnings details summary').textContent(),'Earlier work (1)')
  const box=await pg.locator('#earnings').evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,h:innerHeight,scrolled:scrollY}})
  assert.ok(box.scrolled>0&&box.top>=0&&box.top<box.h/2,'Earnings card scrolled into view: '+JSON.stringify(box))
+ assert.equal(await pg.getByRole('link',{name:'Task map',exact:true}).count(),0)
+ assert.equal(await pg.locator('header').getByRole('link',{name:'League',exact:true}).count(),0)
+ reviewer=true;await pg.reload();await pg.getByRole('link',{name:'Task map',exact:true}).waitFor()
  // (2) Ranks: podium of 3, the other 2 in the list, YOU on the viewer's row and the chase text.
- await pg.getByRole('button',{name:'League',exact:true}).click()
+ await pg.getByRole('link',{name:'League',exact:true}).click()
  await pg.locator('.podium .spot').nth(2).waitFor()
  assert.equal(await pg.locator('.podium .spot').count(),3);assert.equal(await pg.locator('.ranklist .rankrow').count(),2)
  assert.equal(await pg.locator('.rankrow.me .you-chip').textContent(),'YOU');assert.equal(await pg.locator('.you-chip').count(),1)
@@ -63,11 +66,11 @@ const server=http.createServer((req,res)=>{
  await pg.locator('#language-switch').click()
  // Beyond the rows sent, the chase uses the server's nextRank.
  board='far';await pg.getByRole('button',{name:'You',exact:true}).click();await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
- await pg.getByRole('button',{name:'League',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
+ await pg.getByRole('link',{name:'League',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
  assert.equal(await pg.locator('.league-hero .chase').textContent(),'6 XP to pass #79 · 181 to the podium')
  // A shared #1 is a tie, not a lead.
  board='tied';await pg.getByRole('button',{name:'You',exact:true}).click();await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
- await pg.getByRole('button',{name:'League',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
+ await pg.getByRole('link',{name:'League',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
  assert.equal(await pg.locator('.league-hero .chase').textContent(),'You’re tied for #1. One more task takes the crown!')
  // (3) /api/me failing still leaves the balance and the withdraw form on You.
  meFails=true;await pg.goto('about:blank');await pg.goto(url+'/league#earnings')

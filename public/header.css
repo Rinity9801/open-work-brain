@@ -8,3 +8,5 @@
 @media(max-width:460px){.ow-header{padding-inline:12px;gap:7px}.ow-header .brand{gap:5px;font-size:18px}.ow-header .brand svg{width:27px}.ow-header .header-actions{gap:9px}.ow-header .post-link,.ow-header #language-switch{font-size:.875rem}.ow-header #language-switch{padding-inline:7px}}
 @media(max-width:360px){.ow-header .brand span{display:none}}
 @media(max-height:560px){.ow-header{padding-block:9px}}
+
+@media(max-width:560px){.ow-header{flex-wrap:wrap}.ow-header .header-actions{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}}

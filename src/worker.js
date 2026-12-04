@@ -30,6 +30,13 @@ async function body(req,limit){
  const r=req.body?.getReader();if(!r)fail(400,'Missing body.');let chunks=[],n=0;while(true){const {done,value}=await r.read();if(done)break;n+=value.byteLength;if(n>limit){await r.cancel();fail(413,'Image too large.')}chunks.push(value)}
  const a=new Uint8Array(n);let pos=0;for(const c of chunks){a.set(c,pos);pos+=c.length}try{const v=JSON.parse(new TextDecoder().decode(a));if(v&&typeof v==='object'&&!Array.isArray(v))return v}catch{}fail(400,'Invalid request.')
 }
+async function identity(env,id){
+ if(!id)return {signedIn:false,taskMap:false}
+ const now=Date.now(),key=reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)
+ const person=await env.DB.prepare('SELECT pubkey FROM nostr_login WHERE worker=? AND until_ms>?').bind(id,now).first()
+ const prior=key&&await env.DB.prepare('SELECT 1 FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,key,now).first()
+ return {signedIn:!!(person||prior),taskMap:!!(key&&(person?person.pubkey===key:prior))}
+}
 function photo(s){if(typeof s!=='string'||s.length>420000||s.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(s))fail(400,'Invalid photo.');const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(b.length<16||b[0]!==255||b[1]!==216||b[2]!==255||b.at(-2)!==255||b.at(-1)!==217)fail(400,'Use a JPEG photo.');return b}
 export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env));if(env.CAMPAIGN_ENABLED==='1')ctx.waitUntil(Promise.all([testerFunding(env),syncImpressions(env),cleanCaracas(env),campaignCheckout(env,{create:false}),roomFunding(env,false),finalPosterFunding(env),expandTo250(env)]).catch(()=>console.warn('Campaign maintenance deferred.')))},async fetch(req,env,ctx){
  const url=new URL(req.url),p=url.pathname,db=env.DB,method=req.method;
@@ -75,6 +82,12 @@ export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env
   if(await user(req,db))return json({ok:true});
   const t=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');await db.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').bind(crypto.randomUUID(),await hash(t),Date.now()).run();return json({ok:true},201,{'set-cookie':'ow_session='+t+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000'})
  }
+ if(p==='/api/nostr/status'&&method==='GET')return json(await identity(env,await user(req,db)))
+ if(['/api/nostr/challenge','/api/nostr/login'].includes(p)&&method==='POST'){
+  const id=await user(req,db);if(!id)fail(401,'Start a worker session first.')
+  return await reviewerLogin({db,id,scope:'personal',op:p.endsWith('/challenge')?'reviewer-challenge':'reviewer-login',req,now:Date.now(),fail,body,json,hash})
+ }
+ if(['/api/league','/api/ranks'].includes(p)&&!(await identity(env,await user(req,db))).signedIn)fail(401,'Sign in with Nostr.')
  if(p==='/api/league'||p==='/api/ranks'||p==='/api/me')return await league(req,env,{id:await user(req,db),body,json,fail});
  if(p==='/api/submit'&&method==='POST'){
   const id=await user(req,db);if(!id)fail(401,'Start a worker session first.');
@@ -109,7 +122,7 @@ export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env
   const id=await user(req,db),npub=env.WORLD_MAP_REVIEWER_NPUB,key=reviewerKey(npub)
   if(!id)fail(401,'Sign in with Nostr.')
   if(p==='/api/task-map'&&method==='GET'){
-   if(!key||!await db.prepare('SELECT 1 FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,key,Date.now()).first())fail(403,'Reviewer sign-in required.')
+   if(!(await identity(env,id)).taskMap)fail(403,'Reviewer sign-in required.')
    return json(await taskMap(db))
   }
   if(method==='POST'&&p!=='/api/task-map')return await reviewerLogin({db,id,npub,scope:'world',op:p.endsWith('/challenge')?'reviewer-challenge':'reviewer-login',req,now:Date.now(),fail,body,json,hash})

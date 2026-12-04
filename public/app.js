@@ -1,10 +1,11 @@
+import {account,signIn} from './account.js';
 import {setupLanguage} from './language.js';
 import {withdrawForm} from './withdraw.js';
 const $=s=>document.querySelector(s),V=$('#view'),N=$('#notice'),H=$('#heading');let closeCamera=()=>{};let tab='League',epoch=0;
 function node(t,txt,cls){const e=document.createElement(t);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
 function btn(label,fn,cls='action'){const b=node('button',label,cls);b.type='button';b.onclick=fn;return b}
 async function api(path,body){const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});const j=await r.json().catch(()=>({error:'The server could not confirm the request.'}));if(!r.ok)throw Error(j.error||'Could not connect.');return j}
-const tabs=['League','You'];for(const t of tabs){const b=btn(t,()=>{location.hash=t.toLowerCase()},'navbtn');b.dataset.tab=t;$('nav').append(b)};setupLanguage();
+const tabs=['You'];for(const t of tabs){const b=btn(t,()=>{location.hash=t.toLowerCase()},'navbtn');b.dataset.tab=t;$('nav').append(b)};setupLanguage();
 function box(){const c=node('section',undefined,'card');V.append(c);return c}
 // League: standing card, podium, ranked list and a small celebration when you climb.
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,MEDAL=['🥇','🥈','🥉'];
@@ -51,7 +52,15 @@ function earnings(s,w,id){const c=box();c.id='earnings';c.append(node('span','EA
 async function render(t=tab){
  const toEarnings=t==='Earnings';if(toEarnings)t='You';
  closeCamera();const id=++epoch;tab=t;H.textContent=t;V.replaceChildren();N.textContent='';for(const b of $('nav').children)b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
- try{const s=t==='You'?await api('status'):null;if(epoch!==id)return;
+ try{const auth=await account().catch(()=>({signedIn:false,taskMap:false}));if(epoch!==id)return;
+ if(t==='Sign in with Nostr'||(t==='League'&&!auth.signedIn)){
+  if(auth.signedIn){location.replace('#you');return}
+  H.textContent='Sign in with Nostr';const c=box(),panel=node('div'),message=node('p');message.setAttribute('role','status')
+  const go=btn('Sign in with Nostr',start);async function start(){go.disabled=true;await signIn(panel,message,async()=>{if(epoch===id){await account();location.replace('#you')}});go.disabled=false}
+  c.append(go,panel,message);if(location.hash==='#signin')void start();return
+ }
+ if(t==='You'&&auth.signedIn){const links=box(),league=node('a','League','action');league.href='/league#league';links.append(league);if(auth.taskMap){const map=node('a','Task map','action secondary');map.href='/dashboard';links.append(map)}}
+ const s=t==='You'?await api('status'):null;if(epoch!==id)return;
  if(t==='League'){const [lg,all,me]=await Promise.all([api('league'),api('ranks'),api('me').catch(()=>null)]);if(epoch!==id)return;
   const h=box();leagueHero(h,lg,me,id);celebrate(h,lg);
   const c=box(),seg=node('div',undefined,'seg'),area=node('div'),how=node('details');seg.setAttribute('role','group');seg.setAttribute('aria-label','Leaderboard');
@@ -63,5 +72,5 @@ async function render(t=tab){
  if(t==='You'){const [me,w]=await Promise.all([api('me').catch(()=>null),s.earned?api('wallet/balance'):{available:0,payouts:[]}]);if(epoch!==id)return;let card;if(me)you(me,()=>{card=earnings(s,w,id)});else card=earnings(s,w,id);if(toEarnings)card.scrollIntoView({block:'start'});const c=box();c.append(node('h2','Account recovery'));c.append(btn('Save a recovery code',async()=>{try{await api('session',{});const r=await api('recovery/save',{});const code=node('code',r.code);code.style.overflowWrap='anywhere';c.append(node('p','Save this privately. It restores your earnings and replaces any previous code.'),code)}catch(e){N.textContent=e.message}},'secondary'));const restore=node('details'),summary=node('summary','Recover my worker account'),field=node('input'),lab=node('label','Recovery code');field.type='password';lab.append(field);restore.append(summary,lab,btn('Restore',async()=>{try{await api('recovery/restore',{code:field.value.trim()});await render('You')}catch(e){N.textContent=e.message}},'secondary'));c.append(restore)}
  }catch(e){if(epoch===id){N.textContent=e.message;V.append(btn('Try again',()=>render(t)))}}
 }
-function route(){const t=location.hash.slice(1);render(t==='earnings'?'Earnings':t==='you'?'You':'League')}
+function route(){const t=location.hash.slice(1);render(t==='signin'?'Sign in with Nostr':t==='earnings'?'Earnings':t==='you'?'You':'League')}
 window.addEventListener('hashchange',route);route();

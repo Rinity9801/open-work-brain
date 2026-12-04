@@ -45,6 +45,18 @@ test('worldwide approvals require a distinct signed Nostr session and keep only 
  assert.equal(db.prepare('select count(*) as n from reviewer_login').get().n,0)
  const res=await call('task-map',null,cookie);assert.equal(res.status,200)
  db.exec('UPDATE map_reviewer_login SET until_ms=1');assert.equal((await call('task-map',null,cookie)).status,403)
+ assert.equal((await call('league')).status,401)
+ for(const [secret,allowed] of [[schnorr.utils.randomSecretKey(),false],[sk,true]]){
+  const challenge=await(await call('nostr/challenge',{},cookie)).json()
+  challenge.pubkey=Buffer.from(schnorr.getPublicKey(secret)).toString('hex')
+  challenge.id=createHash('sha256').update(JSON.stringify([0,challenge.pubkey,challenge.created_at,challenge.kind,challenge.tags,challenge.content])).digest('hex')
+  challenge.sig=Buffer.from(schnorr.sign(Buffer.from(challenge.id,'hex'),secret)).toString('hex')
+  assert.equal((await call('nostr/login',{event:challenge},cookie)).status,200)
+  assert.equal((await call('nostr/login',{event:challenge},cookie)).status,403)
+  assert.deepEqual(await(await call('nostr/status',null,cookie)).json(),{signedIn:true,taskMap:allowed})
+  assert.equal((await call('league',null,cookie)).status,200)
+  assert.equal((await call('task-map',null,cookie)).status,allowed?200:403)
+ }
  const out=await res.json()
  // Sorted by value, so the order says nothing about when or where from each task came.
  assert.deepEqual(out,{points:[[7.89,-72.5,'approved'],[10.48,-66.9,'approved'],[10.48,-66.9,'approved']]})

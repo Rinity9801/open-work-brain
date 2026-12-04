@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{
 ;(async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));try{for(const [name,engine] of Object.entries({webkit,chromium})){
  const executablePath=process.env[name.toUpperCase()+'_BIN'];const browser=await engine.launch({executablePath,headless:true})
  try{const ctx=await browser.newContext({viewport:{width:375,height:667},isMobile:true});const pg=await ctx.newPage();const errors=[];pg.on('pageerror',e=>errors.push(e.message))
- const url='http://127.0.0.1:'+server.address().port;await pg.goto(url+'/');await pg.getByRole('link',{name:'League',exact:true}).waitFor();assert.equal(await pg.getByText('Browse for now').count(),0)
+ const url='http://127.0.0.1:'+server.address().port;await pg.goto(url+'/');await pg.getByRole('link',{name:'Sign in with Nostr',exact:true}).waitFor();assert.equal(await pg.getByText('Browse for now').count(),0)
  assert.equal(await pg.getByRole('button',{name:'Replay demo'}).count(),0)
  await pg.goto(url+'/replay');await pg.waitForURL('**/#home');await pg.getByRole('heading',{name:'No paid jobs available'}).waitFor()
  for(const fragment of ['#demo','#practice-job']){await pg.goto(url+'/'+fragment);await pg.waitForURL('**/#home');await pg.getByRole('heading',{name:'No paid jobs available'}).waitFor()}
