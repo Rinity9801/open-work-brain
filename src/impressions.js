@@ -1,3 +1,4 @@
+import {readVideo,playVideo} from './impression-video.js'
 import {lockedDeposit} from './market-pay.js'
 import {reviewerKey} from './reviewer.js'
 export async function syncImpressions(env){
@@ -8,15 +9,22 @@ export async function impressions(req,env,{id,json,fail,body}){
  const db=env.DB,op=new URL(req.url).pathname.split('/')[3]||''
  const key=reviewerKey(env.CARACAS_REVIEWER_NPUB)
  const reviewer=!!(key&&id&&await db.prepare('SELECT 1 FROM reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,key,Date.now()).first())
+ if(req.method==='GET'&&op==='video'){
+  const ref=new URL(req.url).searchParams.get('id')
+  if(!reviewer||!ref||!await db.prepare("SELECT 1 FROM impression_answers WHERE id=? AND answer='video:v1'").bind(ref).first())fail(404,'Video unavailable.')
+  return playVideo(req,env.IMPRESSION_VIDEOS,ref)
+ }
  if(req.method==='POST'){
   if(!id)fail(401,'Start a session first.')
-  const x=await body(req,10000)
   if(op==='submit'){
    if(reviewer)fail(403,'The requester cannot submit.')
-   if(typeof x.text!=='string'||x.text.trim().length<5||x.text.trim().length>2000)fail(400,'Write a short first impression.')
-   try{await db.prepare('INSERT INTO impression_answers(id,worker,answer,at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),id,x.text.trim(),Date.now()).run()}catch(e){if(!/unique|no funded spots/i.test(String(e)+e.cause))throw e;fail(409,'You already responded or all funded spots are taken.')}
+   if(!await db.prepare("SELECT 1 FROM impression_deposit WHERE state='funded' AND NOT EXISTS(SELECT 1 FROM impression_answers WHERE worker=?) AND (SELECT count(*) FROM impression_answers WHERE state!='declined')<5").bind(id).first())fail(409,'No spot is available for this account.')
+   const {bytes,mime}=await readVideo(req,fail),ref=crypto.randomUUID()
+   await env.IMPRESSION_VIDEOS.put(ref,bytes,{httpMetadata:{contentType:mime}})
+   try{await db.prepare("INSERT INTO impression_answers(id,worker,answer,at) VALUES(?,?,'video:v1',?)").bind(ref,id,Date.now()).run()}catch(e){if(!/unique|no funded spots/i.test(String(e)+e.cause))throw e;await env.IMPRESSION_VIDEOS.delete(ref);fail(409,'You already responded or all funded spots are taken.')}
   }else if(op==='review'){
    if(!reviewer)fail(403,'Sign in as Leo to review.')
+   const x=await body(req,10000)
    if(!['accepted','declined'].includes(x.state)||typeof x.id!=='string')fail(400,'Invalid decision.')
    await db.prepare("UPDATE impression_answers SET state=? WHERE id=? AND state='pending' AND worker!=?").bind(x.state,x.id,id).run()
   }else fail(404,'Not found.')

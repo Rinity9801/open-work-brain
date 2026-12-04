@@ -151,11 +151,11 @@ async function deck(g){
   if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
   if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
  }
- {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Leo L. · Five written first impressions. '+(im.funded?im.remaining+' spots available.':'Opens after funding.')}]:[]),...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche por la libertad de los presos políticos',details:'Hasta 5 afiches por persona en Venezuela. US$1 por afiche aprobado, con una meta de '+campaign.count+' afiches ('+campaign.fundedCount+' financiados). Coloca un afiche por la libertad de los presos políticos.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
+ {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Leo L. · Five short video testimonials. '+(im.funded?im.remaining+' spots available.':'Opens after funding.')}]:[]),...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche por la libertad de los presos políticos',details:'Hasta 5 afiches por persona en Venezuela. US$1 por afiche aprobado, con una meta de '+campaign.count+' afiches ('+campaign.fundedCount+' financiados). Coloca un afiche por la libertad de los presos políticos.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
  show()
 }
-const impressionTitle='What would you like to do first on OpenWork?'
-const impressionCopy='Take a look around OpenWork, then tell us in two or three sentences which job you’d like to try or post first, and why. What excites you? What would you change?'
+const impressionTitle='Video testimonial: What would you like to do first on OpenWork?'
+const impressionCopy='Take a look around OpenWork, then record a short video telling us which job you’d like to try or post first, and why. What excites you? What would you change?'
 async function impressionPage(g,funding){
  head(funding?'Fund five first impressions':impressionTitle,'Posted by Leo L. · US$1 per response · 5 spots')
  const box=card();root.append(box)
@@ -167,14 +167,19 @@ async function impressionPage(g,funding){
  const canvas=el('canvas',undefined,'qr');canvas.setAttribute('aria-label','Lightning invoice for five testimonials')
  box.append(el('h2',sats(d.total)),canvas,actionLink('Open Lightning wallet','lightning:'+d.invoice),button('Copy invoice',async()=>{await navigator.clipboard.writeText(d.invoice)}));await (await import('/market-qr.js')).renderQR(canvas,d.invoice);return}
  const d=await api('impressions');if(!active(g))return
- box.append(el('p',impressionCopy),el('p','One response per person. Candid feedback earns the same US$1. If we feature your words, we’ll ask your permission and label them as a paid testimonial.'))
+ box.append(el('p',impressionCopy),el('p','One response per person. Candid feedback earns the same US$1. If we feature your video, we’ll ask your permission and label them as a paid testimonial.'))
  const msg=el('p');msg.setAttribute('role','status');box.append(msg)
- if(d.reviewer){for(const item of d.queue){const row=card();row.append(el('p',item.answer));for(const [label,state] of [['Approve and credit','accepted'],['Decline','declined']])row.append(button(label,async()=>{try{await api('impressions/review',{id:item.id,state});render()}catch(e){msg.textContent=errMsg(e)}}));box.append(row)}msg.textContent=d.queue.length?'Responses awaiting review':'No responses awaiting review.';return}
+ if(d.reviewer){for(const item of d.queue){const row=card();if(item.answer==='video:v1'){const v=el('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.className='campaign-video';v.src='/api/impressions/video?id='+encodeURIComponent(item.id);row.append(v)}else row.append(el('p',item.answer));for(const [label,state] of [['Approve and credit','accepted'],['Decline','declined']])row.append(button(label,async()=>{try{await api('impressions/review',{id:item.id,state});render()}catch(e){msg.textContent=errMsg(e)}}));box.append(row)}msg.textContent=d.queue.length?'Responses awaiting review':'No responses awaiting review.';return}
  if(d.mine){msg.textContent={pending:'Your response is with Leo for review.',accepted:'Approved. Your reward is in Earnings.',declined:'Your response was declined.'}[d.mine];return}
  if(!d.funded||!d.remaining){msg.textContent=d.funded?'All five spots are taken.':'Awaiting Leo’s prepayment. Submissions open after payment.';return}
  msg.textContent=d.remaining+' of 5 spots available'
- const label=el('label','Your first impression'),area=el('textarea');label.append(area);area.maxLength=2000
- const send=button('Submit first impression',async()=>{send.disabled=true;try{await session();await api('impressions/submit',{text:area.value});render()}catch(e){msg.textContent=errMsg(e);send.disabled=false}});box.append(label,send)
+ const pick=el('input');pick.type='file';pick.accept='video/mp4,video/quicktime,.mp4,.mov'
+ const cam=el('input');cam.type='file';cam.accept='video/*';cam.setAttribute('capture','user');cam.hidden=true;const record=button('Record a video',()=>cam.click());const label=el('label','Or choose an MP4 or MOV (up to 32 MiB)');label.append(pick)
+ const preview=el('video');preview.controls=true;preview.playsInline=true;preview.className='campaign-video';preview.hidden=true
+ let objectUrl,selected;stopPolling=()=>{if(objectUrl)URL.revokeObjectURL(objectUrl)}
+ const send=button('Submit video',async()=>{const f=selected;if(!f)return;send.disabled=true;pick.disabled=record.disabled=true;msg.textContent='Uploading your video…';try{await session();const r=await fetch('/api/impressions/submit',{method:'POST',body:f,credentials:'same-origin'});if(!r.ok)throw Error((await r.json()).error||'Upload failed. Try again.');render()}catch(e){msg.textContent=errMsg(e);send.disabled=false;pick.disabled=record.disabled=false}})
+ send.disabled=true;cam.onchange=pick.onchange=e=>{stopPolling();const f=selected=e.target.files[0];send.disabled=!f||f.size>32*1024*1024;preview.hidden=send.disabled;preview.removeAttribute('src');if(!send.disabled){objectUrl=URL.createObjectURL(f);preview.src=objectUrl;msg.textContent='Review your video, then tap Submit video.'}else msg.textContent=f?'Choose a smaller video (up to 32 MiB).':'Choose a video.'};box.append(record,cam,label,preview,send)
+
  }catch(e){if(active(g))errorRetry(box,e)}
 }
 
