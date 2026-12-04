@@ -95,8 +95,13 @@ for(const engine of kind){
   await page.locator('a[href="/league?from=planner-brief#signin"]').waitFor()
   assert.deepEqual(writes,[]);assert.equal(await page.locator('#guide-shelf').count(),0);await shot('guest')
   await page.locator('a[href="/league?from=planner-brief#signin"]').click();await page.locator('#guide-shelf').waitFor()
-  assert.equal(new URL(page.url()).hash,'#brief');assert.equal(await page.locator('[name=guideId]').count(),4)
-  const art=page.locator('#guide-shelf img');assert.equal(await art.count(),coverDir?2:0);assert.equal(await page.locator('#guide-shelf .guide-cover svg').count(),4)
+  assert.equal(new URL(page.url()).hash,'#brief');assert.deepEqual(await page.locator('[name=guideId]').evaluateAll(n=>n.map(x=>x.value)),Object.keys(ppst))
+  const art=page.locator('#guide-shelf img');assert.equal(await art.count(),coverDir?2:0);assert.equal(await page.locator('#guide-shelf .guide-cover svg').count(),2)
+  // PPST resources that are not handbooks are links under the shelf
+  const resources=page.locator('#guide-shelf .ppst-resources a')
+  assert.deepEqual(await resources.evaluateAll(n=>n.map(a=>a.href)),['https://liberator.global/','https://hesperides.edu.es/estudios/curso-universitario-en-la-liberacion-de-presos-politicos-es/','https://www.ppst.app/'+lang('en','es')])
+  assert(await resources.evaluateAll(n=>n.every(a=>a.target==='_blank'&&/noopener/.test(a.rel))))
+  assert.match(await page.locator('#ppst-resources-title').innerText(),lang(/PPST resources/i,/Recursos del PPST/i))
   if(coverDir){
    for(const [id,file] of Object.entries(ppst)){
     const img=page.locator('label').filter({has:page.locator('[name=guideId][value="'+id+'"]')}).locator('img')
@@ -131,6 +136,8 @@ for(const engine of kind){
   assert.equal(await f.locator('[name=budgetSats]').count(),1);assert.equal(await f.locator('[name=feeReserveSats]').count(),0)
   assert.match(await f.innerText(),/Cloudflare/);assert.match(await f.innerText(),/PDF/);assert(!(await f.locator('[name=hostedPlanning]').isChecked()))
   const goal=lang('Design and place 3 posters for our local book club.','Diseñar y colocar 3 carteles para nuestro club de lectura.')
+  // Posters are planned from Camino hacia la libertad, the shelf's poster handbook
+  await f.locator('input[value="wlc-2023-es"]').check()
   await f.locator('[name=goal]').fill(goal);await f.locator('[name=budgetSats]').fill('20000')
   const [d,create]=await send(f.locator('[type=submit]'),'/campaigns');assert(!create.hostedPlanning);assert(d.plan.tasks.length>=2);assert(d.economics.fits);assert.deepEqual(d.handoffs,[])
   await shot('proposal');await page.locator('#plan-revision summary').click()
@@ -147,7 +154,7 @@ for(const engine of kind){
   const same=await context(sk,'en-US'),s=await same.newPage();await s.goto(site+'/planner');await s.getByRole('link',{name:'Sign in with Nostr'}).click();await s.locator('[data-action=open]').first().click();await s.locator('.budget-overview').waitFor();assert.match(await s.locator('main').innerText(),/Approved privately/);await same.close()
   if(mobile){await page.setViewportSize({width:320,height:740});await page.goto(site+'/#post');await trigger().click();await shot('320-menu')}
   assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);assert(!writes.some(p=>/invoice|publish|handoff|wallet|deposit/.test(p)))
-  console.log(engine,width,'PASS. Two-item header on board/account/league/map/jobs admin; real signed return; four jackets; template generation; consented revision; one-click private approval; no public jobs; cross-account denial; same-key fresh session; no external requests or page errors.')
+  console.log(engine,width,'PASS. Two-item header on board/account/league/map/jobs admin; real signed return; two PPST jackets and links; template generation; consented revision; one-click private approval; no public jobs; cross-account denial; same-key fresh session; no external requests or page errors.')
  }catch(e){if(dir){await page.screenshot({path:resolve(dir,engine+'-failure.png')});console.log((await page.locator('body').innerText()).slice(0,1400),'\nREQUESTS',writes,'ERRORS',errors)}throw e}
  finally{await browser.close();await new Promise(ok=>server.close(ok));sql.close()}
 }

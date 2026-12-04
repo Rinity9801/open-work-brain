@@ -47,6 +47,9 @@ function privateAllowed(env, id) {
 // Exact publisher editions, independent of the organizer’s interface language.
 const publisherCovers=new Map([[WLC_ID,'camino-es.jpg'],['wlc-after-liberation-en','after-en.jpg']]);
 export const publisherCoverFile=id=>publisherCovers.get(id);
+// The hosted shelf shows only the two PPST handbooks. Other catalogue guides stay
+// readable (shelf:false), so campaigns already planned with them still open.
+const ppstShelf=new Set([WLC_ID,'wlc-after-liberation-en']);
 function publicGuide(g, metadata=null, hostedCovers=false) {
   const file=publisherCoverFile(g.id);
   return {...g, ...(file?{publisherCoverSource:'https://www.ppst.app/recursos/'+file}:{}),
@@ -63,7 +66,8 @@ export async function listGuides(env={}, owner){
     const primary={...wlc, description:{en:'Campaign planning and public communication, with page references to the Spanish handbook.',es:'Planificación y comunicación de campañas, con referencias a la edición en español.'}};
     return [primary,...shelfEditions,sample].map(g=>publicGuide({
       ...g, private:false, version:g.version||g.sha256.slice(0,12),
-      rights:g.id===SAMPLE_ID?sample.rights:'Original OpenWork notes with references to the publisher’s edition.'
+      rights:g.id===SAMPLE_ID?sample.rights:'Original OpenWork notes with references to the publisher’s edition.',
+      ...(ppstShelf.has(g.id)?{}:{shelf:false})
     },null,env.PLANNER_PPST_COVERS==='1'&&!!env.IMPRESSION_VIDEOS));
   }
   const allow=privateAllowed(env,id);
