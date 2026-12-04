@@ -83,6 +83,7 @@ test('actual cryptographic mock issuance funds 50 independent dollar credits, no
  assert.ok(cap()>65325);assert.equal(d.prepare('SELECT fees FROM wallet_pool').get().fees,180+11520-1)
  assert.equal(d.prepare('SELECT count(*) n FROM wallet_payouts').get().n,1)
  const results=await completedPosters(db);assert.equal(results.length,50);assert.equal(results.filter(r=>r.status==='paid').length,1);assert.equal(results.find(r=>r.status==='paid').sats,1280)
+ assert.equal(results.reduce((sum,r)=>sum+r.withdrawnSats,0),1280)
 
 })
 test('campaign invoice never reaches the caller if historical rewards and fees leave insufficient room',async()=>{

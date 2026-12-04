@@ -17,15 +17,19 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
   if(p.endsWith('/session'))return j({});
   if(p.endsWith('/room-claim'))return j({holdUntil:Date.now()+900000});
   if(p.endsWith('/room-photo')){const x=r.request().postDataJSON();assert(x.jpeg&&x.aiConsent&&x.accuracy===4);return j({credited:true,earnedSats:1900})}
-  if(p.endsWith('/dashboard'))return auth?j({posters:[{lat:10.5,lng:-66.9,sats:1900,status:'paid'},{lat:9.5,lng:-69.5,sats:1900,status:'credited'}]}):r.fulfill({status:403,json:{error:'Private dashboard.'}});
+  if(p.endsWith('/dashboard'))return auth?j({
+   summary:{goal:250,funded:250,claimed:2,seatCap:51,seatsRemaining:49,placementsRemaining:248,submitted:2,counts:{checking:0,review:0,pass:0,approved:2,rejected:0},autoApprove:true,creditedSats:3800,withdrawnSats:1900,fullyWithdrawn:1,partlyWithdrawn:0,unitSats:1900,canFundRoom:true},
+   activity:{page:1,pageSize:30,filter:'all',total:2,rows:[{id:tid,status:'approved',approvalSource:'automatic',uploaded:Date.now()},{id:pid,status:'approved',uploaded:Date.now()}]},
+   posters:[{id:tid,lat:10.5,lng:-66.9,sats:1900,withdrawnSats:1900,status:'paid'},{id:pid,lat:9.5,lng:-69.5,sats:1900,withdrawnSats:0,status:'credited'}]
+  }):r.fulfill({status:403,json:{error:'Private dashboard.'}});
   return r.fulfill({status:404,json:{error:'Missing fixture'}})
  });
  await page.goto(origin+'/#room-screen');await page.getByText('25 available · 0 of 25 credited').waitFor();
  await page.addScriptTag({url:origin+'/vendor/jsqr/jsQR.js'});const decoded=await page.evaluate(()=>{const c=document.querySelector('.room-qr');return jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height).data});assert.equal(decoded,origin+'/#room');assert.deepEqual(posts,[]);
  await page.goto(decoded);await page.getByText('When your phone asks for your location, tap Allow.').waitFor();await page.getByRole('button',{name:'Cambiar a español'}).click();await page.getByText('Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.').waitFor();await page.getByRole('button',{name:'Switch to English'}).click();assert.deepEqual(posts,[]);
  await page.getByRole('button',{name:'Open camera'}).click();await page.getByRole('button',{name:'Take photo'}).waitFor();await page.waitForFunction(()=>document.querySelector('video')?.videoWidth>0);await page.getByRole('button',{name:'Take photo'}).click();await page.getByRole('button',{name:'Send photo for review'}).click();await page.getByText('1900 sats are available in Earnings.').waitFor();assert.equal(posts.filter(p=>p.endsWith('/room-photo')).length,1);
- await page.goto(origin+'/#poster-dashboard');await page.getByText('2 completed · 1 paid by Lightning').waitFor();assert.equal(await page.locator('ol li').count(),2);await page.getByRole('button',{name:'Map',exact:true}).click();await page.locator('.poster-paid').waitFor();assert.equal(await page.locator('.poster-credited').count(),1);
+ await page.goto(origin+'/#poster-dashboard');await page.getByText('AI auto-approval on',{exact:true}).waitFor();assert.equal(await page.locator('.campaign-activity li').count(),2);await page.getByRole('button',{name:'Map',exact:true}).click();await page.locator('.poster-paid').waitFor();assert.equal(await page.locator('.poster-credited').count(),1);
  if(process.env.REHEARSAL_SCREEN&&name==='chromium'){await page.setViewportSize({width:1060,height:850});await page.evaluate(()=>{const cue=document.createElement('p');cue.textContent='LOCAL REHEARSAL · SAMPLE DATA';document.querySelector('main').prepend(cue)});await page.screenshot({path:process.env.REHEARSAL_SCREEN})}
- auth=false;await page.reload();await page.getByText('Private dashboard.').waitFor();assert.equal(await page.locator('.poster-paid,ol li').count(),0);assert.deepEqual(errors,[]);console.log(name+' passed room QR, bilingual permission guidance, capture, receipt, list, map, and requester-only dashboard checks.')
+ auth=false;await page.reload();await page.getByText('Private dashboard.').waitFor();assert.equal(await page.locator('.poster-paid,.campaign-activity li').count(),0);assert.deepEqual(errors,[]);console.log(name+' passed room QR, bilingual permission guidance, capture, receipt, list, map, and requester-only dashboard checks.')
  }finally{await b.close()}}
  }finally{server.closeAllConnections();server.close()}})().catch(e=>{console.error(e);process.exit(1)})

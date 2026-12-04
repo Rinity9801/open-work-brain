@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
-import {caracas} from '../src/caracas.js'
+import {caracas,cleanCaracas} from '../src/caracas.js'
 import {createHash} from 'node:crypto'
 import {league} from '../src/league.js'
 const board=async(env,id)=>(await league(new Request('https://local.test/api/league'),env,{id,json:o=>Response.json(o),fail:(status,m)=>{throw Object.assign(Error(m),{status})}})).json()
@@ -54,6 +54,63 @@ test('Caracas campaign requires funding, venue, visual pass and requester review
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,1);assert.equal(raw.prepare("SELECT amount FROM submissions WHERE worker='worker' AND state='accepted'").get().amount,2000)
  const lg=await board(env,'worker');assert.equal(lg.me.xp,10);assert.deepEqual(lg.rows.map(r=>[r.name,r.xp]),[['You',10]])
 })
+test('Passing proofs auto-credit once, while unclear and rejected photos stay uncredited',async()=>{
+ const {send,fund,raw,key,env}=setup();
+ env.CARACAS_AUTO_APPROVE='1';env.LIVE_PAYMENTS='on';
+ await send('owner','leo',{key});fund();await send('claim','worker',{});
+ const photo={aiConsent:true,jpeg:frame(0),takenAt:Date.now(),lat:10.49,lng:-66.89,accuracy:5};
+ const r=await send('placement','worker',photo);
+ assert.equal(r.status,201);
+ const {id}=await r.json();
+ assert.equal((await send('placement','worker',photo)).status,200);
+ for(const [i,verdict] of [[1,'review'],[2,'reject']]){
+  assert.equal((await send('placement','worker',{...photo,lat:10.49+i*.002,jpeg:frame(i)},verdict)).status,201);
+ }
+ assert.equal((await send('review','leo',{id,decision:'accept'})).status,200);
+ await cleanCaracas(env);
+ const worker=await (await send('','worker')).json();
+ assert.equal(worker.approved,1);
+ assert.deepEqual(worker.mine.map(r=>r.status).sort(),['approved','rejected','review']);
+ assert.equal(worker.mine.find(row=>row.id===id).earnedSats,2000);
+ assert.equal(raw.prepare('SELECT count(*) AS n FROM campaign_credit').get().n,1);
+ assert.equal(raw.prepare('SELECT approval_source AS source FROM caracas_captures WHERE id=?').get(id).source,'automatic');
+ assert.equal((await send('dashboard','worker')).status,403);
+ const detail=await (await send('dashboard?filter=review','leo')).json();
+ assert.equal(detail.summary.claimed,1);
+ assert.equal(detail.summary.funded,50);
+ assert.equal(detail.summary.submitted,3);
+ assert.equal(detail.summary.creditedSats,2000);
+ assert.equal(detail.summary.withdrawnSats,0);
+ assert.equal(detail.summary.autoApprove,true);
+ assert.equal(detail.activity.total,1);
+ assert.equal(detail.activity.rows[0].status,'review');
+ assert.equal(detail.activity.rows[0].hasPhoto,true);
+ assert.ok(!('worker' in detail.activity.rows[0]));
+ assert.ok(!('lat' in detail.activity.rows[0]));
+ assert.equal((await send('dashboard?filter=unknown','leo')).status,400);
+});
+
+test('Auto-approval recovers passed proofs after credit failure and honors the payout pause',async()=>{
+ const {send,fund,raw,env}=setup();
+ env.CARACAS_AUTO_APPROVE='1';env.LIVE_PAYMENTS='off';
+ fund();await send('claim','worker',{});
+ const photo={aiConsent:true,jpeg:frame(0),takenAt:Date.now(),lat:10.49,lng:-66.89,accuracy:5};
+ const {id}=await(await send('placement','worker',photo)).json();
+ const state=()=>raw.prepare('SELECT state FROM caracas_captures WHERE id=?').get(id).state;
+ assert.equal(state(),'pass');
+ await cleanCaracas(env);
+ assert.equal(state(),'pass');
+ env.LIVE_PAYMENTS='on';
+ raw.exec("CREATE TRIGGER test_credit_failure BEFORE INSERT ON campaign_credit BEGIN SELECT RAISE(ABORT,'test failure'); END;");
+ await cleanCaracas(env);
+ assert.equal(state(),'pass');
+ assert.equal(raw.prepare('SELECT count(*) AS n FROM campaign_credit').get().n,0);
+ raw.exec('DROP TRIGGER test_credit_failure');
+ await cleanCaracas(env);await cleanCaracas(env);
+ assert.equal(state(),'approved');
+ assert.equal(raw.prepare('SELECT count(*) AS n FROM campaign_credit').get().n,1);
+});
+
 test('An unfunded venue never accepts photos or offers practice',async()=>{
  const {send,raw}=setup()
  const pin={lat:37.8,lng:-122.4};raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)

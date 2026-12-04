@@ -45,6 +45,7 @@ export async function completedPosters(db){
  return (await q(db,`WITH ledger AS (SELECT id,worker,amount,SUM(amount) OVER(PARTITION BY worker ORDER BY coalesce(reviewed,stamp),rowid ROWS UNBOUNDED PRECEDING) AS through FROM submissions WHERE state='accepted'),
  settled AS (SELECT worker,sum(amount) AS paid FROM wallet_payouts WHERE state='paid' GROUP BY worker)
  SELECT k.capture AS id,k.at,l.amount AS sats,m.lat,m.lng,
+ MAX(0,MIN(l.amount,COALESCE(s.paid,0)-(l.through-l.amount))) AS withdrawnSats,
  CASE WHEN coalesce(s.paid,0)>=l.through THEN 'paid' WHEN coalesce(s.paid,0)>l.through-l.amount THEN 'partial' ELSE 'credited' END AS status
  FROM campaign_credit k JOIN ledger l ON l.id='campaign:'||k.capture LEFT JOIN settled s ON s.worker=k.worker LEFT JOIN poster_map_cells m ON m.capture=k.capture ORDER BY k.at DESC,k.capture`).all()).results
 }

@@ -254,6 +254,44 @@ Open Earnings to withdraw|Abre Ganancias para retirar
 Show audience QR|Mostrar el QR al público
 List|Lista
 Map|Mapa
+Poster campaign dashboard|Panel de la campaña de afiches
+Open reviewer sign-in|Iniciar sesión como revisor
+Sign in as the campaign reviewer to open this dashboard.|Inicia sesión como revisor de la campaña para abrir este panel.
+Open campaign dashboard|Abrir panel de la campaña
+AI auto-approval on|Aprobación automática con IA activada
+Reviewer approval|Aprobación del revisor
+Review and sharing|Revisión y publicación
+Funded placements|Afiches financiados
+Participant slots|Cupos para participantes
+Photos submitted|Fotos enviadas
+Approved posters|Afiches aprobados
+{n} available|{n} disponibles
+{n} available · {n} target|{n} disponibles · meta de {n}
+{n} fully withdrawn|{n} con retiro completo
+{n} partially withdrawn|{n} con retiro parcial
+{n} sats per approved poster|{n} sats por afiche aprobado
+Withdrawn over Lightning|Retirados por Lightning
+Credited to Earnings|Acreditado en Ganancias
+Paid by Lightning|Pagado por Lightning
+Partially withdrawn|Retiro parcial
+Filter submissions|Filtrar envíos
+Caracas time|Hora de Caracas
+All submissions|Todos los envíos
+Checking photo|Verificando foto
+Needs review|Requiere revisión
+Waiting for credit|Crédito pendiente
+Ready for approval|Listo para aprobar
+Approved by AI|Aprobada por IA
+Approved by reviewer|Aprobada por el revisor
+View proof photo|Ver foto del afiche
+Placement photo|Foto del afiche
+No submissions in this view.|No hay envíos en esta vista.
+Submissions|Envíos
+Refresh|Actualizar
+Green glow shows a settled Lightning payment. Gray shows a credit awaiting full withdrawal. Poster locations are approximate.|El brillo verde indica un pago por Lightning. El gris indica un crédito pendiente de retiro completo. Las ubicaciones son aproximadas.
+No approved posters with a map location yet.|Aún no hay afiches aprobados con ubicación en el mapa.
+AI-verified photo · credit pending|Foto verificada con IA · crédito pendiente
+Placement approved. Your reward is in Earnings.|Colocación aprobada. Tu recompensa está en Ganancias.
 View job|Ver trabajo
 No completed Venezuela posters yet. Room photos are counted separately.|Aún no hay afiches completados en Venezuela. Las fotos de la sala se cuentan por separado.
 {n} completed · {n} paid by Lightning|{n} completados · {n} pagados por Lightning

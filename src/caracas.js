@@ -1,7 +1,8 @@
 import {privateVenuePhoto} from './private-venue.js'
 import {thumbnail} from './poster-thumb.js'
 import {reviewerKey,reviewerLogin} from './reviewer.js'
-import {roomWork,roomStatus,roomFunding,completedPosters} from './room.js'
+import {roomWork,roomStatus,roomFunding} from './room.js'
+import {campaignDashboard} from './caracas-admin.js'
 import {demoFundingState,demoCheckout,demoCredit} from './demo-pay.js'
 import {posterConfig,readPosterCapture,verifyPosterCapture} from './posters.js'
 import {locationResult} from '../public/venue.js'
@@ -15,14 +16,26 @@ function stmt(db,q,...v){const s=db.prepare(q);return v.length?s.bind(...v):s}
 const list=async(db,q,...v)=>(await stmt(db,q,...v).all()).results
 const job=db=>stmt(db,'SELECT * FROM caracas_job WHERE id=1').first()
 const one=(db,q,...v)=>stmt(db,q,...v).first()
-async function inspect(env,id,judge=judgePoster){
+const autoApprove=env=>env.CARACAS_AUTO_APPROVE==='1'&&env.CAMPAIGN_ENABLED==='1'&&env.LIVE_PAYMENTS==='on'
+function approvePlacement(db,id,source,credit=campaignCredit){
+ return db.batch([
+  stmt(db,"UPDATE caracas_captures SET state='approved',approval_source=? WHERE id=? AND state='pass'",source,id),
+  credit(db,id)
+ ])
+}
+async function autoCredit(db,id,credit){
+ try{await approvePlacement(db,id,'automatic',credit)}
+ catch{console.warn('Campaign poster credit deferred.')}
+}
+async function inspect(env,id,judge=judgePoster,credit=campaignCredit){
  const d=env.DB,now=Date.now()
  const lock=await stmt(d,"UPDATE caracas_captures SET state='checking',checked=?,tries=tries+1 WHERE id=? AND tries<3 AND (state='review' OR (state='checking' AND checked<=?)) RETURNING jpeg,tries",now,id,now-120000).first()
  if(!lock)return
  let result;try{result=await judge(env,new Uint8Array(lock.jpeg))}catch{}
  const state=result?.status==='pass'?'pass':result?.status==='reject'?'rejected':'review'
  const reason=String(result?.reason||'La verificación no fue concluyente.').slice(0,250)
- await stmt(d,"UPDATE caracas_captures SET state=?,reason=?,model=?,jpeg=CASE WHEN ?='rejected' THEN NULL ELSE jpeg END,lat=CASE WHEN ?='rejected' THEN NULL ELSE lat END,lng=CASE WHEN ?='rejected' THEN NULL ELSE lng END WHERE id=? AND state='checking' AND tries=?",state,reason,String(result?.model||'').slice(0,120),state,state,state,id,lock.tries).run()
+ const updated=await stmt(d,"UPDATE caracas_captures SET state=?,reason=?,model=?,jpeg=CASE WHEN ?='rejected' THEN NULL ELSE jpeg END,lat=CASE WHEN ?='rejected' THEN NULL ELSE lat END,lng=CASE WHEN ?='rejected' THEN NULL ELSE lng END WHERE id=? AND state='checking' AND tries=?",state,reason,String(result?.model||'').slice(0,120),state,state,state,id,lock.tries).run()
+ if(state==='pass'&&updated.meta.changes&&autoApprove(env))await autoCredit(d,id,credit)
 }
 export async function caracas(req,env,c,svc={}){
  const db=env.DB,{id,fail,json,body,hash}=c,funds=svc.fundingState||fundingState,checkout=svc.checkout||campaignCheckout,credit=svc.credit||campaignCredit
@@ -42,7 +55,7 @@ export async function caracas(req,env,c,svc={}){
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
   const venueOpen=f.status==='funded'&&!await one(db,'SELECT 1 FROM demo_credit LIMIT 1')
   const lease=venueOpen?await one(db,'SELECT worker,created FROM caracas_demo_seat WHERE id=1 AND created>?',now-holdMs):null
-  const t=await tester();return {...(t?{privateTestsRemaining:t.funded?10-t.used:0}:{}),venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatCap:row.seat_cap,seatsRemaining:Math.max(0,row.seat_cap-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,reviewer,nostrReview:!!npub,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:reviewer?await entries(true):[]}
+  const t=await tester();return {...(t?{privateTestsRemaining:t.funded?10-t.used:0}:{}),venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),autoApprove:autoApprove(env),seatCap:row.seat_cap,seatsRemaining:Math.max(0,row.seat_cap-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,reviewer,nostrReview:!!npub,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:reviewer?await entries(true):[]}
  }
  if(op==='gallery'&&req.method==='GET'){
   if(pid){if(!uuid.test(pid))fail(404,'Not found.');const r=await one(db,"SELECT g.thumb FROM poster_gallery g JOIN caracas_captures c ON c.id=g.capture WHERE g.public_id=? AND c.gallery_ok=1 AND c.state='approved' AND c.jpeg IS NOT NULL",pid);if(!r)fail(404,'Not found.');return new Response(new Uint8Array(r.thumb),{headers:{'content-type':'image/png','cache-control':'no-store','x-content-type-options':'nosniff'}})}
@@ -50,7 +63,14 @@ export async function caracas(req,env,c,svc={}){
   return json({approved:count.n,photos:(await list(db,"SELECT g.public_id FROM poster_gallery g JOIN caracas_captures c ON c.id=g.capture WHERE c.gallery_ok=1 AND c.state='approved' AND c.jpeg IS NOT NULL ORDER BY g.rowid DESC LIMIT 12")).map(r=>r.public_id)})
  }
  if(op==='room'&&req.method==='GET')return json(await roomStatus(db,id))
- if(op==='dashboard'&&req.method==='GET'){if(!reviewer)fail(403,'Open the requester dashboard in the browser linked to this job.');return json({posters:await completedPosters(db)})}
+ if(op==='dashboard'&&req.method==='GET'){
+  if(!reviewer)fail(403,'Sign in as the campaign reviewer to open this dashboard.')
+  const f=await readfund()
+  return json(await campaignDashboard(db,new URL(req.url).searchParams,{
+   funded:capacity(f),seatCap:row.seat_cap,goal:row.poster_goal,unitSats:f.unitSats,
+   autoApprove:autoApprove(env),canFundRoom:owner
+  },fail))
+ }
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){
   if(!id||!uuid.test(pid||''))fail(404,'Not found.')
@@ -174,7 +194,7 @@ export async function caracas(req,env,c,svc={}){
    verifyPosterCapture(rule,x,seen,{now,opens:member.joined,closes:Number.MAX_SAFE_INTEGER},fail)
    if(!insideVenezuela(x.lat,x.lng,x.accuracy))fail(422,'La ubicación no está dentro de Venezuela.')
    const changed=await stmt(db,"INSERT OR IGNORE INTO caracas_captures(id,worker,state,lat,lng,accuracy,taken,uploaded,jpeg,digest,ai_consent,gallery_ok) SELECT ?,?,'checking',?,?,?,?,?,?,?,1,? WHERE (SELECT revision FROM caracas_job WHERE id=1)=? AND (SELECT count(*) FROM caracas_captures WHERE uploaded>? AND worker=?)<70 AND (SELECT count(*) FROM caracas_captures WHERE uploaded>?)<250",cid,id,x.lat,x.lng,x.accuracy,x.takenAt,now,bytes.buffer,digest,Number(x.shareThumbnail===true),revision,now-day,id,now-day).run()
-   if(changed.meta.changes){const check=inspect(env,cid,svc.judge);if(c.wait)c.wait(check);else await check;return json({id:cid},201)}
+   if(changed.meta.changes){const check=inspect(env,cid,svc.judge,credit);if(c.wait)c.wait(check);else await check;return json({id:cid},201)}
   }fail(409,'Espera antes de volver a enviar. Revisa tus entregas.')
  }
  const x=await body(req,550);if(!uuid.test(x.id||''))fail(400,'Selecciona una entrega.')
@@ -192,19 +212,23 @@ export async function caracas(req,env,c,svc={}){
  if(op==='retry'){
   if(entry.tries>=3||!['checking','review'].includes(entry.state))fail(409,'No se puede repetir esta verificación. Solicita una nueva toma.')
   if(entry.checked>now-15000)fail(429,'Espera unos segundos antes de reintentar.')
-  await inspect(env,entry.id,svc.judge);return json({ok:true})
+  await inspect(env,entry.id,svc.judge,credit);return json({ok:true})
  }
  if(x.decision==='reject'){
   const r=await stmt(db,"UPDATE caracas_captures SET state='rejected',reason='El solicitante pidió otra foto.',jpeg=NULL,lat=NULL,lng=NULL WHERE id=? AND state IN ('checking','review','pass')",entry.id).run()
   if(!r.meta.changes&&entry.state!=='rejected')fail(409,'Esa entrega ya está finalizada.');return json({ok:true})
  }
  if(x.decision!=='accept'||!['pass','approved'].includes(entry.state))fail(409,'La aprobación requiere GPS válido y una verificación visual satisfactoria.')
- if(entry.state!=='approved')await db.batch([stmt(db,"UPDATE caracas_captures SET state='approved' WHERE id=? AND state='pass'",entry.id),credit(db,entry.id)])
+ if(entry.state!=='approved')await approvePlacement(db,entry.id,'reviewer',credit)
  return json({ok:true})
 }
 export async function cleanCaracas(env){
  const db=env.DB,now=Date.now()
  await stmt(db,"UPDATE caracas_captures SET state='rejected',reason='Plazo de revisión vencido.',jpeg=NULL,lat=NULL,lng=NULL WHERE state IN ('checking','review','pass') AND uploaded<?",now-14*day).run()
+ if(autoApprove(env)){
+  const ready=await list(db,"SELECT id FROM caracas_captures WHERE state='pass' ORDER BY uploaded,id LIMIT 24")
+  for(const {id} of ready)await autoCredit(db,id)
+ }
  await stmt(db,'DELETE FROM caracas_demo_usage WHERE until_ms<?',now).run()
  // Keep location only as long as needed to prevent duplicate spots in the open campaign.
  await stmt(db,"UPDATE caracas_captures SET jpeg=NULL WHERE jpeg IS NOT NULL AND state='approved' AND checked<?",now-14*day).run()
