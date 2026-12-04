@@ -52,9 +52,9 @@ export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new 
  const bundle=id==='venue-caracas-60-v1'
  const tester=id==='private-venue-ten-v1'
  const impression=id==='leo-impressions-v1'
- const extra=id==='venezuela-final-100';
- const room=id==='room-posters-25-v1',split=room||bundle||extra||impression||tester,groupsFor=(impression||tester)?((amount,u)=>{must(Number.isSafeInteger(u)&&u>0&&amount===(tester?10:5)*u,'Wrong testimonial funding');const one=[];for(let n=u,d=1;n;n=Math.floor(n/2),d*=2)if(n%2)one.push([d,tester?'tester:rewards':'impression:rewards']);return Array.from({length:tester?10:5},()=>one).flat()}):extra?((amount,u)=>{must(amount===100*u,'Wrong top-up');return [...campaignDenoms(50*u,u),...campaignDenoms(50*u,u)].map(n=>[n,'final:posters'])}):room?roomOutputs:bundleOutputs
- const table=tester?'tester_deposit':impression?'impression_deposit':extra?'poster_topup':room?'room_deposits':bundle?'bundle_deposits':'market_deposits'
+ const extra250=id==='venezuela-next-100',extra=extra250||id==='venezuela-final-100';
+ const room=id==='room-posters-25-v1',split=room||bundle||extra||impression||tester,groupsFor=(impression||tester)?((amount,u)=>{must(Number.isSafeInteger(u)&&u>0&&amount===(tester?10:5)*u,'Wrong testimonial funding');const one=[];for(let n=u,d=1;n;n=Math.floor(n/2),d*=2)if(n%2)one.push([d,tester?'tester:rewards':'impression:rewards']);return Array.from({length:tester?10:5},()=>one).flat()}):extra?((amount,u)=>{must(amount===100*u,'Wrong top-up');return [...campaignDenoms(50*u,u),...campaignDenoms(50*u,u)].map(n=>[n,extra250?'extra250:posters':'final:posters'])}):room?roomOutputs:bundleOutputs
+ const table=tester?'tester_deposit':impression?'impression_deposit':extra250?'poster_250':extra?'poster_topup':room?'room_deposits':bundle?'bundle_deposits':'market_deposits'
  const db=env.DB,origin=(room?'room:':bundle?'bundle:':'market:')+id,qLabel=origin+':quote:'+amount,oLabel=origin+':outputs:'+amount
  const read=()=>db.prepare(`SELECT * FROM ${table} WHERE task=?`).bind(id).first()
  let row=await read()

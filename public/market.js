@@ -165,7 +165,7 @@ async function deck(g){
    const c=card();c.classList.add('swipe-card');
    const row=el('div',undefined,'row');row.append(el('span',job.im&&!job.funded?'AWAITING FUNDING':'PREPAID JOB','kicker'),el('span',job.im?'US$1 per response':job.campaign?'US$1 per placement':sats(job.reward),'reward'));c.append(row);
    const jobText=(job.campaign||job.im)?el:original;const title=jobText('h2',job.title);title.tabIndex=-1;c.append(title,jobText('p',job.details,'deck-detail'));
-   if(job.campaign){c.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All 50 spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of 50 spots available':'Up to 50 workers','state'),campaignVideo())}
+   if(job.campaign){c.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of '+(job.seatCap||50)+' spots available':'Up to 50 workers','state'),campaignVideo())}
    c.append(a('Details and attachments',job.im?'#first-impressions':job.campaign?'#caracas-posters':openTask(job.id),'small-link'));
    const stack=el('div',undefined,'job-stack'),cue=el('div',undefined,'swipe-cue');
    cue.append(el('span','← Swipe to pass'),el('span',job.im||job.campaign?'Swipe to view →':'Swipe to accept →'));
@@ -189,7 +189,7 @@ async function deck(g){
   if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
   if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
  }
- {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche por la libertad de los presos políticos',details:'La meta es pegar hasta 250 afiches en Venezuela antes de la 1:00 p. m., hora de Caracas. Máximo cinco por persona.'}]:[]),...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Five paid video spots. Tell us how you completed the job and got paid from your phone.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
+ {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,seatCap:campaign.seatCap,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche por la libertad de los presos políticos',details:'La meta es pegar hasta 250 afiches en Venezuela antes de la 1:00 p. m., hora de Caracas. Máximo cinco por persona.'}]:[]),...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Five paid video spots. Tell us how you completed the job and got paid from your phone.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
  show()
 }
 const impressionTitle='Task 2 · Record a video testimonial'

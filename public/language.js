@@ -1,5 +1,9 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `OpenWork prototype|Prototipo de OpenWork
+const pairs = `{n} of {n} participant spots available.|{n} de {n} cupos disponibles para participantes.
+{n} of {n} spots available|{n} de {n} cupos disponibles
+All spots are taken|Todos los cupos están ocupados
+All participant spots are taken.|Todos los cupos están ocupados.
+OpenWork prototype|Prototipo de OpenWork
 The goal is to put up 250 posters across Venezuela by 1:00 p.m. Caracas time. Up to five per person.|La meta es pegar hasta 250 afiches en Venezuela antes de la 1:00 p. m., hora de Caracas. Máximo cinco por persona.
 Task 1 · Make and put up a poster|Tarea 1 · Haz y pega un afiche
 Watch Leo’s video above.|Mira el video explicativo de Leo que aparece arriba.

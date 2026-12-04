@@ -126,7 +126,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   const used=d.myPlacementsUsed??(d.mine||[]).filter(r=>r.status!=='rejected').length;
   const about=card(),approved=Number(d.approved)||0,count=d.count;
   about.append(n('p',d.requester||'Leo L.','kicker'),n('p','La meta es pegar hasta 250 afiches en Venezuela antes de la 1:00 p. m., hora de Caracas. Máximo cinco por persona.'),n('p','Afiches financiados: '+d.fundedCount+'. Aprobados: '+approved+'.','state'));
-  if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Los 50 cupos están ocupados.':d.seatsRemaining+' de 50 cupos disponibles para participantes.','state'));
+  if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Todos los cupos están ocupados.':d.seatsRemaining+' de '+(d.seatCap||50)+' cupos disponibles para participantes.','state'));
   if(!ownerMode&&!venue&&(d.privateTestsRemaining>0||(!d.claimed&&published&&d.seatsRemaining!==0&&d.placementsRemaining!==0)||(d.venueOpen&&(!d.claimed||d.placementsRemaining===0||used>=5)))){
    const accept=btn('Aceptar trabajo',()=>safe(async()=>{
     accept.disabled=true;accept.textContent='Comprobando ubicación…'

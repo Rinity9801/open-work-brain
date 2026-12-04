@@ -42,7 +42,7 @@ export async function caracas(req,env,c,svc={}){
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
   const venueOpen=f.status==='funded'&&!await one(db,'SELECT 1 FROM demo_credit LIMIT 1')
   const lease=venueOpen?await one(db,'SELECT worker,created FROM caracas_demo_seat WHERE id=1 AND created>?',now-holdMs):null
-  const t=await tester();return {...(t?{privateTestsRemaining:t.funded?10-t.used:0}:{}),venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,reviewer,nostrReview:!!npub,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:reviewer?await entries(true):[]}
+  const t=await tester();return {...(t?{privateTestsRemaining:t.funded?10-t.used:0}:{}),venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatCap:row.seat_cap,seatsRemaining:Math.max(0,row.seat_cap-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,reviewer,nostrReview:!!npub,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:reviewer?await entries(true):[]}
  }
  if(op==='gallery'&&req.method==='GET'){
   if(pid){if(!uuid.test(pid))fail(404,'Not found.');const r=await one(db,"SELECT g.thumb FROM poster_gallery g JOIN caracas_captures c ON c.id=g.capture WHERE g.public_id=? AND c.gallery_ok=1 AND c.state='approved' AND c.jpeg IS NOT NULL",pid);if(!r)fail(404,'Not found.');return new Response(new Uint8Array(r.thumb),{headers:{'content-type':'image/png','cache-control':'no-store','x-content-type-options':'nosniff'}})}
@@ -157,7 +157,7 @@ export async function caracas(req,env,c,svc={}){
   if(member)return json({claimed:true})
   if((await one(db,"SELECT count(*) n FROM caracas_captures WHERE state!='rejected'")).n>=capacity(f))fail(409,'Por ahora no hay más afiches financiados.')
   await stmt(db,'INSERT OR IGNORE INTO caracas_members(worker,joined) VALUES(?,?)',id,now).run()
-  if(!await one(db,'SELECT joined FROM caracas_members WHERE worker=?',id))fail(409,'Ya se ocuparon los 50 cupos.')
+  if(!await one(db,'SELECT joined FROM caracas_members WHERE worker=?',id))fail(409,'Ya se ocuparon todos los cupos.')
   return json({claimed:true})
  }
  if(op==='placement'){

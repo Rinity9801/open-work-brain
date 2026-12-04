@@ -50,7 +50,7 @@ async function readBundle(env){
 }
 export async function fundingState(env){
  const {status,unitSats,campaignSats}=await readBundle(env)
- const mission=status==='funded'?await env.DB.prepare("SELECT budget FROM missions WHERE id='campaign:caracas-50-v1'").first():null
+ const mission=status==='funded'?await env.DB.prepare("SELECT budget+reward*(SELECT count(*) FROM campaign_credit) AS budget FROM missions WHERE id='campaign:caracas-50-v1'").first():null
  return {status,unitSats,totalSats:mission?.budget??campaignSats}
 }
 // The operator creates the only provider invoice. The insert also reserves the authorized
@@ -85,4 +85,12 @@ export async function finalPosterFunding(env,{create=false,...deps}={}){
  if(!create&&!await db.prepare("SELECT 1 FROM poster_topup WHERE state!='funded'").first())return;
  const b=await readBundle(env);if(b.status!=='funded')problem('Original campaign must be funded first.')
  return lockedDeposit(env,'venezuela-final-100',100*b.unitSats,{...deps,unitSats:b.unitSats,create})
+}
+
+export async function expandTo250(env,deps={}){
+ const db=env.DB
+ if(!await db.prepare("SELECT 1 FROM poster_250_intent WHERE NOT EXISTS(SELECT 1 FROM poster_250 WHERE state='funded')").first())return
+ const b=await readBundle(env)
+ if(b.status!=='funded'||!await db.prepare("SELECT 1 FROM poster_topup WHERE state='funded'").first())problem('Previous 150 posters must be funded.')
+ return lockedDeposit(env,'venezuela-next-100',100*b.unitSats,{...deps,unitSats:b.unitSats,create:true})
 }
