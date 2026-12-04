@@ -1,5 +1,10 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `No posters have been put up yet.|Aún no se han colocado afiches.
+const pairs = `Swipe a job card, or use the buttons below.|Desliza una tarjeta o usa los botones de abajo.
+← Swipe to pass|← Desliza para pasar
+Swipe to view →|Desliza para ver →
+Swipe to accept →|Desliza para aceptar →
+Up next|A continuación
+No posters have been put up yet.|Aún no se han colocado afiches.
 1 poster has already been put up.|Ya se colocó 1 afiche.
 {n} posters have already been put up.|Ya se colocaron {n} afiches.
 Pause photos|Pausar fotos

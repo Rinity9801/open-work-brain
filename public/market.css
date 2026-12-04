@@ -24,3 +24,12 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}.p
 
 @media(min-width:720px){body.presenting .shell{max-width:960px}body.presenting .poster-map{height:min(54vh,460px)}body.presenting .room-qr{width:min(43vh,480px)}body.presenting .card:has(.room-qr){text-align:center}}
 poster-strip{display:block;position:relative;padding:.6rem 0}poster-strip[hidden]{display:none}.poster-count{font-size:.9rem;font-weight:650;margin:.15rem 0 .4rem;color:#36594a}.poster-rail{display:flex;gap:6px;overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}.poster-rail img{width:112px;height:84px;flex:none;object-fit:cover;border-radius:6px}.poster-pause{font:inherit;font-size:.8rem;margin:0 0 .3rem}
+
+/* Expose the next real card above the active one, even on a short phone screen. */
+.job-stack{position:relative;isolation:isolate;min-width:0}
+.job-stack.has-next{padding-top:32px}
+.job-peek{position:absolute;inset:3px 10px 8px;display:flex;align-items:baseline;gap:9px;overflow:hidden;padding:6px 13px;border:1px solid #a9baab;border-radius:15px;background:#e5edde;color:#284b3d;pointer-events:none}
+.job-peek strong{flex:none;font-size:.73rem;text-transform:uppercase;letter-spacing:.05em}
+.job-peek span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82rem}
+.job-stack .swipe-card{position:relative;z-index:1;margin:0;background:var(--card);box-shadow:0 4px 12px #12342518}
+.swipe-cue{display:flex;justify-content:space-between;gap:8px;color:#365a49;font-weight:650;font-size:.78rem;margin:0 3px 7px}

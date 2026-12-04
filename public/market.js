@@ -120,19 +120,22 @@ function swipe(node,onChoice){
 }
 async function deck(g){
  document.title='OpenWork · Local jobs';clear(root);
- const intro=el('div',undefined,'deck-intro');intro.append(el('span','FREEDOM TO EARN','kicker'),el('h1','Local jobs'),el('p','Swipe right to accept or left to pass.'));root.append(intro);
+ const intro=el('div',undefined,'deck-intro');intro.append(el('span','FREEDOM TO EARN','kicker'),el('h1','Local jobs'),el('p','Swipe a job card, or use the buttons below.'));root.append(intro);
  const slot=el('div'),links=el('div',undefined,'deck-links');root.append(slot,links);
  let jobs=[],skips=passed,busy=false,feed=null,loadError=false;
  function show(focus=false){
   if(!active(g))return;clear(slot);clear(links);
-  const job=jobs.find(t=>!skips.has(t.id));
+  const [job,next]=jobs.filter(t=>!skips.has(t.id));
   if(job){
    const c=card();c.classList.add('swipe-card');
    const row=el('div',undefined,'row');row.append(el('span',job.im&&!job.funded?'AWAITING FUNDING':'PREPAID JOB','kicker'),el('span',job.im?'US$1 per response':job.campaign?'US$1 per placement':sats(job.reward),'reward'));c.append(row);
    const jobText=job.campaign?el:original;const title=jobText('h2',job.title);title.tabIndex=-1;c.append(title,jobText('p',job.details,'deck-detail'));
    if(job.campaign){c.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All 50 spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of 50 spots available':'Up to 50 workers','state'),campaignVideo())}
    c.append(a('Details and attachments',job.im?'#first-impressions':job.campaign?'#caracas-posters':openTask(job.id),'small-link'));
-   const status=notice(),actions=el('div',undefined,'deck-actions');slot.append(c,actions,status);
+   const stack=el('div',undefined,'job-stack'),cue=el('div',undefined,'swipe-cue');
+   cue.append(el('span','← Swipe to pass'),el('span',job.im||job.campaign?'Swipe to view →':'Swipe to accept →'));
+   if(next){stack.classList.add('has-next');const back=el('div',undefined,'job-peek');back.setAttribute('aria-hidden','true');back.append(el('strong','Up next'),(next.im||next.campaign?el:original)('span',next.title));stack.append(back)}
+   stack.append(c);const status=notice(),actions=el('div',undefined,'deck-actions');slot.append(cue,stack,actions,status);
    const pass=button('← Pass',()=>choice(false),true),accept=button(job.im||job.campaign&&(job.claimed||job.seatsRemaining===0)?'View job →':'Accept →',()=>choice(true));actions.append(pass,accept);
    async function choice(take){
     if(busy||!active(g)||!c.isConnected)return;
