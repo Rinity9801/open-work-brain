@@ -122,3 +122,32 @@ test('regular marketplace workers get only attached files during an entitled cla
  await ok(await call('market/'+job+'/submit',claimant,{text:'completed example'}))
  assert.equal((await call(files+'/'+file,claimant)).status,200)
 })
+
+test('only the two matching PPST covers are available, only to authorized readers and only while enabled',async t=>{
+ const {env,call,session,login}=fixture(t),c=await session(),reads=[]
+ const mapping=[['wlc-2023-es','camino-es.jpg'],['wlc-after-liberation-en','after-en.jpg']]
+ const url=id=>'planner/guides/'+id+'/cover'
+ let missing=false
+ env.IMPRESSION_VIDEOS={get(key){reads.push(key);return missing?null:{body:key}}}
+ env.PLANNER_PPST_COVERS='1'
+ assert.equal((await call(url(mapping[0][0]),c)).status,401)
+ await login(c,schnorr.utils.randomSecretKey())
+ const guides=async()=>(await ok(await call('planner/guides',c))).guides
+ const shelf=await guides()
+ assert.deepEqual(shelf.filter(g=>g.coverUrl).map(g=>g.id),mapping.map(([id])=>id))
+ for(const [id,file] of mapping){
+  const g=shelf.find(x=>x.id===id)
+  assert.equal(g.publisherCoverSource,'https://www.ppst.app/recursos/'+file)
+  assert.equal(g.coverUrl,'/api/'+url(id));assert.equal(g.indexedPages,0);assert.equal(g.canGenerate,true)
+  const image=await call(url(id),c);assert.equal(image.status,200);assert.equal(await image.text(),'planner/ppst/'+file)
+  assert.equal(image.headers.get('content-type'),'image/jpeg');assert.equal(image.headers.get('cache-control'),'private, no-store')
+  assert.equal(image.headers.get('cross-origin-resource-policy'),'same-origin')
+ }
+ for(const id of ['hrf-bitcoin-nonprofits-en','community-2026-en','camino-es.jpg','after-en']){
+  assert.equal((await call(url(id),c)).status,404);assert.equal(shelf.find(x=>x.id===id)?.publisherCoverSource,undefined)
+ }
+ assert.deepEqual(reads,mapping.map(([,file])=>'planner/ppst/'+file))
+ missing=true;assert.equal((await call(url(mapping[0][0]),c)).status,404)
+ env.PLANNER_PPST_COVERS='0';assert.equal((await call(url(mapping[0][0]),c)).status,404)
+ assert((await guides()).every(g=>g.coverUrl===null));assert.equal(reads.length,3)
+})

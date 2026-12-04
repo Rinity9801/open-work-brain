@@ -1,6 +1,6 @@
 # Campaign planner
 
-Open **+ → Plan a Campaign** or go to [the planner](https://brain.openwork.works/planner#brief). Sign in with Nostr. Choose a handbook edition and describe the outcome. Review suggested rewards, quantities, fees, prerequisites and the worker’s deliverable. You can revise the whole plan in a sentence, check the changes and accept them together. Individual tasks remain editable. The hosted shelf contains reviewed notes and page references for two WLC handbooks, one HRF guide and the OpenWork sample. The full PDFs and original publisher cover images stay in the local workspace. A private local import can additionally suggest page numbers from its full text index. If it helps, add the public city or country in the brief.
+Open **+ → Plan a Campaign** or go to [the planner](https://brain.openwork.works/planner#brief). Sign in with Nostr. Choose a handbook edition and describe the outcome. Review suggested rewards, quantities, fees, prerequisites and the worker’s deliverable. You can revise the whole plan in a sentence, check the changes and accept them together. Individual tasks remain editable. The hosted shelf contains reviewed notes and page references for two WLC handbooks, one HRF guide and the OpenWork sample. The full PDFs stay in the local workspace. The two WLC editions link to the corresponding PPST cover. The hosted shelf can also display those two images when WLC has authorized it. A private local import can additionally suggest page numbers from its full text index. If it helps, add the public city or country in the brief.
 
 ## Run it privately
 
@@ -26,3 +26,17 @@ Run `npm test` for domain and integration coverage, including authentic marketpl
 ## The handbook shelf
 
 The private shelf uses the actual first page of each locally indexed publisher edition as its cover. Swipe the shelf or use the keyboard to choose a handbook. The OpenWork sample has original cover art. To add the two verified example editions, download [After Liberation](https://worldlibertycongress.org/handbook/) from World Liberty Congress and [Bitcoin for Nonprofits](https://hrf.org/wp-content/uploads/2026/05/BFN-Guide-Hyperlinked.pdf) from the Human Rights Foundation into a private directory. For each PDF, run `python3 ops/planner/import-shelf.py --pdf "$PDF" --output "$PRIVATE_DIR/edition.sql"` and apply the resulting SQL only to the local planner database. The importer pins the edition and includes its cover and page index. Run the original WLC importer first for the existing Spanish edition, then the shelf importer for its thumbnail. Nothing is requested from publishers when an organizer opens the shelf.
+
+
+### Publisher covers
+
+The two [PPST handbooks](https://www.ppst.app/es/manuales) in this catalogue are the 2023 Spanish *Camino hacia la Libertad* and the 2025 English *After Liberation*. The edition determines the cover in either interface language. The HRF guide and OpenWork sample keep their own artwork.
+
+[PPST’s legal notice](https://www.ppst.app/es/aviso-legal) and [WLC’s terms](https://worldlibertycongress.org/terms-conditions/) apply. A link opens the official cover at the reader’s request. For inline display, obtain written permission covering that use. Store the authorized JPEGs outside the repository in the private bucket bound to `IMPRESSION_VIDEOS` at the keys below. Set `PLANNER_PPST_COVERS=1` for the hosted Worker to enable display. With the setting off or absent, the planner uses its own artwork. A missing image also falls back to the original jacket.
+
+| Guide ID | Publisher image | Private object key |
+| --- | --- | --- |
+| `wlc-2023-es` | [Spanish cover](https://www.ppst.app/recursos/camino-es.jpg) | `planner/ppst/camino-es.jpg` |
+| `wlc-after-liberation-en` | [English cover](https://www.ppst.app/recursos/after-en.jpg) | `planner/ppst/after-en.jpg` |
+
+The signed-in planner serves approved covers from its own origin. Opening the shelf sends no request to PPST. The cover setting has no effect on the indexed pages, reviewed notes or generated plans.

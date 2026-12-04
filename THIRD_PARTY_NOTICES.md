@@ -18,6 +18,8 @@ Installed npm dependencies retain their respective licenses. Versions and packag
 
 The campaign brief, video, example posters and participant submissions belong to their respective rights holders. Permission to show an image in a job or public gallery does not grant permission to redistribute it under MIT. The screenshot in the README uses sample job listings. The selfie image on the video testimonial card is an AI-generated illustration of a fictional contributor.
 
+The [PPST handbook covers](https://www.ppst.app/es/manuales) belong to World Liberty Congress or its authors. OpenWork links to the publisher. Any separately authorized copies displayed in the signed-in planner retain the publisher’s [terms](https://www.ppst.app/es/aviso-legal). The repository contains no copies of those images.
+
 ## Archived app
 
 The separate [Stadeum worker branch](https://github.com/islandbitcoin/openwork/tree/stadeum/open-work-worker) contains a compiled export from the Stadeum platform. The application license on `main` does not relicense that export.

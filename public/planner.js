@@ -48,7 +48,7 @@ function processingNote(){
  if(!app.hostedPlanning)return `<p class="help model-note">${tr('Uses reviewed guide templates. No request is sent to an AI model.','Usa plantillas revisadas de la guía. No se envía ninguna solicitud a un modelo de IA.')}</p>`;
  return `<div class="model-choice"><label class="check"><input type="checkbox" name="hostedPlanning" value="yes"><span>${tr('Use Cloudflare AI for this draft','Usar la IA de Cloudflare para este borrador')}</span></label><p class="help">${tr('Cloudflare may process topics from your goal or edits and reviewed guide notes. PDFs and attachments stay out of the model. Leave unchecked to use guide templates only.','Cloudflare puede procesar temas de tu objetivo o tus cambios y notas revisadas de la guía. El modelo no recibe PDF ni adjuntos. Deja la casilla vacía para usar solo las plantillas de la guía.')}</p></div>`;
 }
-// Original OpenWork library artwork. Imported covers are used only in the local preview.
+// Original OpenWork artwork remains visible if an edition has no available cover.
 const jackets={
  'wlc-2023-es':{paper:'#176257',ink:'#fff0c2',lines:['Camino hacia','la libertad'],num:'01',
   art:'<circle cx="114" cy="117" r="23" fill="#ffb74d"/><g fill="none" stroke="#c8e6c8" stroke-width="2"><path d="M-9 185 55 112l32 25 31-13 53 42M-9 194l66-72 32 25 29-13 53 41M-9 204l67-72 32 25 28-13 55 40M-9 214l69-72 32 25 27-13 54 39"/></g>'},
@@ -64,7 +64,7 @@ function libraryJacket(g){
 function shelfCover(g,i){
  if(g.id==='community-2026-en')return `<span class="guide-cover sample-book" aria-hidden="true"><svg viewBox="0 0 160 225" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><rect width="160" height="225" fill="#f2d494"/><path d="M0 0h7v225H0z" fill="#d2a968"/><g fill="#263d33" font-family="system-ui,sans-serif"><text x="17" y="21" font-size="8" font-weight="700" letter-spacing="1.4">OPENWORK</text><text x="17" y="52" font-size="19" font-weight="700">Community</text><text x="17" y="73" font-size="19" font-weight="700">noticeboard</text><text x="17" y="94" font-size="19" font-weight="700">handbook</text></g><g stroke="#233e35" stroke-width="2"><rect x="19" y="110" width="121" height="81" rx="1" fill="#315246"/><g transform="rotate(-8 53 148)"><path d="M29 123h43v50H29z" fill="#fff1cc"/><path d="M36 132h27m-27 7h20m-20 24h24" fill="none"/><circle cx="50" cy="124" r="2" fill="#a34e35"/></g><g transform="rotate(7 100 155)"><path d="M79 135h45v47H79z" fill="#d8835e"/><path d="m85 162 8-10 5 6 11-14 9 17" fill="none"/><circle cx="100" cy="137" r="2" fill="#faf1c2"/></g></g><text x="17" y="210" fill="#263d33" font-size="7.5" font-weight="700" letter-spacing="1.3" font-family="system-ui,sans-serif">FIELD LIBRARY  /  01</text></svg></span>`;
 
- const path=app.localPreview&&g.coverUrl&&safePath(g.coverUrl,/^\/api\/planner\/guides\/[a-z0-9-]+\/cover$/);
+ const path=g.coverUrl&&safePath(g.coverUrl,/^\/api\/planner\/guides\/[a-z0-9-]+\/cover$/);
  const cover=path==='/api/planner/guides/'+g.id+'/cover'?path:null;
  const jacket=libraryJacket(g);
  if(jacket)return `<span class="guide-cover" aria-hidden="true">${jacket}${cover?`<img src="${esc(cover)}" alt="" class="cover-art" decoding="async" draggable="false">`: ''}</span>`;
@@ -73,7 +73,9 @@ function shelfCover(g,i){
 function shelfDescription(g){
  const facts=[g.author,g.pages?g.pages+' '+tr('pages','páginas'):'',g.language?.toUpperCase()].filter(Boolean).join(' · ');
  const description=local(g.description);
- return `<strong>${esc(guideName(g))}</strong><small>${esc(facts)}</small>${description?`<span>${esc(description)}</span>`:''}${g.canGenerate===false?`<span>${tr('This guide needs a reviewed page before it can be used for a campaign.','Esta guía necesita al menos una página revisada antes de usarse en una campaña.')}</span>`:''}`;
+ const source=/^https:\/\/www\.ppst\.app\/recursos\/(?:camino-es|after-en)\.jpg$/.test(g.publisherCoverSource)?g.publisherCoverSource:null;
+ const credit=source?`<a class="publisher-cover-link" href="${esc(source)}" target="_blank" rel="noreferrer noopener">${tr('View the cover at PPST','Ver la portada en PPST')}</a>`:'';
+ return `<strong>${esc(guideName(g))}</strong><small>${esc(facts)}</small>${description?`<span>${esc(description)}</span>`:''}${credit}${g.canGenerate===false?`<span>${tr('This guide needs a reviewed page before it can be used for a campaign.','Esta guía necesita al menos una página revisada antes de usarse en una campaña.')}</span>`:''}`;
 }
 function bookshelf(g){
  const selected=app.guides.indexOf(g),count=app.guides.length;

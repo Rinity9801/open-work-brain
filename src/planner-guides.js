@@ -44,8 +44,13 @@ function ownerId(owner) {
 function privateAllowed(env, id) {
   return env?.PLANNER_PRIVATE_GUIDES==='1' && (!env.PLANNER_GUIDE_OWNER||env.PLANNER_GUIDE_OWNER===id);
 }
-function publicGuide(g, metadata=null) {
-  return {...g, coverUrl:metadata?.hasCover?'/api/planner/guides/'+g.id+'/cover':null,sources:g.sources.map(x=>({...x})), indexedPages:metadata?.pageCount||0,
+// Exact publisher editions, independent of the organizer’s interface language.
+const publisherCovers=new Map([[WLC_ID,'camino-es.jpg'],['wlc-after-liberation-en','after-en.jpg']]);
+export const publisherCoverFile=id=>publisherCovers.get(id);
+function publicGuide(g, metadata=null, hostedCovers=false) {
+  const file=publisherCoverFile(g.id);
+  return {...g, ...(file?{publisherCoverSource:'https://www.ppst.app/recursos/'+file}:{}),
+    coverUrl:(metadata?.hasCover||(file&&hostedCovers))?'/api/planner/guides/'+g.id+'/cover':null,sources:g.sources.map(x=>({...x})), indexedPages:metadata?.pageCount||0,
     indexStatus:metadata?'indexed':'reviewed-adaptations', canGenerate:g.sources.length>0};
 }
 const validCustom = (m, row, owner) => m.owner === owner && /^custom-[a-z0-9-]+-[0-9a-f]{12}$/.test(row.guide_id)
@@ -59,7 +64,7 @@ export async function listGuides(env={}, owner){
     return [primary,...shelfEditions,sample].map(g=>publicGuide({
       ...g, private:false, version:g.version||g.sha256.slice(0,12),
       rights:g.id===SAMPLE_ID?sample.rights:'Original OpenWork notes with references to the publisher’s edition.'
-    }));
+    },null,env.PLANNER_PPST_COVERS==='1'&&!!env.IMPRESSION_VIDEOS));
   }
   const allow=privateAllowed(env,id);
   let metadata=[];

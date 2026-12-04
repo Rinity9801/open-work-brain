@@ -20,6 +20,9 @@ const virtual='https://brain.openwork.works'
 const temp=mkdtempSync(resolve(tmpdir(),'openwork-fixture-')),key=resolve(temp,'localhost.key'),cert=resolve(temp,'localhost.crt')
 process.on('exit',()=>rmSync(temp,{force:true,recursive:true}))
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-subj','/CN=localhost','-days','1'],{stdio:'ignore'})
+// Optional private, exact PPST images exercise the hosted display without committing publisher material.
+const coverDir=process.env.PLANNER_PPST_FIXTURES;
+const ppst={'wlc-2023-es':'camino-es.jpg','wlc-after-liberation-en':'after-en.jpg'}
 const dir=process.env.PLANNER_SCREENSHOTS;if(dir)mkdirSync(dir,{recursive:true})
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.json':'application/json','.mp4':'video/mp4'}
 function fixture(reviewer){
@@ -30,6 +33,12 @@ function fixture(reviewer){
   if(!asset.startsWith(pub+'/')||!existsSync(asset))return new Response('Missing fixture asset',{status:404})
   return new Response(readFileSync(asset),{headers:{'content-type':mime[extname(asset)]||'application/octet-stream'}})
  }}}
+ if(coverDir){
+  env.PLANNER_PPST_COVERS='1';env.IMPRESSION_VIDEOS={get(key){
+   const file=Object.values(ppst).find(x=>'planner/ppst/'+x===key)
+   return file?{body:readFileSync(resolve(coverDir,file))}:null
+  }}
+ }
  return {sql,app:{OPEN_FOR_WORK:'yes',BRAIN:{fetch:r=>worker.fetch(r,env,{waitUntil(){}})}}}
 }
 const kind=process.env.PLANNER_ENGINES?process.env.PLANNER_ENGINES.split(','):['chromium','webkit']
@@ -87,9 +96,38 @@ for(const engine of kind){
   assert.deepEqual(writes,[]);assert.equal(await page.locator('#guide-shelf').count(),0);await shot('guest')
   await page.locator('a[href="/league?from=planner-brief#signin"]').click();await page.locator('#guide-shelf').waitFor()
   assert.equal(new URL(page.url()).hash,'#brief');assert.equal(await page.locator('[name=guideId]').count(),4)
-  assert.equal(await page.locator('#guide-shelf img').count(),0);assert.equal(await page.locator('#guide-shelf .guide-cover svg').count(),4);await shot('guide-shelf')
+  const art=page.locator('#guide-shelf img');assert.equal(await art.count(),coverDir?2:0);assert.equal(await page.locator('#guide-shelf .guide-cover svg').count(),4)
+  if(coverDir){
+   for(const [id,file] of Object.entries(ppst)){
+    const img=page.locator('label').filter({has:page.locator('[name=guideId][value="'+id+'"]')}).locator('img')
+    assert.equal(await img.getAttribute('src'),'/api/planner/guides/'+id+'/cover')
+    assert.deepEqual(await img.evaluate(async n=>{await n.decode();return [n.naturalWidth,n.naturalHeight]}),[560,794])
+    const actual=await base.request.get(site+await img.getAttribute('src'));assert.equal(actual.status(),200);assert.deepEqual(await actual.body(),readFileSync(resolve(coverDir,file)))
+   }
+  }
+  await shot('guide-shelf')
+  if(mobile){await page.setViewportSize({width:320,height:740});await shot('320-guide-shelf');await page.setViewportSize({width,height:844})}
   const f=page.locator('#brief'),ids=await f.locator('[name=guideId]').evaluateAll(nodes=>nodes.map(n=>n.value))
-  for(const id of ids){await f.locator('input[value="'+id+'"]').check();assert.equal(await f.locator('[name=guideId]:checked').inputValue(),id);assert((await page.locator('#guide-note').innerText()).length>18)}
+  for(const id of ids){
+   await f.locator('input[value="'+id+'"]').check()
+   assert.equal(await f.locator('[name=guideId]:checked').inputValue(),id);assert((await page.locator('#guide-note').innerText()).length>18)
+   const link=page.locator('#guide-note a'),file=ppst[id]
+   if(file){
+    assert.equal(await link.getAttribute('href'),'https://www.ppst.app/recursos/'+file);assert.match(await link.getAttribute('rel'),/noreferrer/)
+    assert.equal(await link.innerText(),lang('View the cover at PPST','Ver la portada en PPST'))
+    await A('language').click();assert.equal(await f.locator('[name=guideId]:checked').inputValue(),id)
+    assert.equal(await link.getAttribute('href'),'https://www.ppst.app/recursos/'+file);await A('language').click()
+   }else assert.equal(await link.count(),0)
+  }
+  if(coverDir){
+   const id=Object.keys(ppst)[0],endpoint='/api/planner/guides/'+id+'/cover'
+   // Give the failure its own URL so the browser cannot reuse the decoded success image.
+   const cover=page.locator('label').filter({has:page.locator('[name=guideId][value="'+id+'"]')}).locator('.guide-cover')
+   await page.route('**'+endpoint+'?missing',r=>r.fulfill({status:404,body:'Missing'}))
+   await cover.locator('img').evaluate(n=>{n.src+='?missing'})
+   await cover.locator('img[hidden]').waitFor({state:'attached'});assert(await cover.locator('svg').isVisible())
+   await page.unroute('**'+endpoint+'?missing')
+  }
   assert.equal(await f.locator('[name=budgetSats]').count(),1);assert.equal(await f.locator('[name=feeReserveSats]').count(),0)
   assert.match(await f.innerText(),/Cloudflare/);assert.match(await f.innerText(),/PDF/);assert(!(await f.locator('[name=hostedPlanning]').isChecked()))
   const goal=lang('Design and place 3 posters for our local book club.','Diseñar y colocar 3 carteles para nuestro club de lectura.')

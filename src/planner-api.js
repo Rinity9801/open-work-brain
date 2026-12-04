@@ -2,7 +2,7 @@
 import {normalizePlan,patchPlan,approvePlan,economics,stageStatus,workerView,recordCompletion} from './planner-engine.js'
 import {configuredFeeBps,defaultFeeBps} from './planner-allowance.js'
 import {generatePlan,proposePlan} from './planner-model.js'
-import {listGuides} from './planner-guides.js'
+import {listGuides,publisherCoverFile} from './planner-guides.js'
 import {supplementaryPages} from './planner-search.js'
 import {validateDraft} from './market.js'
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
@@ -170,9 +170,17 @@ export async function planner(req,env,c){
  if(req.method==='GET'&&parts.length===1&&parts[0]==='guides')return c.json({guides:await listGuides(env,owner),feeRateBps:configuredFeeBps(env),hostedPlanning,aiProvider})
  if(req.method==='GET'&&parts.length===3&&parts[0]==='guides'&&parts[2]==='cover'){
   const guide=await allowedGuide(env,owner,parts[1]);check(guide.coverUrl,'Cover unavailable.',404)
+  const headers={'content-type':'image/jpeg','cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','cross-origin-resource-policy':'same-origin'};
+  if(!localPreview){
+   const file=publisherCoverFile(guide.id);
+   check(file&&env.PLANNER_GUIDE_CATALOG==='1'&&env.PLANNER_PPST_COVERS==='1'&&env.IMPRESSION_VIDEOS,'Cover unavailable.',404)
+   const image=await env.IMPRESSION_VIDEOS.get('planner/ppst/'+file);
+   check(image,'Cover unavailable.',404);
+   return new Response(image.body,{headers})
+  }
   const r=await q(db,"SELECT json_extract(metadata,'$.coverJpeg') AS jpeg FROM planner_guide_versions WHERE guide_id=?",guide.id).first()
   check(r?.jpeg&&r.jpeg.length<=80000,'Cover unavailable.',404)
-  return new Response(Uint8Array.from(atob(r.jpeg),x=>x.charCodeAt(0)),{headers:{'content-type':'image/jpeg','cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
+  return new Response(Uint8Array.from(atob(r.jpeg),x=>x.charCodeAt(0)),{headers})
  }
  check(parts[0]==='campaigns','Page not found.',404)
  if(parts.length===1){

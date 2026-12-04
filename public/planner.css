@@ -132,3 +132,5 @@ button.shelf-control{width:44px;min-width:44px;height:44px;padding:0;border:1px 
 .model-choice .help{max-width:65ch}
 @media(max-width:750px){#rail{gap:0}.back-board{width:fit-content;min-height:38px;font-size:12px}}
 .guide-cover .library-art{display:block;width:100%;height:100%}
+
+.shelf-note .publisher-cover-link{width:fit-content;color:var(--green);font-size:.8rem;text-underline-offset:.17em;padding:.35rem 0}
