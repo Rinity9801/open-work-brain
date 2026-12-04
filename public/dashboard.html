@@ -15,22 +15,18 @@
 <main id="content" tabindex="-1">
  <div class="intro">
   <h1>Task map</h1>
-  <p>Where people completed work across Venezuela. Darker areas had more tasks.</p>
+  <p>Completed work worldwide. The map fits the locations when you load tasks.</p>
  </div>
- <form id="access" class="card access">
-  <div class="field">
-   <label for="token">Reviewer token</label>
-   <input id="token" type="password" autocomplete="off" required>
-  </div>
+ <section id="access" class="card access">
   <div class="actions">
-   <button class="action" type="submit">Load tasks</button>
-   <button class="action secondary" type="button" id="sample">Show sample data</button>
+   <button class="action" id="sign">Sign in with Nostr</button>
+   <button class="action secondary" id="sample">Show sample data</button>
   </div>
-  <p id="status" class="hint" role="status"></p>
- </form>
+  <div id="signer"></div><p id="status" class="hint" role="status"></p>
+ </section>
  <section class="map-layout">
   <div class="map-frame">
-   <canvas id="map" tabindex="0" aria-label="Map of tasks in Venezuela. Drag or use arrow keys to move, scroll or + and − to zoom."></canvas>
+   <canvas id="map" tabindex="0" aria-label="Map of completed tasks worldwide. Drag or use arrow keys to move, scroll or + and − to zoom."></canvas>
    <div class="map-buttons">
     <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
     <button type="button" data-zoom="-1" aria-label="Zoom out">−</button>
@@ -39,14 +35,9 @@
   </div>
   <aside class="card map-side">
    <div class="actions view-buttons">
-    <button type="button" class="action secondary" data-view="venezuela">Venezuela</button>
-    <button type="button" class="action secondary" data-view="caracas">Caracas</button>
+    <button type="button" class="action secondary" data-view="tasks">Fit completed work</button>
+    <button type="button" class="action secondary" data-view="world">World</button>
    </div>
-   <fieldset class="mode">
-    <legend>Color</legend>
-    <label class="consent-line"><input type="radio" name="mode" value="density" checked> Density</label>
-    <label class="consent-line"><input type="radio" name="mode" value="outcome"> By outcome</label>
-   </fieldset>
    <div id="legend" class="legend"></div>
    <dl id="totals" class="totals"></dl>
   </aside>

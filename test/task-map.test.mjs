@@ -8,9 +8,18 @@ import {marketWork} from '../src/market-work.js'
 
 function migrated(){const db=new DatabaseSync(':memory:');for(const f of fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'));return db}
 function bind(db){return{async batch(q){db.exec('BEGIN');try{const out=[];for(const s of q)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}},prepare(sql){const stmt=db.prepare(sql);const b=(...vars)=>({bind:b,first:async k=>{const row=stmt.get(...vars);return k?(row?.[k]??null):row||null},all:async()=>({results:stmt.all(...vars)}),run:async()=>({meta:{changes:stmt.run(...vars.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x)).changes}})});return b()}}}
-const mapOf=env=>worker.fetch(new Request('https://test.invalid/api/review/task-map',{headers:{authorization:'Bearer test-only'}}),env).then(r=>r.json())
-
-test('task map is reviewer-only and returns anonymous Venezuelan locations rounded to about 1 km',async()=>{
+import {schnorr} from '@noble/curves/secp256k1.js'
+import {bech32} from '@scure/base'
+import {taskMap} from '../src/task-map.js'
+import {taskBounds,WORLD} from '../public/task-bounds.js'
+const mapOf=env=>taskMap(env.DB)
+test('world view fits empty, local, international and dateline completions',()=>{
+ assert.deepEqual(taskBounds([]),WORLD)
+ const one=taskBounds([[10,-66]]);assert.ok(one[0]<10&&one[1]>10&&one[2]<-66&&one[3]>-66)
+ assert.ok(taskBounds([[5,179.9],[6,-179.9]])[3]-taskBounds([[5,179.9],[6,-179.9]])[2]<1)
+ const many=taskBounds([[37,-122],[10,-66],[-1,36]]);assert.ok(many[0]<-1&&many[1]>37&&many[2]<-122&&many[3]>36)
+})
+test('worldwide approvals require a distinct signed Nostr session and keep only rounded locations',async()=>{
  const db=migrated()
  db.exec("INSERT INTO workers(id,token_hash,created) VALUES('w1','h1',1),('w2','h2',1),('w3','h3',1),('w4','h4',1); UPDATE missions SET budget=1000 WHERE id IN ('place','book')")
  // Submissions start pending at the mission's reward, then a reviewer decides.
@@ -21,17 +30,26 @@ test('task map is reviewer-only and returns anonymous Venezuelan locations round
  submit.run('s4','w4',4,JSON.stringify({position:{lat:10.4787,lng:-66.9002,accuracy:9}}),'d','place') // ~400 m from s1, same 0.01° cell
  db.exec("UPDATE submissions SET state='accepted',reviewed=5 WHERE id IN ('s1','s3','s4')")
  const env={DB:bind(db),REVIEW_TOKEN:'test-only'}
- const call=auth=>worker.fetch(new Request('https://test.invalid/api/review/task-map',{headers:{authorization:auth||''}}),env)
-
- assert.equal((await call()).status,403)
- assert.equal((await call('Bearer wrong')).status,403)
- const res=await call('Bearer test-only')
- assert.equal(res.status,200)
+ const sk=schnorr.utils.randomSecretKey(),pub=schnorr.getPublicKey(sk);env.WORLD_MAP_REVIEWER_NPUB=bech32.encode('npub',bech32.toWords(pub))
+ const origin='https://test.invalid',call=(p,body,cookie='')=>worker.fetch(new Request(origin+'/api/'+p,{method:body?'POST':'GET',headers:{origin,cookie,'content-type':'application/json'},body:body?JSON.stringify(body):undefined}),env)
+ assert.equal((await call('task-map')).status,401)
+ const r=await call('session',{}),cookie=r.headers.get('set-cookie').split(';')[0]
+ assert.equal((await call('task-map',null,cookie)).status,403)
+ const e=await(await call('task-map/challenge',{},cookie)).json()
+ assert.equal(e.tags[0][1],origin+'/api/task-map/login')
+ e.pubkey=Buffer.from(pub).toString('hex');e.id=createHash('sha256').update(JSON.stringify([0,e.pubkey,e.created_at,e.kind,e.tags,e.content])).digest('hex')
+ e.sig=Buffer.from(schnorr.sign(Buffer.from(e.id,'hex'),sk)).toString('hex')
+ assert.equal((await call('task-map/login',{event:{...e,sig:'0'.repeat(128)}},cookie)).status,403)
+ assert.equal((await call('task-map/login',{event:e},cookie)).status,200)
+ assert.equal((await call('task-map/login',{event:e},cookie)).status,403)
+ assert.equal(db.prepare('select count(*) as n from reviewer_login').get().n,0)
+ const res=await call('task-map',null,cookie);assert.equal(res.status,200)
+ db.exec('UPDATE map_reviewer_login SET until_ms=1');assert.equal((await call('task-map',null,cookie)).status,403)
  const out=await res.json()
  // Sorted by value, so the order says nothing about when or where from each task came.
- assert.deepEqual(out,{points:[[10.48,-66.9,'approved'],[10.48,-66.9,'approved'],[10.65,-71.61,'pending']]})
+ assert.deepEqual(out,{points:[[7.89,-72.5,'approved'],[10.48,-66.9,'approved'],[10.48,-66.9,'approved']]})
  // Nearby tasks are indistinguishable: s1 and s4 come back with identical coordinates
- assert.deepEqual(out.points[0],out.points[1])
+ assert.deepEqual(out.points[1],out.points[2])
  assert.ok(out.points.every(([lat,lng])=>Math.abs(Math.round(lat*100)-lat*100)<1e-9&&Math.abs(Math.round(lng*100)-lng*100)<1e-9))
  assert.ok(!JSON.stringify(out).match(/\bw[1-4]\b/))
 })
@@ -68,11 +86,11 @@ test('task map maps poster placements and Caracas captures to outcomes',async()=
  capture.run('cap-approved',c.id,'approved',10.42,-66.9,'d3')
  capture.run('cap-rejected',c.id,'rejected',null,null,'d4')   // rejection removes the location
 
- const captures=[[10.4,-66.9,'pending'],[10.41,-66.9,'pending'],[10.42,-66.9,'approved']]
+ const captures=[[10.42,-66.9,'approved']]
  assert.deepEqual(await mapOf(env),{points:captures})
  const v=await work(task,'submit',w,{text:'Both posters are up.'})
  assert.equal(v.status,200)
- assert.deepEqual(await mapOf(env),{points:[...captures,[10.5,-66.85,'pending'],[10.5,-66.84,'pending']]})
+ assert.deepEqual(await mapOf(env),{points:captures})
  assert.equal((await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).status,200)
  assert.deepEqual(await mapOf(env),{points:[...captures,[10.5,-66.85,'approved'],[10.5,-66.84,'approved']]})
 })

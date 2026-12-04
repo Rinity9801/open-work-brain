@@ -9,6 +9,7 @@ import {locationResult,placeReview} from './place-review.js'
 import {forge} from './forge.js'
 import {funding} from './funding.js'
 import {league} from './league.js'
+import {reviewerKey,reviewerLogin} from './reviewer.js'
 import {taskMap} from './task-map.js'
 const json=(o,status=200,headers={})=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
@@ -104,9 +105,19 @@ export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env
   }else await insert.run()}catch(e){const received=await ownReceipt();if(received)return json({state:received,replayed:true});if(/unique|unfunded|locked|pending limit/i.test(String(e)+' '+e.cause))fail(409,'Already submitted, locked, or no funded place remains.');throw e}
   return json({state:gpsOnly?'accepted':'pending'},201)
  }
+ if(p==='/api/task-map'||p==='/api/task-map/challenge'||p==='/api/task-map/login'){
+  const id=await user(req,db),npub=env.WORLD_MAP_REVIEWER_NPUB,key=reviewerKey(npub)
+  if(!id)fail(401,'Sign in with Nostr.')
+  if(p==='/api/task-map'&&method==='GET'){
+   if(!key||!await db.prepare('SELECT 1 FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,key,Date.now()).first())fail(403,'Reviewer sign-in required.')
+   return json(await taskMap(db))
+  }
+  if(method==='POST'&&p!=='/api/task-map')return await reviewerLogin({db,id,npub,scope:'world',op:p.endsWith('/challenge')?'reviewer-challenge':'reviewer-login',req,now:Date.now(),fail,body,json,hash})
+  fail(405,'Unsupported request.')
+ }
  if(p.startsWith('/api/review/')){
   if(!env.REVIEW_TOKEN||req.headers.get('authorization')!=='Bearer '+env.REVIEW_TOKEN)fail(403,'Private review.');
-  if(p==='/api/review/task-map'&&method==='GET')return json(await taskMap(db));
+
   if(p==='/api/review/queue'&&method==='GET')return json((await db.prepare("SELECT id,mission,amount,stamp,body FROM submissions WHERE state='pending' AND mission IN ('place','book','nuance') ORDER BY stamp LIMIT 20").all()).results);
   let match=p.match(/^\/api\/review\/([\da-f-]{36})\/(photo|accept|decline)$/);
   if(match&&match[2]==='photo'&&method==='GET'){const b=await db.prepare('SELECT photo FROM submissions WHERE id=?').bind(match[1]).first('photo');if(!b)fail(404,'No photo.');return new Response(new Uint8Array(b),{headers:{'content-type':'image/jpeg','cache-control':'no-store','x-content-type-options':'nosniff'}})}

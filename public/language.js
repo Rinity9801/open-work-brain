@@ -1,5 +1,17 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Poster campaign|Campaña de afiches
+const pairs = `Completed work worldwide. The map fits the locations when you load tasks.|Trabajos completados en todo el mundo. El mapa se ajusta a las ubicaciones al cargar las tareas.
+Sign in with Nostr|Iniciar sesión con Nostr
+Fit completed work|Encuadrar trabajos completados
+World|Mundo
+Refresh tasks|Actualizar tareas
+No completed work with a location yet.|Aún no hay trabajos completados con ubicación.
+Reviewer sign-in required.|Inicia sesión con la cuenta de revisión.
+Approve the request in your Nostr signer.|Aprueba la solicitud en tu aplicación de firma Nostr.
+Open Primal|Abrir Primal
+Open Primal on this phone or scan the QR with Primal on another device.|Abre Primal en este teléfono o escanea el código QR con Primal en otro dispositivo.
+Sign-in failed or expired. Use the authorized Nostr account and try again.|No se pudo iniciar sesión o la solicitud venció. Usa la cuenta Nostr autorizada e inténtalo de nuevo.
+Map of completed tasks worldwide. Drag or use arrow keys to move, scroll or + and − to zoom.|Mapa mundial de trabajos completados. Arrastra o usa las flechas para moverte y usa la rueda o los botones + y − para cambiar el zoom.
+Poster campaign|Campaña de afiches
 Venue test|Prueba en el recinto
 Venue demonstration|Demostración en el recinto
 Venue posters|Afiches en el recinto

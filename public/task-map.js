@@ -1,18 +1,19 @@
-// Datashader-style density map of tasks in Venezuela, drawn on a canvas.
+// Density map of completed work worldwide, drawn on a canvas.
 // Every redraw re-bins the points for the current view, spreads sparse bins and
 // shades counts with histogram equalization. Base map: Natural Earth states and
 // highways, plus the app's self-hosted OpenStreetMap streets for Caracas.
 // No external tiles are requested.
 import {venezuelaPolygons} from './venezuela-data.js'
 import {states, roads as highways} from './venezuela-map.js'
-import {insideVenezuela} from './poster-geo.js'
+import outlines from './world-outline.js'
+import {WORLD,projectLat,taskBounds} from './task-bounds.js'
 import {setupLanguage} from './language.js'
 
 const RAD = Math.PI / 180
 const mercX = lng => lng * RAD
-const mercY = lat => Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2))
+const mercY = lat => Math.log(Math.tan(Math.PI / 4 + projectLat(lat) * RAD / 2))
 const zoomOf = k => Math.log2(k * 2 * Math.PI / 256)      // same scale as web map zoom levels
-const VIEWS = {venezuela: [0.6, 12.3, -73.4, -59.7], caracas: [10.2, 10.65, -67.25, -66.55]} // south, north, west, east
+const VIEWS = {world:WORLD,tasks:WORLD,venezuela: [0.6, 12.3, -73.4, -59.7], caracas: [10.2, 10.65, -67.25, -66.55]} // south, north, west, east
 const CARACAS_BOX = [10.22, 10.62, -67.21, -66.65]          // extent of caracas-roads.json
 const CITIES = [
  ['Caracas', 10.4806, -66.9036, 0.42, .045], ['Maracaibo', 10.6427, -71.6125, .1, .07], ['Valencia', 10.162, -68.0077, .09, .05],
@@ -53,6 +54,8 @@ const hash = (a, b) => { const v = Math.sin(a * 12.9898e3 + b * 78.233e3) * 4375
 
 // Project base map data once
 const project = ring => ring.map(([lng, lat]) => [mercX(lng), mercY(lat)])
+const worldRings=outlines.map(project)
+let fitName='tasks'
 const countryRings = venezuelaPolygons.flatMap(p => p.map(project))
 const stateRings = states.flatMap(([, , , polygons]) => polygons.flatMap(p => p.map(project)))
 const stateLabels = states.map(([name, lat, lng]) => [name, mercX(lng), mercY(lat)])
@@ -98,10 +101,11 @@ function loadStreets() {
 
 function setPoints(points) {
  xs = new Float64Array(points.length); ys = new Float64Array(points.length); cats = new Uint8Array(points.length)
+ VIEWS.tasks=taskBounds(points);show('tasks')
  const totals = [0, 0, 0]
  points.forEach(([lat, lng, outcome], i) => { xs[i] = mercX(lng); ys[i] = mercY(lat); cats[i] = Math.max(0, OUTCOMES.indexOf(outcome)); totals[cats[i]]++ })
  const dl = $('totals'); dl.replaceChildren()
- for (const [label, n] of [['Approved', totals[0]], ['Pending', totals[1]], ['Rejected', totals[2]], ['Total', points.length], ['In view', 0]]) {
+ for (const [label, n] of [['Approved', totals[0]], ['Total', points.length], ['In view', 0]]) {
   const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = n.toLocaleString(); if (label === 'In view') dd.id = 'in-view'; dl.append(dt, dd)
  }
  schedule()
@@ -109,6 +113,8 @@ function setPoints(points) {
 
 function drawBase(W, H, z) {
  ctx.fillStyle = C.sea; ctx.fillRect(0, 0, W, H)
+ const wrap=Math.round(view.cx/(2*Math.PI));for(let copy=wrap-1;copy<=wrap+1;copy++){ctx.save();ctx.translate(copy*2*Math.PI*view.k,0);tracePath(worldRings,W,H,true);ctx.fillStyle=C.land;ctx.fill('evenodd');ctx.strokeStyle=C.country;ctx.lineWidth=.6;ctx.stroke();ctx.restore()}
+ if(z<4)return false
  tracePath(countryRings, W, H, true); ctx.fillStyle = C.land; ctx.fill('evenodd')
 
  // Streets: Caracas only, more detail as you zoom in (same thresholds as the poster map)
@@ -154,7 +160,7 @@ function drawDensity(W, H) {
  const {raw, spread, first, total, img} = gridBuffers(gw, gh)
  let inView = 0
  for (let i = 0; i < xs.length; i++) {
-  const [sx, sy] = toScreen(xs[i], ys[i], W, H), gx = Math.floor(sx / CELL), gy = Math.floor(sy / CELL)
+  const [sx, sy] = toScreen(xs[i]+2*Math.PI*Math.round((view.cx-xs[i])/(2*Math.PI)), ys[i], W, H), gx = Math.floor(sx / CELL), gy = Math.floor(sy / CELL)
   if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) continue
   const j = gy * gw + gx; raw[cats[i]][j]++; inView++; if (first[j] < 0) first[j] = i
  }
@@ -208,6 +214,7 @@ function drawDensity(W, H) {
 }
 
 function drawLabels(ctx, W, H, z, useStreets) {
+ if(z<4)return
  const placed = [], fits = box => !placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])
  const queue = []   // [text, sx, sy, style], in priority order
  const onScreen = (sx, sy) => sx >= 0 && sy >= 0 && sx <= W && sy <= H
@@ -273,13 +280,13 @@ function render(now) {
 const schedule = () => { dirty = true; if (!frame) frame = requestAnimationFrame(render) }
 reducedMotion.addEventListener('change', schedule)
 
-function zoomAt(sx, sy, factor) {
+function zoomAt(sx, sy, factor) { fitName=null;
  const {w: W, h: H} = size(), k = Math.min(K_MAX, Math.max(kMin, view.k * factor))
  const x = view.cx + (sx - W / 2) / view.k, y = view.cy - (sy - H / 2) / view.k
  view = {cx: x - (sx - W / 2) / k, cy: y + (sy - H / 2) / k, k}; schedule()
 }
-function panBy(dx, dy) { view.cx -= dx / view.k; view.cy += dy / view.k; schedule() }
-function show(name) { view = fitView(VIEWS[name]); schedule() }
+function panBy(dx, dy) { fitName=null; view.cx -= dx / view.k; view.cy += dy / view.k; schedule() }
+function show(name) { fitName=name;view = fitView(VIEWS[name]); schedule() }
 
 function legend() {
  const box = $('legend'); box.replaceChildren()
@@ -333,45 +340,36 @@ canvas.addEventListener('keydown', e => {
 document.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => { const {w, h} = size(); zoomAt(w / 2, h / 2, b.dataset.zoom > 0 ? 1.5 : 1 / 1.5) }))
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)))
 document.querySelectorAll('input[name=mode]').forEach(i => i.addEventListener('change', () => { mode = i.value; legend(); schedule() }))
-new ResizeObserver(() => { kMin = fitView(VIEWS.venezuela).k * .5; schedule() }).observe(canvas)
+new ResizeObserver(() => { kMin = fitView(WORLD).k; if(fitName)show(fitName);else schedule() }).observe(canvas)
 
-// Data: reviewer endpoint, or generated sample points for trying the map locally
-$('access').addEventListener('submit', async e => {
- e.preventDefault()
- const status = $('status'), token = $('token').value.trim(); status.textContent = 'Loading…'
- try {
-  const res = await fetch('/api/review/task-map', {headers: {authorization: 'Bearer ' + token}, cache: 'no-store'})
-  if (res.status === 403) { status.textContent = 'Token not accepted.'; return }
-  if (!res.ok) throw new Error()
-  const {points} = await res.json(); setPoints(points)
-  status.textContent = points.length ? `${points.length.toLocaleString()} tasks loaded.` : 'No tasks with a location yet.'
- } catch { status.textContent = 'Could not load tasks. Try again.' }
-})
-$('sample').addEventListener('click', () => { setPoints(samplePoints(5000)); $('status').textContent = 'Showing generated sample data, not real tasks.' })
-
-function samplePoints(count) {
- let seed = 20261203
- const rand = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
- const gauss = () => Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand())
- const weights = CITIES.reduce((s, c) => s + c[3], 0), points = []
- while (points.length < count) {
-  let lat, lng
-  if (rand() < .04) { lat = 1 + rand() * 11; lng = -73 + rand() * 13 }   // scattered rural work
-  else {
-   let pick = rand() * weights, city = CITIES[0]; for (const c of CITIES) { pick -= c[3]; if (pick <= 0) { city = c; break } }
-   const s = city[4] * (rand() < .3 ? 2.5 : 1)                        // dense core plus wider suburbs
-   lat = city[1] + gauss() * s; lng = city[2] + gauss() * s * 1.3
-  }
-  if (!insideVenezuela(lat, lng, 0)) continue
-  const u = rand(), outcome = u < .7 ? 'approved' : u < .88 ? 'pending' : 'rejected'
-  points.push([Math.round(lat * 100) / 100, Math.round(lng * 100) / 100, outcome])   // same ~1 km grid as real data
- }
- return points
+// Authentication stays on this origin. Only the configured map reviewer can load points.
+let requestId=0
+const status=$('status'),sign=$('sign'),panel=$('signer')
+async function api(path,body){
+ const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'})
+ if(!r.ok)throw Object.assign(Error('Request failed'),{status:r.status})
+ return r.json()
 }
-
-view = fitView(VIEWS.venezuela); kMin = view.k * .5
-legend(); setPoints([])
-setupLanguage()   // Español button; translates text as it appears, including status and totals
-const start = new URLSearchParams(location.hash.slice(1))   // e.g. #sample&view=caracas
-if (start.has('sample')) $('sample').click()
-if (VIEWS[start.get('view')]) requestAnimationFrame(() => show(start.get('view')))
+async function load(quiet=false){
+ const seq=++requestId
+ try{const {points}=await api('task-map');if(seq!==requestId)return;setPoints(points);panel.replaceChildren();sign.textContent='Refresh tasks';sign.dataset.ready='1';status.textContent=points.length?points.length.toLocaleString()+' tasks loaded.':'No completed work with a location yet.'}
+ catch(e){if(seq!==requestId)return;delete sign.dataset.ready;sign.textContent='Sign in with Nostr';if(!quiet||![401,403].includes(e.status))status.textContent='Reviewer sign-in required.'}
+}
+async function authenticate(signEvent){
+ await api('session',{});const challenge=await api('task-map/challenge',{});await api('task-map/login',{event:await signEvent(challenge)});await load()
+}
+sign.onclick=async()=>{
+ if(sign.dataset.ready)return load()
+ panel.replaceChildren();sign.disabled=true;status.textContent='Approve the request in your Nostr signer.'
+ try{
+ if(window.nostr?.signEvent){await authenticate(e=>window.nostr.signEvent(e));return}
+ const {connect}=await import('./vendor/primal/primal.js');const {renderQR}=await import('./market-qr.js')
+ const {uri,start}=connect(),link=document.createElement('a'),qr=document.createElement('canvas');link.className='action';link.href=uri.replace(/^nostrconnect:/,'primalconnect:');link.textContent='Open Primal';panel.append(link,qr);await renderQR(qr,uri)
+ status.textContent='Open Primal on this phone or scan the QR with Primal on another device.'
+ const remote=await start();try{await authenticate(e=>remote.signEvent(e))}finally{await remote.close()}
+ }catch{status.textContent='Sign-in failed or expired. Use the authorized Nostr account and try again.';panel.replaceChildren()}finally{sign.disabled=false}
+}
+$('sample').onclick=()=>{++requestId;setPoints(samplePoints());status.textContent='Showing generated sample data, not real tasks.'}
+function samplePoints(){return [[10.48,-66.9],[18,-76.8],[37.8,-122.4],[-1.29,36.82],[35.68,139.65]].flatMap(([lat,lng],j)=>Array.from({length:100},(_,i)=>[lat+.25*Math.sin(i+j),lng+.2*Math.cos(i*3+j),'approved']))}
+view=fitView(WORLD);kMin=view.k;legend();setPoints([]);setupLanguage()
+if(new URLSearchParams(location.hash.slice(1)).has('sample'))$('sample').click();else load(true)
