@@ -4,7 +4,7 @@
 
 OpenWork is a marketplace for paid jobs that need someone on the ground. A requester can prepay for a photo of a shop’s opening hours, for example. Someone nearby can take the job, send back the photo from their phone and collect bitcoin over Lightning once the work is approved.
 
-**[Browse jobs](https://brain.openwork.works/#home)** · **[Post a task](https://brain.openwork.works/#post)** · [About OpenWork](https://brain.openwork.works/about/)
+**[Browse jobs](https://brain.openwork.works/#home)** · **[Post a task](https://brain.openwork.works/#post)** · [About OpenWork](https://brain.openwork.works/landing)
 
 <a href="docs/media/openwork-job-board.png"><img src="docs/media/openwork-job-board.png" width="600" alt="OpenWork job board showing a sample job to photograph market hours for 1,500 sats"></a>
 

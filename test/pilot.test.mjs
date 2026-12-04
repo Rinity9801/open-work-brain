@@ -23,3 +23,16 @@ test('fresh visitor gets landing and single-player and cannot inject the paid-wo
  assert.equal((await hit('/api/wallet/fund',{method:'POST'},{OPEN_FOR_WORK:'yes'})).status,404);
  assert.equal((await hit('/api/review/queue',{},{OPEN_FOR_WORK:'yes'})).status,404);
 })
+
+test('the public storefront landing URL serves the existing page with the marketplace open or paused',async()=>{
+ for(const open of ['yes','no']){
+  const env={OPEN_FOR_WORK:open,BRAIN:{fetch:r=>Response.json([new URL(r.url).pathname,new URL(r.url).search,r.method])}}
+  for(const path of ['/landing','/landing/','/about/'])for(const method of ['GET','HEAD']){
+   const response=await front.fetch(new Request(origin+path+'?from=event',{method}),env)
+   assert.equal(response.status,200)
+   assert.deepEqual(await response.json(),['/about/','?from=event',method])
+  }
+  assert.deepEqual(await (await front.fetch(new Request(origin+'/'),env)).json(),['/market','','GET'])
+ }
+ assert.equal((await hit('/landing',{method:'POST'})).status,503)
+})
