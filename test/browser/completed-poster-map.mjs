@@ -16,6 +16,7 @@ import worker from '../../src/worker.js'
 import {activateWalletLimit,campaignCheckout,campaignCredit} from '../../src/campaign-pay.js'
 import {Fake} from '../helpers/cashu.mjs'
 import {dbFixture,exchange} from '../helpers/campaign-ledger.mjs'
+import {testLeagueGuideReturn} from './league-guide-return.mjs'
 import {checkOtherTestimonialRole,seedTestimonialReview,testTestimonialReview} from './testimonial-review-flow.mjs'
 
 // The simulated mint supplies its own transport. Reject any accidental external Worker request.
@@ -255,6 +256,12 @@ for(const engine of (process.env.MAP_ENGINES||'webkit,chromium').split(',')){
  const {env,d}=await fixture(),server=await serve(env)
  try{
   const browser=await pw[engine].launch({headless:true,executablePath:process.env[engine.toUpperCase()+'_BIN']})
-  try{for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerBookmark(browser,engine,server.origin);await testReviewerInbox(browser,engine,server.origin,d);await testTestimonialReview({browser,engine,device:pw.devices[profiles[engine].device],locale:profiles[engine].locale,origin:server.origin,d,sign:event=>sign(event,keys.leo)})}finally{await browser.close()}
+  try{
+   for(const viaHeader of [false,true]){
+    const device=viaHeader&&engine==='chromium'?'Desktop Chrome':profiles[engine].device
+    await testLeagueGuideReturn({browser,device:pw.devices[device],origin:server.origin,sign:event=>sign(event,keys.ordinary),primal:engine==='webkit',viaHeader})
+   }
+   if(process.argv.includes('--guide-return'))continue
+   for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerBookmark(browser,engine,server.origin);await testReviewerInbox(browser,engine,server.origin,d);await testTestimonialReview({browser,engine,device:pw.devices[profiles[engine].device],locale:profiles[engine].locale,origin:server.origin,d,sign:event=>sign(event,keys.leo)})}finally{await browser.close()}
  }finally{await server.close();d.close()}
 }

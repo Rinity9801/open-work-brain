@@ -69,7 +69,19 @@ const server=http.createServer((req,res)=>{
  // (2b) The board links to the guide, which reads the weekly caps from /api/me.
  await pg.getByRole('link',{name:'Cómo funciona la liga'}).click()
  await pg.getByRole('heading',{name:'Cómo funciona la liga'}).waitFor()
- await pg.getByText('Cada semana cuentan como máximo 300 XP de las tareas de un mismo solicitante, y 900 sumando todos los solicitantes.').waitFor()
+ await pg.setViewportSize({width:320,height:640})
+ for(const guide of [
+  {lang:'es',title:'Cómo ganar XP',jobs:'Tareas publicadas en el tablero',rows:[['Campaña de afiches en Venezuela','10 XP por afiche'],['Demo pagada en la sede y tarea de afiches de la sala','10 XP por foto'],['Prueba privada en la sede y testimonios en video','0 XP']],values:'En las tareas de afiches ganas hasta 10 XP por afiche aprobado. En las demás, ganas hasta 20 XP por tarea.',example:'En ambos casos, el límite es de 1 XP por cada sat de la recompensa total. Si una tarea paga 5 sats por colocar 2 afiches, ganas 5 XP en total.',cap:'Cada semana cuentan como máximo 300 XP de las tareas de un mismo solicitante, y 900 sumando todos los solicitantes.',shared:'La campaña en Venezuela, la demo pagada en la sede y la tarea de afiches de la sala cuentan como un solo solicitante.'},
+  {lang:'en',title:'How to earn XP',jobs:'Jobs posted on the task board',rows:[['Venezuela poster campaign','10 XP per poster'],['Paid venue demo and room poster job','10 XP per photo'],['Private venue test and video testimonials','0 XP']],values:'Poster jobs earn up to 10 XP per approved poster. Other jobs earn up to 20 XP per job.',example:'Both are limited to 1 XP per sat of the total job reward. If a job pays 5 sats for 2 posters, you earn 5 XP in total.',cap:'At most 300 XP a week counts from any one requester’s jobs, and 900 from all requesters together.',shared:'The Venezuela campaign, paid venue demo and room poster job count as one requester.'},
+ ]){
+  const card=pg.locator('section').filter({has:pg.getByRole('heading',{name:guide.title,exact:true})})
+  await card.getByRole('heading',{name:guide.jobs,exact:true}).waitFor()
+  assert.deepEqual(await card.locator('.skill').evaluateAll(rows=>rows.map(r=>[r.querySelector('b').textContent,r.querySelector('.tag').textContent])),guide.rows)
+  for(const copy of [guide.values,guide.example,guide.cap,guide.shared])await pg.getByText(copy,{exact:true}).waitFor()
+  assert.ok(await card.evaluate(c=>{const b=c.getBoundingClientRect();return b.left>=0&&b.right<=320&&[...c.querySelectorAll('*')].every(e=>{const r=e.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right&&e.scrollWidth<=e.clientWidth+1})}),guide.lang+' guide fits a 320px screen')
+  await pg.locator('#language-switch').click()
+ }
+ await pg.setViewportSize({width:375,height:667})
  await pg.getByRole('button',{name:'Tú',exact:true}).click()
  await pg.getByRole('heading',{name:'500 sats disponibles'}).waitFor()
  await pg.getByLabel('Factura Lightning').fill('invalid')
@@ -90,5 +102,5 @@ const server=http.createServer((req,res)=>{
  await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
  await pg.getByLabel('Lightning invoice').waitFor();await pg.getByRole('button',{name:'Withdraw'}).waitFor()
  assert.equal(await pg.getByRole('button',{name:'Try again'}).count(),0);assert.equal(await pg.getByRole('heading',{name:'Your name'}).count(),0)
- assert.deepEqual(errors,[]);console.log('chromium: You opens at Earnings, Ranks shows the podium and chase, the guide shows the caps, and Earnings survives a failed /api/me.')
+ assert.deepEqual(errors,[]);console.log('Chromium passed. The English and Spanish guides show the XP rules, weekly caps and 2-poster, 5-sat example at 320px. Earnings, Ranks and the /api/me failure fallback also passed.')
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1})

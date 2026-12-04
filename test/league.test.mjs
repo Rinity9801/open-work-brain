@@ -108,14 +108,25 @@ test('League and You count only accepted work, hide names by default and cap XP 
  assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice')
 })
 
-test('Poster placements and campaign credits count once per photo and stay under the poster cap',async()=>{
- const {d,person,post,work,call}=fixture(),owner=person(),w=person()
- const task=post(owner,{reward:20,poster:{count:2}})
+async function approveTwoPosters({d,post,work},owner,w,reward){
+ const task=post(owner,{reward,poster:{count:2}})
  await work(task,'claim',w)
  const attempt=d.prepare("SELECT id,created FROM market_attempts WHERE task=?").get(task),t=Date.now()
  for(let i=0;i<2;i++)d.prepare("INSERT INTO market_placements(id,attempt,digest,lat,lng,accuracy,taken,uploaded,permitted,jpeg) VALUES(?,?,?,10,?,5,?,?,1,?)").run(randomUUID(),attempt.id,createHash('sha256').update(String(i)).digest('hex'),10+i/100,t,t,new Uint8Array(32))
  const v=await work(task,'submit',w,{text:'Both posters are up.'})
- assert.equal(v.status,200);await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})
+ assert.equal(v.status,200);assert.equal((await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).status,200)
+}
+
+test('The bilingual guide example awards 5 XP total for a two-poster job paying 5 sats',async()=>{
+ const f=fixture(),owner=f.person(),w=f.person()
+ await approveTwoPosters(f,owner,w,5)
+ const me=(await f.call('me',{who:w})).o
+ assert.equal(me.work.posters,2);assert.equal(me.xp.total,5)
+})
+
+test('Poster placements and campaign credits count once per photo and stay under the poster cap',async()=>{
+ const f=fixture(),{d,person,call}=f,owner=person(),w=person()
+ await approveTwoPosters(f,owner,w,20)
  assert.deepEqual({...d.prepare("SELECT source,xp,pieces FROM xp_events WHERE worker=?").get(w.id)},{source:'poster',xp:20,pieces:2})
  // The campaign's own funding is tested elsewhere; here only how a credit reads as XP.
  d.exec('DROP TRIGGER campaign_credit_guard;DROP TRIGGER campaign_apply_credit')

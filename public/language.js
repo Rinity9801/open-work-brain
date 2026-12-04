@@ -951,16 +951,21 @@ Get work approved, earn XP, climb the board.|Consigue trabajos aprobados, gana X
 Whoever has the most XP this week is #1.|Quien tenga más XP esta semana queda en el puesto 1.
 Ranks use XP, never sats, so nobody can buy a top spot.|La clasificación usa XP, nunca sats, así que nadie puede comprar un buen puesto.
 How to earn XP|Cómo ganar XP
-Each approved poster|Cada afiche aprobado
-In Venezuela, at the venue or from a poster job on the task board.|En Venezuela, en el evento o en una tarea de afiches del tablero.
-Any other task-board job|Cualquier otra tarea del tablero
-Never more XP than the job pays in sats.|Nunca más XP que los sats que paga la tarea.
-XP arrives when your work is approved, not when you upload it.|Los XP llegan cuando se aprueba tu trabajo, no cuando lo subes.
+You earn XP when your work is approved.|Ganas XP cuando se aprueba tu trabajo.
+Venezuela poster campaign|Campaña de afiches en Venezuela
+10 XP per poster|10 XP por afiche
+Paid venue demo and room poster job|Demo pagada en la sede y tarea de afiches de la sala
+10 XP per photo|10 XP por foto
+Private venue test and video testimonials|Prueba privada en la sede y testimonios en video
+Jobs posted on the task board|Tareas publicadas en el tablero
+Poster jobs earn up to 10 XP per approved poster. Other jobs earn up to 20 XP per job.|En las tareas de afiches ganas hasta 10 XP por afiche aprobado. En las demás, ganas hasta 20 XP por tarea.
+Both are limited to 1 XP per sat of the total job reward. If a job pays 5 sats for 2 posters, you earn 5 XP in total.|En ambos casos, el límite es de 1 XP por cada sat de la recompensa total. Si una tarea paga 5 sats por colocar 2 afiches, ganas 5 XP en total.
 The week|La semana
 Each week starts Monday at 00:00 UTC, which is Sunday at 8 pm in Caracas. Everyone starts the week at 0 XP.|Cada semana empieza el lunes a las 00:00 UTC, que en Caracas es el domingo a las 8 p. m. Todos empiezan la semana con 0 XP.
 The All time board adds up every week, so nothing you earn is lost.|La clasificación histórica suma todas las semanas, así que no pierdes nada de lo que ganas.
 Fair play|Juego limpio
 At most {n} XP a week counts from any one requester’s jobs, and {n} from all requesters together.|Cada semana cuentan como máximo {n} XP de las tareas de un mismo solicitante, y {n} sumando todos los solicitantes.
+The Venezuela campaign, paid venue demo and room poster job count as one requester.|La campaña en Venezuela, la demo pagada en la sede y la tarea de afiches de la sala cuentan como un solo solicitante.
 Work on a job you posted yourself never counts.|El trabajo en una tarea que publicaste tú nunca cuenta.
 Each photo must be your own and new. Repeat photos are rejected.|Cada foto debe ser tuya y nueva. Las fotos repetidas se rechazan.
 Tied workers share the same rank.|Quienes empatan comparten el mismo puesto.

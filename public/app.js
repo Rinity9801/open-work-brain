@@ -53,7 +53,7 @@ function earnings(s,w,id){const c=box();c.id='earnings';c.append(node('span','EA
 function signInReturn(){
  if(location.hash!=='#signin')return null;
  const from=new URLSearchParams(location.search).get('from');
- return from==='task-map'?'/dashboard':from==='poster-dashboard'?'/#poster-dashboard':from==='poster-map'?'/#poster-map':from==='testimonial-reviews'?'/#testimonial-reviews':from==='planner-brief'?'/planner#brief':from==='planner'?'/planner':null;
+ return from==='league'?'/league#league':from==='task-map'?'/dashboard':from==='poster-dashboard'?'/#poster-dashboard':from==='poster-map'?'/#poster-map':from==='testimonial-reviews'?'/#testimonial-reviews':from==='planner-brief'?'/planner#brief':from==='planner'?'/planner':null;
 }
 // Guide: how the league works, in plain words, readable before signing in. Caps, tiers and the
 // skill threshold come from the server, so the guide stays true when the rules change.
@@ -64,9 +64,15 @@ async function guide(id){
  const row=(name,what,tag)=>{const r=node('div',undefined,'line skill'),l=node('span');l.append(node('b',name));if(what)l.append(node('small',what));r.append(l,node('span',tag,'tag'));return r};
  const a=box(),top=node('div',undefined,'line');a.classList.add('league-hero');const clock=node('span','','clock'),tick=()=>{clock.textContent='⏱ '+timeLeft(end-Date.now())};tick();const timer=setInterval(()=>{if(epoch!==id||!clock.isConnected)clearInterval(timer);else tick()},1000);top.append(node('span','WEEKLY LEAGUE','eyebrow'),clock);
  a.append(top,node('h2','Get work approved, earn XP, climb the board.'),node('p','Whoever has the most XP this week is #1.'),node('small','Ranks use XP, never sats, so nobody can buy a top spot.'));
- const e=box();e.append(node('h2','How to earn XP'),row('Each approved poster','In Venezuela, at the venue or from a poster job on the task board.','10 XP'),row('Any other task-board job','Never more XP than the job pays in sats.','20 XP'),node('small','XP arrives when your work is approved, not when you upload it.'));
+ const e=box();e.append(node('h2','How to earn XP'),node('p','You earn XP when your work is approved.'),
+  row('Venezuela poster campaign','','10 XP per poster'),
+  row('Paid venue demo and room poster job','','10 XP per photo'),
+  row('Private venue test and video testimonials','','0 XP'),
+  node('h3','Jobs posted on the task board'),
+  node('p','Poster jobs earn up to 10 XP per approved poster. Other jobs earn up to 20 XP per job.'),
+  node('p','Both are limited to 1 XP per sat of the total job reward. If a job pays 5 sats for 2 posters, you earn 5 XP in total.'));
  const w=box();w.append(node('h2','The week'),node('p','Each week starts Monday at 00:00 UTC, which is Sunday at 8 pm in Caracas. Everyone starts the week at 0 XP.'),node('p','The All time board adds up every week, so nothing you earn is lost.'));
- const f=box();f.append(node('h2','Fair play'),node('p','At most '+r.posterWeeklyCap+' XP a week counts from any one requester’s jobs, and '+r.marketWeeklyCap+' from all requesters together.'),node('p','Work on a job you posted yourself never counts.'),node('p','Each photo must be your own and new. Repeat photos are rejected.'),node('p','Tied workers share the same rank.'));
+ const f=box();f.append(node('h2','Fair play'),node('p','At most '+r.posterWeeklyCap+' XP a week counts from any one requester’s jobs, and '+r.marketWeeklyCap+' from all requesters together.'),node('p','The Venezuela campaign, paid venue demo and room poster job count as one requester.'),node('p','Work on a job you posted yourself never counts.'),node('p','Each photo must be your own and new. Repeat photos are rejected.'),node('p','Tied workers share the same rank.'));
  const t=box();t.append(node('h2','Tiers'),node('small','Your tier comes from all-time XP, so it never goes down.'));for(const x of r.tiers)t.append(row(x.icon+' '+x.name,'','From '+x.at+' XP'));
  const n=box();n.append(node('h2','Your name'),node('p','On the board you appear as your tier, like “A Novice”.'),node('p','To show a name instead, sign in, open You, pick a name and turn on “Show my name in Ranks”.'),node('p','The board only shows names or tiers and XP, never your photos or where you were.'));
  const k=box();k.append(node('h2','Streaks and skills'),node('p','🔥 Your streak counts the days in a row with approved work.'),node('p','You earn a skill after '+(me.skills[0]?.need??5)+' approved pieces of one kind of work. Your skills are listed in You.'));
@@ -75,7 +81,7 @@ async function guide(id){
 async function render(t=tab){
  const toEarnings=t==='Earnings';if(toEarnings)t='You';
  closeCamera();const id=++epoch;tab=t;H.textContent=t;V.replaceChildren();N.textContent='';for(const b of $('nav').children)b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
- try{if(t==='Guide'){await guide(id);return}
+ try{if(t==='Guide'){void account().catch(()=>{});await guide(id);return}
  const auth=await account().catch(()=>({signedIn:false,taskMap:false}));if(epoch!==id)return;
  if(t==='Sign in with Nostr'||!auth.signedIn){
   const reviewSignIn=['/#poster-dashboard','/#testimonial-reviews'].includes(signInReturn()),worldSignIn=signInReturn()==='/dashboard';
@@ -91,6 +97,7 @@ async function render(t=tab){
     if(reviewSignIn&&!next.campaignMap){panel.replaceChildren();message.textContent='Use the Nostr account assigned to this campaign.';return}
     if(signInReturn())location.replace(signInReturn());
     else if(toEarnings)await render('Earnings');
+    else if(location.hash==='#league')await render('League');
     else if(location.hash==='#you')await render('You');
     else location.replace('#you');
    });
