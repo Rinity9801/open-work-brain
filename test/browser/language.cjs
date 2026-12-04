@@ -30,6 +30,7 @@ const es='Coloca un afiche por la libertad de los presos políticos',en='Put up 
    await p.getByText('← Jobs',{exact:true}).click()
    await p.getByRole('heading',{name:en,exact:true}).waitFor()
    await p.getByRole('link',{name:'Post a Task',exact:true}).click()
+   await p.getByRole('link',{name:/Create your own/}).click()
    await p.getByLabel('Task title',{exact:true}).fill('Keep my draft intact')
    await p.getByRole('button',{name:'Cambiar a español'}).click()
    assert.equal(await p.getByLabel('Título de la tarea',{exact:true}).inputValue(),'Keep my draft intact')

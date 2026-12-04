@@ -24,6 +24,14 @@ The sample configuration has no production database or wallet credentials. Paid 
 
 ## Lightning withdrawals
 
-In Earnings, scan a Lightning invoice or paste it. Review the amount and tap Withdraw. A fixed invoice may be smaller than the available balance. Unused earnings remain available. The camera decodes the QR on the device and stops after a scan.
+In Earnings, on the You tab, scan a Lightning invoice or paste it. Review the amount and tap Withdraw. A fixed invoice may be smaller than the available balance. Unused earnings remain available. The camera decodes the QR on the device and stops after a scan.
 
 An invoice without an amount requires a whole-sat amount and a mint that supports amountless BOLT11 payments. Forge currently requires a fixed invoice. The app checks the mint's support and the quoted amount before spending.
+
+## Post a task
+
+`#post` opens a picker: Put up posters, Post a video, Check a place, Photograph a product, or Create your own (`#post/custom`). Every form keeps all of the task board's fields: title, details, reward, file (JPEG, PNG, WebP, MP4, WebM, PDF or text, up to 1 MiB), HTTPS link and poster placements (requester name, 1 to 50 placements, area). A video post needs only a title, a video file or link, and a reward. "What must the result show" is added to the task details.
+
+## League and You
+
+`src/league.js` and `migrations/0027.sql` add the game layer from the Open Work plan. XP comes only from accepted work: the starter missions, task-board jobs, poster placements and campaign credits, through the read-only `xp_events` view. `GET /api/league?week=0` is the weekly league (weeks start Monday 00:00 UTC), `GET /api/ranks` is the all-time board, and `GET /api/me` feeds the You tab: tier, XP, streak, rank, skills and your posts. `POST /api/me` sets a handle and whether it is shown. Ranks use XP, never sats. A task-board job earns at most one XP per sat it pays. At most 300 XP a week from any one poster counts for a worker, and at most 900 a week from all posters together. Work on your own post never counts. Names stay hidden ("A Novice") until a worker shows theirs. Tiers are Novice, Archivist (1,000 XP), Curator (5,000) and Luminary (20,000).

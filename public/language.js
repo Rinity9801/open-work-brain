@@ -284,7 +284,46 @@ Approve sample work|Aprobar trabajo de ejemplo
 Replay poster job|Repetir la demo de afiches
 Put one poster on a noticeboard where you have permission. For this walkthrough, a sample photo stands in for your proof.|Coloca un afiche en una cartelera donde tengas permiso. En esta demo, una foto de ejemplo sirve de prueba.
 Requester view. The sample shows the poster on the board. The family can now approve the work.|Vista del solicitante. La foto muestra el afiche en la cartelera. La familia ya puede aprobar el trabajo.
-500 demo sats earned. No money moved.|Ganaste 500 sats de prueba. No se movió dinero.`.split('\n').map(line=>line.split('|'))
+500 demo sats earned. No money moved.|Ganaste 500 sats de prueba. No se movió dinero.
+What do you need done?|¿Qué necesitas que se haga?
+Pick a template or write your own. You pay only the workers, up front, with no fee. You review the work before its reward is released.|Elige una plantilla o escribe la tuya. Pagas solo a quienes hacen el trabajo, por adelantado y sin comisión. Revisas el trabajo antes de liberar la recompensa.
+Featured|Destacado
+More templates|Más plantillas
+Custom|Personalizada
+Continue your draft|Continúa tu borrador
+📣 Put up posters|📣 Colocar afiches
+▶ Post a video|▶ Publicar un video
+⌂ Check a place|⌂ Revisar un lugar
+▤ Photograph a product|▤ Fotografiar un producto
+✎ Create your own|✎ Crear la tuya
+Upload your poster and choose where it goes. One worker prints it, puts up every copy where posting is allowed and photographs each one in place with location on.|Sube tu afiche y elige dónde va. Una persona lo imprime, coloca cada copia donde está permitido y fotografía cada una en su lugar con la ubicación activada.
+Just upload a short video, or link one, that shows what you need. Add a title and a reward and you are done.|Solo sube un video corto, o su enlace, que muestre lo que necesitas. Agrega un título y una recompensa, y listo.
+A shop, café or landmark: its name, whether it is open, or a notice posted there.|Una tienda, un café o un lugar conocido: su nombre, si está abierto o un aviso publicado allí.
+A product on a shop shelf with its price, or its full label (ingredients, nutrition).|Un producto en el estante de una tienda con su precio, o su etiqueta completa (ingredientes, nutrición).
+Say what to do, attach a file or a link if they need one, and set the reward.|Di qué hay que hacer, adjunta un archivo o un enlace si hace falta y elige la recompensa.
+Public checkout is not open yet. You can prepare a draft here.|El pago público aún no está disponible. Puedes preparar aquí un borrador.
+Your posts are unavailable right now. Your draft stays here.|Tus publicaciones no están disponibles ahora. Tu borrador se queda aquí.
+← All kinds of work|← Todos los tipos de trabajo
+Upload a short video that shows what you need, give it a title and set one reward. It goes live after payment.|Sube un video corto que muestre lo que necesitas, ponle un título y elige la recompensa. Se publica al confirmar el pago.
+Upload your poster, choose where it goes and set one reward for all placements. It goes live after payment.|Sube tu afiche, elige dónde va y fija una recompensa para todas las colocaciones. Se publica al confirmar el pago.
+What should the worker do? (optional)|¿Qué debe hacer la persona? (opcional)
+What must the result show? (optional)|¿Qué debe mostrar el resultado? (opcional)
+Your video (MP4 or WebM)|Tu video (MP4 o WebM)
+Link to your video (if not attached)|Enlace a tu video (si no lo adjuntas)
+Poster file (image or PDF)|Archivo del afiche (imagen o PDF)
+Leave this empty if the video says it all.|Déjalo vacío si el video lo dice todo.
+Put up posters for our Sunday jazz night|Colocar afiches para nuestra noche de jazz del domingo
+Hang our banner at the market entrance|Colgar nuestra pancarta en la entrada del mercado
+The poster on a public noticeboard|El afiche en una cartelera pública
+A photo of the banner up at the entrance|Una foto de la pancarta colgada en la entrada
+Up to 1 MiB, about 10 to 20 seconds from a phone. For a longer video, paste a link to it below instead.|Máximo 1 MiB, unos 10 a 20 segundos grabados con el teléfono. Para un video más largo, pega abajo su enlace.
+An image or PDF of the printable poster, up to 1 MiB. For a larger file, add its HTTPS link below.|Una imagen o PDF del afiche para imprimir, máximo 1 MiB. Para un archivo más grande, agrega abajo su enlace HTTPS.
+The worker gets {n} sats|La persona recibe {n} sats
+Reward: 1 to 4,000 whole sats|Recompensa: de 1 a 4.000 sats enteros
+No fee: you pay only the worker, and the reward is released when you accept the work.|Sin comisión: pagas solo a la persona, y la recompensa se libera cuando aceptas el trabajo.
+One worker puts up all {n} posters for the whole reward: about {n} sats a poster. No fee: you pay only the worker, and the reward is released when you accept the work.|Una sola persona coloca los {n} afiches por la recompensa completa: unos {n} sats por afiche. Sin comisión: pagas solo a la persona, y la recompensa se libera cuando aceptas el trabajo.
+Attach your video or paste a link to it.|Adjunta tu video o pega su enlace.
+Shorten the details: together with what the result must show, keep them under 4,000 characters.|Acorta los detalles: junto con lo que debe mostrar el resultado, no deben superar 4.000 caracteres.`.split('\n').map(line=>line.split('|'))
 const exact=new Map(), templates=[]
 for(const pair of pairs){
  for(const [i,source] of pair.entries()){

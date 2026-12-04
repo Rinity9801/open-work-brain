@@ -41,7 +41,7 @@ test('Poster drafts require a named requester, safe design, bounded count and de
  assert.equal(posterInside(base.poster,{lat:5.0134,lng:10,accuracy:90}),false)
 })
 test('Real Worker routes: ten distinct private placements from one 48-hour claimant, one total review and reward',async()=>{
- const {raw,owner,a,b,make}=await fixture(),t=await make()
+ const {raw,owner,a,b,make,send}=await fixture(),t=await make()
  assert.equal((await (await t.send('',null,b)).json()).task.poster.count,10)
  const start=Date.now(),v=await(await t.send('claim',{},a)).json()
  assert.ok(v.claimExpires>=start+48*3600000&&v.claimExpires<=Date.now()+48*3600000);assert.deepEqual(v.placements,[])
@@ -67,6 +67,9 @@ test('Real Worker routes: ten distinct private placements from one 48-hour claim
  const r={submission:answer.submission.id,decision:'accept'};assert.equal((await t.send('review',r,b)).status,403)
  assert.equal((await t.send('review',r,owner)).status,200);assert.equal((await t.send('review',r,owner)).status,200)
  assert.equal(raw.prepare("SELECT sum(amount) n FROM submissions WHERE mission='posted:'||? AND state='accepted'").get(t.id).n,32)
+ // Ten posters would be 100 XP, but a job earns at most one XP per sat it paid (32), counted once despite the repeat review.
+ const lg=await (await send('league',null,a)).json();assert.equal(lg.me.xp,32);assert.deepEqual(lg.rows.map(r=>[r.name,r.xp]),[['You',32]])
+ assert.equal((await (await send('me',null,a)).json()).work.posters,10);assert.equal((await (await send('me',null,owner)).json()).xp.total,0)
 })
 test('Expired or rejected attempts cannot transfer their proof count to the next claimant',async()=>{
  const {raw,db,owner,a,b,make}=await fixture(),t=await make({poster:{requester:'Demo stall',count:1,areas:[{lat:5,lng:10,radius:300}]}})

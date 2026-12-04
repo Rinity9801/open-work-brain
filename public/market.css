@@ -33,3 +33,4 @@ poster-strip{display:block;position:relative;padding:.6rem 0}poster-strip[hidden
 .job-peek span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82rem}
 .job-stack .swipe-card{position:relative;z-index:1;margin:0;background:var(--card);box-shadow:0 4px 12px #12342518}
 .swipe-cue{display:flex;justify-content:space-between;gap:8px;color:#365a49;font-weight:650;font-size:.78rem;margin:0 3px 7px}
+.pick-label{margin:10px 0 -4px;color:var(--muted);font-size:13px;font-weight:720;letter-spacing:.05em;text-transform:uppercase}.pay-summary{border:1px solid #d4e6a4;border-radius:12px;background:#f4fbdc;padding:13px 15px}.pay-summary p{margin:6px 0 0}
