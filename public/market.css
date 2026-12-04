@@ -23,3 +23,4 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}.p
 .poster-paid{filter:drop-shadow(0 0 5px #21ed78)}
 
 @media(min-width:720px){body.presenting .shell{max-width:960px}body.presenting .poster-map{height:min(54vh,460px)}body.presenting .room-qr{width:min(43vh,480px)}body.presenting .card:has(.room-qr){text-align:center}}
+.pick-label{margin:10px 0 -4px;color:var(--muted);font-size:13px;font-weight:720;letter-spacing:.05em;text-transform:uppercase}.pay-summary{border:1px solid #d4e6a4;border-radius:12px;background:#f4fbdc;padding:13px 15px}.pay-summary p{margin:6px 0 0}
