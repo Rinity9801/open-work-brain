@@ -91,3 +91,55 @@ test('automatic estimates are server-owned through drafting, approval and revisi
  const altered=ok(await send(p+'/edit',user,{rev:uncapped.rev,tasks:uncapped.plan.tasks.map(t=>t.id==='place'?{...t,qty:3}:t)}));assert.equal(altered.economics.feeReserveSats,150)
  assert.equal(altered.handoffs.length,0);assert.equal(altered.economics.committedSats,0)
 })
+
+test('five handbook drafts survive private approval without posting jobs, touching funds or modifying another saved plan',async()=>{
+ const {d,send}=fixture()
+ const cookie=(await send('session','',{})).cookie,other=(await send('session','',{})).cookie
+ const prefix='planner/campaigns',brief={guideId:'wlc-2023-es',locale:'es'}
+ const old=ok(await send(prefix,cookie,{...brief,goal:'Diseñar un afiche y colocar tres afiches.'}))
+ assert.equal(old.plan.tasks.length,2)
+ const current=ok(await send(prefix,cookie,{...brief,goal:'Necesitamos ayuda para un familiar que fue encarcelado en Venezuela.',budgetSats:15000}))
+ const path=prefix+'/'+current.id
+ assert.ok(current.plan.tasks.length>=5)
+ assert.equal(current.plan.approved,false)
+ assert.equal(current.economics.fits,true)
+ assert.equal((await send(path,other)).status,404)
+ const approved=ok(await send(path+'/approve',cookie,{rev:current.rev}))
+ assert.equal(approved.plan.approved,true)
+ const fresh=ok(await send(path,cookie))
+ assert.deepEqual(fresh.plan.tasks.map(t=>t.id),current.plan.tasks.map(t=>t.id))
+ assert.deepEqual(ok(await send(prefix+'/'+old.id,cookie)).plan,old.plan)
+ for(const table of ['market_tasks','market_deposits','market_reward_holds'])
+   assert.equal(d.prepare('SELECT COUNT(*) n FROM '+table).get().n,0)
+})
+
+test('a saved two-poster draft expands on request, keeps its terms and budget, and writes no job or invoice',async()=>{
+ const {d,send}=fixture(),owner=(await send('session','',{})).cookie,other=(await send('session','',{})).cookie
+ const c=ok(await send('planner/campaigns',owner,{guideId:'wlc-2023-es',goal:'Design one poster and place 3 posters in Venezuela.',budgetSats:5200}))
+ const path='planner/campaigns/'+c.id,base=ok(await send(path,owner))
+ assert.deepEqual(base.plan.tasks.map(t=>t.id),['design','place'])
+ assert.equal(base.canExpandFamily,true)
+ const previewPath=path+'/expand-family',body={rev:base.rev}
+ assert.equal((await send(previewPath,other,body)).status,404)
+ const preview=ok(await send(previewPath,owner,body))
+ assert.ok(preview.token)
+ assert.equal(preview.rev,base.rev)
+ assert.equal(preview.plan.tasks.length,5)
+ assert.deepEqual(preview.plan.tasks.slice(0,2),base.plan.tasks)
+ assert.equal(preview.plan.budgetSats,base.plan.budgetSats)
+ assert.equal(preview.economics.fits,false)
+ assert.equal(preview.economics.shortfallSats,preview.economics.totalSats-base.plan.budgetSats)
+ assert.deepEqual(ok(await send(path,owner)).plan,base.plan)
+ const apply={rev:base.rev,token:preview.token}
+ assert.equal((await send(path+'/apply',other,apply)).status,404)
+ const applied=ok(await send(path+'/apply',owner,apply))
+ const saved=ok(await send(path,owner))
+ assert.equal(saved.rev,applied.rev)
+ assert.equal(saved.canExpandFamily,false)
+ assert.deepEqual(saved.plan.tasks,preview.plan.tasks)
+ assert.equal(saved.plan.budgetSats,5200)
+ assert.equal((await send(previewPath,owner,{rev:saved.rev})).status,409)
+ assert.equal((await send(path+'/approve',owner,{rev:saved.rev})).status,422)
+ for(const table of ['market_tasks','market_deposits','market_reward_holds'])
+   assert.equal(d.prepare('SELECT COUNT(*) n FROM '+table).get().n,0)
+})

@@ -2,7 +2,8 @@
 import {normalizePlan,patchPlan,approvePlan,economics,stageStatus,workerView,recordCompletion} from './planner-engine.js'
 import {configuredFeeBps,defaultFeeBps} from './planner-allowance.js'
 import {generatePlan,proposePlan} from './planner-model.js'
-import {listGuides,publisherCoverFile} from './planner-guides.js'
+import {listGuides,publisherCoverFile,WLC_ID} from './planner-guides.js'
+import {familyTasks} from './planner-family.js'
 import {supplementaryPages} from './planner-search.js'
 import {validateDraft} from './market.js'
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
@@ -32,6 +33,17 @@ function changes(a,b){
  for(const t of b.tasks)if(!a.tasks.some(x=>x.id===t.id))out.push((s?'Añadir':'Add')+' · '+t.title+' · '+format(t))
  return out
 }
+// A saved short draft stays as written until the organizer previews and accepts additions.
+const canExpandFamily=p=>p.guideId===WLC_ID&&!p.approved&&p.tasks.length>0&&p.tasks.length<5&&!p.tasks.some(t=>t.committed||t.completed)
+function expandedFamily(p,guide){
+ check(canExpandFamily(p),'Only a short, uncommitted handbook draft can be expanded.',409)
+ const aliases={'support-directory':'listings','statement-outline':'copy','action-calendar':'calendar'}
+ const existing=new Set(p.tasks.map(t=>t.id))
+ const titles=new Set(p.tasks.map(t=>t.title.trim().toLowerCase()))
+ const add=familyTasks(guide,p.locale).filter(t=>!existing.has(t.id)&&!existing.has(aliases[t.id])&&!titles.has(t.title.trim().toLowerCase())).slice(0,5-p.tasks.length)
+ check(add.length===5-p.tasks.length,'There are not enough distinct, reviewed tasks to expand this draft.')
+ return {plan:{...p,tasks:[...p.tasks,...add]},provider:'reviewed-templates'}
+}
 async function details(env,r){
  const db=env.DB
  const plan=JSON.parse(r.plan),statuses=stageStatus(plan),e=economics(plan),es=plan.locale==='es'
@@ -47,7 +59,7 @@ async function details(env,r){
   if(t.requiresAsset&&t.completed<t.qty&&!workerView(plan,t.id).assets.length)needsYou.push({kind:'material',taskId:t.id,title:(es?'Añade el archivo aprobado · ':'Supply the approved file · ')+t.title});
   if(t.needsConfirmation)needsYou.push({kind:'confirm',taskId:t.id,title:(es?'Verifica los supuestos locales · ':'Confirm local assumptions · ')+t.title})}
  for(const st of statuses){if(st.state==='ready')needsYou.push({kind:'stage',taskId:st.id,title:(es?'Lista para preparar · ':'Ready to stage · ')+readyTask(plan,st.id).title})}
- return {id:r.id,rev:r.rev,plan:displayPlan,relatedPages:env.PLANNER_GUIDE_CATALOG==='1'?[]:await supplementaryPages(db,plan),provider:r.provider,statuses,economics:e,needsYou,handoffs,updatedAt:r.updated_at}
+ return {id:r.id,rev:r.rev,canExpandFamily:canExpandFamily(plan),plan:displayPlan,relatedPages:env.PLANNER_GUIDE_CATALOG==='1'?[]:await supplementaryPages(db,plan),provider:r.provider,statuses,economics:e,needsYou,handoffs,updatedAt:r.updated_at}
 }
 // D1 batches are transactions. Side effects are conditional on the winning CAS mutation.
 async function save(db,r,plan,{extra=()=>[],provider=r.provider}={}){
@@ -212,13 +224,14 @@ export async function planner(req,env,c){
  const x=await c.body(req,88000)
  if(act==='tasks'&&op==='handoff')return handoff(env,r,p,readyTask(p,tid),x,c)
  check(x.rev===r.rev,'The campaign changed. Refresh before saving.',409)
- if(act==='propose'){
-  check(typeof x.instruction==='string'&&x.instruction.trim()&&x.instruction.length<=1600,'Describe a change in 1,600 characters or fewer.')
+ if(act==='propose'||act==='expand-family'){
+  const instruction=act==='expand-family'?'':x.instruction
+  if(act==='propose')check(typeof x.instruction==='string'&&x.instruction.trim()&&x.instruction.length<=1600,'Describe a change in 1,600 characters or fewer.')
   // Never supply private notes, binary materials or worker evidence to a model.
   const safe={...p,assets:p.assets.filter(a=>a.kind==='file'&&a.visibility==='workers'&&a.approved).map(a=>({id:a.id,name:a.name,kind:a.kind,approved:true,visibility:a.visibility}))}
-  const z=await proposePlan(env,safe,x.instruction.trim(),owner,{hosted:x.hostedPlanning===true}),candidate={...z.plan}
+  const z=act==='expand-family'?expandedFamily(p,guide):await proposePlan(env,safe,instruction.trim(),owner,{hosted:x.hostedPlanning===true}),candidate={...z.plan}
   // A model cannot invent authority to increase a spending cap. Match a stated sat amount.
-  const literalSats=satAmounts(x.instruction),dollar=explicitDollar(x.instruction,candidate.requestedUsd)
+  const literalSats=satAmounts(instruction),dollar=explicitDollar(instruction,candidate.requestedUsd)
   if(candidate.requestedUsd!==p.requestedUsd&&!dollar)candidate.requestedUsd=p.requestedUsd
   if(candidate.budgetSats!==p.budgetSats&&!literalSats.includes(candidate.budgetSats)&&!(candidate.budgetSats==null&&dollar))candidate.budgetSats=p.budgetSats
   candidate.feeReserveSats=p.feeReserveSats

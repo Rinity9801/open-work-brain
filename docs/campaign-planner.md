@@ -2,6 +2,12 @@
 
 Open **+ → Plan a Campaign** or go to [the planner](https://brain.openwork.works/planner#brief). Sign in with Nostr. Choose a handbook edition and describe the outcome. Review suggested rewards, quantities, fees, prerequisites and the worker’s deliverable. You can revise the whole plan in a sentence, check the changes and accept them together. Individual tasks remain editable. The hosted shelf offers the two [PPST handbooks](https://www.ppst.app/es/manuales), with reviewed notes and page references, and links to PPST’s other resources: the Liberator assistant and the university diploma course. The HRF guide and the OpenWork sample are no longer offered there, but campaigns already planned with them still open. The full PDFs stay in the local workspace. The two WLC editions link to the corresponding PPST cover. The hosted shelf can also display those two images when WLC has authorized it. A private local import can additionally suggest page numbers from its full text index. If it helps, add the public city or country in the brief.
 
+### Family-support proposals
+
+With *Camino hacia la Libertad*, a broad request to help an imprisoned family member starts with five distinct, editable tasks. Each has a deliverable, a proposed reward and a page reference. Workers can use blank templates and public resources without seeing the family’s case file. A request for a specific piece of work can still produce a shorter plan.
+
+In a saved, unapproved Camino draft with fewer than five tasks and no committed work, choose **Preview a five-task family support plan** to see additions and their cost. The original tasks and budget stay in place. Accepting the changes saves a private draft. Posting and funding are separate steps.
+
 ## Run it privately
 
 After installing the repository’s pinned dependencies, run `npm run dev:planner` and open [the local planner](http://127.0.0.1:8788/planner). This starts a loopback-only Worker and creates a separate development database. It binds no live wallet. The starter guide is included. Set `LOCAL_MODEL=1` to use the installed local Ollama model at port 11434. If inference is unavailable, the planner labels its reviewed-template fallback.

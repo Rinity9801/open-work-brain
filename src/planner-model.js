@@ -4,6 +4,7 @@ import {getGuide,listGuides,relevantPages,WLC_ID,SAMPLE_ID} from './planner-guid
 import {feeEstimate,defaultFeeBps} from './planner-allowance.js';
 import {canUseHosted,hostedJSON,matchesPublicSubject,publicTopics} from './planner-hosted.js';
 import {shelfEditions} from './planner-editions.js';
+import {familyExtras,familyTasks,wantsFamilyPlan,wantsFamilyPosters} from './planner-family.js';
 export {listGuides};
 const bi=(en,es)=>({en,es});
 const limit=1000000000;
@@ -154,8 +155,8 @@ function applyPreferences(p,s,l){
  const text=s.textOnly?strings.textOnly[l]:s.privateProof?strings.private[l]:null;
  if(s.privateProof||s.textOnly)p.proofPrivacy='private';
  for(const r of p.tasks.filter(t=>!t.committed)){
-   if(text && (!s.poster||r.id==='place')) r.proof=s.textOnly?text:append(r.proof,text);
-   if((s.spanish||s.english)&&['design','translation','copy'].includes(r.id))
+   if(text && (!s.poster||r.id==='place'||familyExtras.has(r.id))) r.proof=(s.textOnly&&!familyExtras.has(r.id))?text:append(r.proof,text);
+   if((s.spanish||s.english)&&(['design','translation','copy'].includes(r.id)||familyExtras.has(r.id)))
      r.instructions=append(r.instructions,(s.spanish?strings.spanish:strings.english)[l]);
  }
 }
@@ -173,8 +174,9 @@ async function boundedJSON(response){
 // private campaign notes are sent, even to loopback. No user-configurable destination.
 async function adapt(env,p,editable,s,action,hosted,owner){
  if(!editable.length||(!hosted&&!localEnabled(env)))return noAI;
- const options=editable.filter(t=>!t.committed&&tasks[t.id]).map(t=>({
-  id:t.id,variants:tasks[t.id].extra.map((x,i)=>({key:i+1,description:x.en}))
+ const qualityChecks=id=>tasks[id]?.extra??familyExtras.get(id);
+ const options=editable.filter(t=>!t.committed&&qualityChecks(t.id)).map(t=>({
+  id:t.id,variants:qualityChecks(t.id).map((x,i)=>({key:i+1,description:x.en}))
  }));
  if(!options.length)return noAI;
  const ids=options.map(x=>x.id);
@@ -187,7 +189,7 @@ async function adapt(env,p,editable,s,action,hosted,owner){
   if(Object.keys(v).length!==1||!Array.isArray(v.choices)||!v.choices.length||v.choices.length>options.length||
       new Set(v.choices.map(x=>x.id)).size!==v.choices.length||v.choices.some(x=>!x || Object.keys(x).some(k=>!['id','variant'].includes(k))||!ids.includes(x.id)||![1,2].includes(x.variant)))throw Error();
   for(const {id,variant} of v.choices){
-    const t=editable.find(x=>x.id===id),extras=tasks[id].extra.map(x=>x[p.locale]);
+    const t=editable.find(x=>x.id===id),extras=qualityChecks(id).map(x=>x[p.locale]);
     // Replace the previous optional quality check, preserving every other term.
     for(const old of extras)t.instructions=t.instructions.replace(' '+old,'');
     t.instructions=append(t.instructions,extras[variant-1]);
@@ -364,15 +366,22 @@ export async function generatePlan(env={},input,owner,options={}){
  const {guideId,goal}=input,l=input.locale==='es'?'es':'en',g=await getGuide(env,guideId,owner);
  if(typeof goal!=='string'||!goal.trim()||goal.length>4000)bad('Describe the intended outcome.');
  const s=signals(goal),f=funding(goal);
- const region=publicRegion(goal,input.region),special=!s.poster&&editionFallback(g,goal,l),rows=special?[special]:[];
- for(const id of special?[]:collection(s)){const t=await taskRow(env,g,id,l,s);if(t)rows.push(t);}
+ const family=g.id===WLC_ID&&wantsFamilyPlan(goal);
+ let region=publicRegion(goal,input.region);
+ // A family brief may mention a person's name after "in". Only copy a known
+ // public place from that free text. Organizers can supply a separate area.
+ if(family&&region&&!input.region&&!region.split(',').every(part=>{const v=part.trim();return recognizedCountry(v)||clean(v)===clean(v.match(knownPlace)?.[0])}))region='';
+ const special=!family&&!s.poster&&editionFallback(g,goal,l),rows=family?familyTasks(g,l):special?[special]:[];
+ if(family&&!rows.length)bad('This handbook needs more reviewed pages to build a family support plan.');
+ const ids=family?(wantsFamilyPosters(goal)?['design','place']:[]):special?[]:collection(s);
+ for(const id of ids){const t=await taskRow(env,g,id,l,s);if(t)rows.push(t);}
 
  if(rows.some(t=>t.deps.some(id=>!rows.some(u=>u.id===id))))bad('The guide lacks a reviewed page for a prerequisite.');
  const budget=input.budgetSats??f.budgetSats??null;
  const p={guideId:g.id,goal:goal.trim(),locale:l,budgetSats:budget===null?null:available(budget,'budget'),
     feeReserveSats:available(input.feeReserveSats??0,'fee reserve'),requestedUsd:f.requestedUsd??'',fundingNote:f.requestedUsd?strings.rates[l]:'',
     deadline:deadline(goal)||'',proofPrivacy:'private',tasks:rows,assets:[]};
- if(!s.poster && (localEnabled(env)||hosted)){
+ if(!family && !s.poster && (localEnabled(env)||hosted)){
    const generated=await inferDraft(env,p,g,hosted,owner);
    if(generated){p.tasks=generated;applyPreferences(p,s,l);applyRegion(p,region);return {plan:p,provider:hosted?'cloudflare-draft':'local-ollama-draft'};}
  }
@@ -380,7 +389,7 @@ export async function generatePlan(env={},input,owner,options={}){
  const place=p.tasks.find(t=>t.id==='place'),n=quantity(goal);
  if(place&&n!==undefined)place.qty=n;
  applyPreferences(p,s,l);applyRegion(p,region);
- return {plan:p,provider:!s.poster&&(localEnabled(env)||hosted)?'reviewed-templates (custom draft unavailable)':await adapt(env,p,p.tasks,s,'create',hosted&&shareTopics(goal),owner)};
+ return {plan:p,provider:!family&&!s.poster&&(localEnabled(env)||hosted)?'reviewed-templates (custom draft unavailable)':await adapt(env,p,p.tasks,s,'create',hosted&&shareTopics(goal),owner)};
 }
 const targetFor=(s,words)=>s.poster?(s.existing?['design','place']:/place|coloca/.test(words)?['place']:['design','place']):
  s.translate?['translation']:s.directory?['listings']:s.event?['venue','calendar']:s.calendar?['calendar']:[];

@@ -157,7 +157,7 @@ function settings(){
 }
 function planView(){
  const p=plan(),g=guideBy(p.guideId);
- return title(tr('02 / Campaign proposal','02 / Propuesta de campaña'),tr('Your task plan.','Tu plan de tareas.'))+summary()+`<section class="section top-rule"><div class="spread"><h2>${tr('Campaign tasks','Tareas de la campaña')}</h2><p class="meta">${esc(guideName(g))}</p></div>${tasks().map(taskCard).join('')}</section><details id="plan-revision" class="section compact"><summary>${tr('Edit the whole plan in one sentence','Ajustar todo el plan en una frase')}</summary><form id="propose" class="form-grid section compact">${field(tr('What should change?','¿Qué quieres cambiar?'),'instruction','',{multi:true,rows:2,required:true,max:1600,placeholder:tr('Limit the plan to 12,000 sats including fees.','Limita el plan a 12.000 sats, incluidas las comisiones.')})}${processingNote()}<div>${submit(tr('Preview changes','Ver cambios propuestos'),'')}</div></form></details>`+settings();
+ return title(tr('02 / Campaign proposal','02 / Propuesta de campaña'),tr('Your task plan.','Tu plan de tareas.'))+summary()+`<section class="section top-rule"><div class="spread"><h2>${tr('Campaign tasks','Tareas de la campaña')}</h2><p class="meta">${esc(guideName(g))}</p></div>${app.detail.canExpandFamily?b('expand-family',tr('Preview a five-task family support plan','Ver una propuesta de cinco tareas de apoyo familiar')):''}${tasks().map(taskCard).join('')}</section><details id="plan-revision" class="section compact"><summary>${tr('Edit the whole plan in one sentence','Ajustar todo el plan en una frase')}</summary><form id="propose" class="form-grid section compact">${field(tr('What should change?','¿Qué quieres cambiar?'),'instruction','',{multi:true,rows:2,required:true,max:1600,placeholder:tr('Limit the plan to 12,000 sats including fees.','Limita el plan a 12.000 sats, incluidas las comisiones.')})}${processingNote()}<div>${submit(tr('Preview changes','Ver cambios propuestos'),'')}</div></form></details>`+settings();
 }
 function sourceNotes(t){
  const g=guideBy(plan().guideId),r=t.sourcePages||[];
@@ -334,6 +334,7 @@ async function action(act,id){
  if(act==='complete'){completeDialog(taskBy(id));return}
  if(act==='handoff'||act==='handoff-all'){const t=taskBy(id);handoffDialog(t,act==='handoff'?1:Math.min(1000,t.qty-t.committed));return}
  if(act==='apply'&&app.proposal){const {rev,token}=app.proposal;await perform(async()=>{accept(await post('apply',{rev,token}));closeModal();app.feedback=tr('Changes accepted and saved.','Cambios aceptados y guardados.');render();window.scrollTo(0,0)});return}
+ if(act==='expand-family'){await perform(async()=>proposalDialog(await post('expand-family',{})),tr('Finding handbook tasks…','Buscando tareas en el manual…'));return}
  if(act==='suggest'){budgetSuggestion();return}
 }
 document.addEventListener('click',e=>{const el=e.target.closest('button[data-action]');if(el&&!app.busy)action(el.dataset.action,el.dataset.id).catch(failUI)});
