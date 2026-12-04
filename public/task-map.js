@@ -6,6 +6,7 @@
 import {venezuelaPolygons} from './venezuela-data.js'
 import {states, roads as highways} from './venezuela-map.js'
 import {insideVenezuela} from './poster-geo.js'
+import {setupLanguage} from './language.js'
 
 const RAD = Math.PI / 180
 const mercX = lng => lng * RAD
@@ -280,7 +281,7 @@ function hover(e) {
  }
  const t = sum[0] + sum[1] + sum[2]
  if (!t) return tip.hidden = true
- tip.textContent = `${t} task${t === 1 ? '' : 's'} · ${sum[0]} approved · ${sum[1]} pending · ${sum[2]} rejected`
+ tip.textContent = `${t} task${t === 1 ? '' : 's'} · Approved: ${sum[0]} · Pending: ${sum[1]} · Rejected: ${sum[2]}`
  tip.style.left = sx + 'px'; tip.style.top = sy + 'px'; tip.hidden = false
 }
 
@@ -347,6 +348,7 @@ function samplePoints(count) {
 
 view = fitView(VIEWS.venezuela); kMin = view.k * .5
 legend(); setPoints([])
+setupLanguage()   // Español button; translates text as it appears, including status and totals
 const start = new URLSearchParams(location.hash.slice(1))   // e.g. #sample&view=caracas
 if (start.has('sample')) $('sample').click()
 if (VIEWS[start.get('view')]) requestAnimationFrame(() => show(start.get('view')))
