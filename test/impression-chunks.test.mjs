@@ -9,8 +9,8 @@ import {chunkUpload,pruneImpressionUploads,partBytes,largeVideoLimit} from '../s
 
 const clip=readFileSync(new URL('./fixtures/first-impression.mp4',import.meta.url))
 const fail=(status,msg)=>{throw Object.assign(Error(msg),{status})},is=s=>e=>e.status===s
-async function fixture(){
- const w=new Fake(),{db,d}=await dbFixture(w),store=new Map(),trace=[]
+async function fixture(options){
+ const w=new Fake(),{db,d}=await dbFixture(w,options),store=new Map(),trace=[]
  const env={DB:db,WALLET_KEY:'ff'.repeat(32),CAMPAIGN_ENABLED:'1',IMPRESSION_VIDEOS:{
   async put(k,v,m){if(store.has(k)&&m.onlyIf?.has('If-None-Match'))return null
    const bytes=new Uint8Array(await new Response(v).arrayBuffer()),o={key:k,size:bytes.length,bytes,...m};store.set(k,o);return o},
@@ -45,8 +45,11 @@ test('resumable parts are private, exact and immutable; only a validated complet
 })
 test('expiry, replacement and cancellation leave no media or answers; size and capacity are enforced',async()=>{
  const {call,env,d,store,count}=await fixture()
- await assert.rejects(call('upload-start',{bytes:largeVideoLimit+1}),is(413))
- const s=await call('upload-start',{bytes:largeVideoLimit,uploadKey:crypto.randomUUID()});assert(s.uploadId)
+ assert.equal(largeVideoLimit,900_000_000)
+ await assert.rejects(call('upload-start',{bytes:900_000_001}),{status:413,message:'Choose a video up to 900 MB.'})
+ const s=await call('upload-start',{bytes:900_000_000,uploadKey:crypto.randomUUID()});assert(s.uploadId)
+ assert.equal(s.chunkBytes,16*1024*1024);assert.equal(Math.ceil(900_000_000/s.chunkBytes),54)
+ await assert.rejects(call('upload-part',{uploadId:s.uploadId,i:55,data:clip}),is(400))
  const u=await call('upload-start',{bytes:clip.length,uploadKey:crypto.randomUUID()});assert.notEqual(s.uploadId,u.uploadId)
  await assert.rejects(call('upload-part',{uploadId:s.uploadId,i:1,data:clip}),is(410))
  await call('upload-part',{uploadId:u.uploadId,i:1,data:clip});assert.equal(store.size,1)
@@ -79,4 +82,29 @@ test('out-of-order pieces reconstruct identical media and preserve the existing 
  await assert.rejects(call('upload-finish',b,'b'),is(409));assert.equal(count(),5)
  assert.equal(d.prepare('SELECT count(*) n FROM impression_answers WHERE worker=?').get('b').n,0)
  await pruneImpressionUploads(env);assert.equal(store.size,1);assert(store.has(a.uploadId))
+})
+
+test('0040 preserves staged parts, leases, indexes and the ability to resume a pre-migration upload',async()=>{
+ const {call,d,store,count}=await fixture({through:'0039.sql'})
+ const start={bytes:clip.length,uploadKey:crypto.randomUUID()}
+ const old=await call('upload-start',{bytes:32}),active=await call('upload-start',start)
+ const finishing=await call('upload-start',{bytes:536870912},'b')
+ await call('upload-part',{uploadId:active.uploadId,i:1,data:clip})
+ d.prepare("UPDATE impression_uploads SET state='finishing',lease='existing-lease',lease_until=777 WHERE id=?").run(finishing.uploadId)
+ const rows=()=>d.prepare('SELECT * FROM impression_uploads ORDER BY id').all()
+ const schema=()=>d.prepare("SELECT type,name,sql FROM sqlite_schema WHERE name!='impression_uploads' ORDER BY type,name").all()
+ const before=rows(),otherSchema=schema()
+ assert.deepEqual(before.map(r=>r.state).sort(),['discard','finishing','open'])
+ const resize=n=>d.prepare('UPDATE impression_uploads SET bytes=? WHERE id=?').run(n,old.uploadId)
+ assert.throws(()=>resize(536870913),/CHECK constraint/)
+ const migration=readFileSync(new URL('../migrations/0040.sql',import.meta.url),'utf8')
+ d.exec('BEGIN');try{d.exec(migration);d.exec('COMMIT')}catch(e){d.exec('ROLLBACK');throw e}
+ assert.deepEqual(rows(),before);assert.deepEqual(schema(),otherSchema)
+ assert.deepEqual(d.prepare('PRAGMA foreign_key_check').all(),[])
+ assert.equal(d.prepare('PRAGMA foreign_keys').get().foreign_keys,1)
+ assert.throws(()=>d.prepare("UPDATE impression_uploads SET state='open' WHERE id=?").run(old.uploadId),/UNIQUE constraint/)
+ resize(900_000_000);assert.throws(()=>resize(900_000_001),/CHECK constraint/);assert.throws(()=>resize(31),/CHECK constraint/)
+ assert.deepEqual(await call('upload-start',start),active)
+ assert.equal(count(),0);await call('upload-finish',active)
+ assert.equal(count(),1);assert.deepEqual(Buffer.from(store.get(active.uploadId).bytes),clip)
 })

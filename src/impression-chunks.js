@@ -1,6 +1,6 @@
-import {storeVideo} from './impression-video.js'
+import {storeVideo,videoSizeMessage} from './impression-video.js'
 
-export const partBytes=16*1024*1024,largeVideoLimit=512*1024*1024
+export const partBytes=16*1024*1024,largeVideoLimit=900_000_000
 const lifetime=6*3600_000,leaseTime=45*60_000
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 const prefix=id=>'testimonial-staging/'+id+'/'
@@ -77,7 +77,7 @@ export async function chunkUpload(op,req,env,{id,reviewer,fail,body,track}){
   if(reviewer)stop(403,'The requester cannot submit.','reviewer')
   if(op==='upload-start'){
    const {bytes,uploadKey}=await body(req,256)
-   if(!Number.isSafeInteger(bytes)||bytes<32||bytes>largeVideoLimit)stop(413,'Choose a video up to 512 MiB.')
+   if(!Number.isSafeInteger(bytes)||bytes<32||bytes>largeVideoLimit)stop(413,videoSizeMessage(largeVideoLimit))
    if(uploadKey!=null&&!uuid.test(uploadKey))stop(400,'Invalid video selection.')
    // A client key is independent of the anonymous diagnostics token.
    const key=uploadKey||'',active=()=>db.prepare("SELECT * FROM impression_uploads WHERE worker=? AND state!='discard'").bind(id).first()

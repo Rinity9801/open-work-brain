@@ -68,8 +68,11 @@ async function run(engine,device){
   const tooLarge=await open(choose)
   // A sparse local file exercises the size guard without writing or transmitting its contents.
   const temp=await mkdtemp(path.join(require('node:os').tmpdir(),'openwork-size-'))
-  try{const name=path.join(temp,'private.mp4'),f=await openFile(name,'w');try{await f.truncate(512*1024*1024+1)}finally{await f.close()}await tooLarge.setFiles(name)}finally{await rm(temp,{recursive:true,force:true})}
+  try{const name=path.join(temp,'private.mp4'),f=await openFile(name,'w');try{await f.truncate(900_000_000+1)}finally{await f.close()}await tooLarge.setFiles(name)}finally{await rm(temp,{recursive:true,force:true})}
   await waitFor(()=>actual('validation_failed').some(e=>e.reason==='too_large'))
+  await page.getByText(/This video is over 900 MB/).waitFor()
+  assert.equal(await find(submit).isVisible(),false)
+  assert.equal(uploads.length,0)
   const picked=await open(record);await picked.setFiles(clip);await find(submit).waitFor()
   await waitFor(()=>count('video_selected')===4)
   const selected=actual('record_tapped').at(-1).attempt

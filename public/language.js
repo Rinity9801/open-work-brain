@@ -221,7 +221,7 @@ Loading job…|Cargando trabajo…
 After you put up the poster, send us a video about your experience using the app.|Después de poner el afiche, pásanos un vídeo de cómo fue tu experiencia con la aplicación.
 US$1 per approved video|US$1 por video aprobado
 Your video|Tu video
-MP4, MOV, WebM or 3GP · Up to 512 MiB|MP4, MOV, WebM o 3GP · Hasta 512 MiB
+MP4, MOV, WebM or 3GP · Up to 900 MB|MP4, MOV, WebM o 3GP · Hasta 900 MB
 Choose a video|Elegir un video
 If your library opens, record in your Camera app, then choose the saved video here.|Si se abre tu galería, graba el video con la cámara de tu teléfono y luego elígelo aquí.
 Video preview|Vista previa del video
@@ -232,7 +232,7 @@ One video per person. Honest feedback earns the same US$1.|Un video por persona.
 We’ll ask before publishing your video and label it as a paid testimonial.|Te pediremos permiso antes de publicar tu video e indicaremos que es un testimonio pagado.
 This phone can’t play the preview. You can still submit this file.|Este teléfono no puede reproducir la vista previa. Igual puedes enviar el archivo.
 This video is empty. Record or choose another one.|El archivo está vacío. Graba o elige otro video.
-This video is over 512 MiB. Trim it on your phone or record a shorter clip.|El video supera los 512 MiB. Recórtalo en tu teléfono o graba uno más corto.
+This video is over 900 MB. Trim it on your phone or record a shorter clip.|El video supera los 900 MB. Recórtalo en tu teléfono o graba uno más corto.
 This video could not be opened. Choose it again or select a different video.|No se pudo abrir el video. Vuelve a elegirlo o selecciona otro.
 Could not load the video job. Try again.|No se pudo cargar el trabajo de video. Inténtalo de nuevo.
 Your browser blocked the picker. Allow camera or photo access, or choose a saved video.|Tu navegador bloqueó el selector. Permite el acceso a la cámara o a las fotos, o elige un video guardado.

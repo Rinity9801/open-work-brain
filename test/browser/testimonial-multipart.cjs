@@ -9,7 +9,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_CORE||'playwright
 const url=new URL(process.env.TESTIMONIAL_URL),base=url.origin
 assert(['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&['http:','https:'].includes(url.protocol),'Loopback fixture required')
 const dir=process.env.TESTIMONIAL_MEDIA,reviewer=fs.readFileSync(process.env.TESTIMONIAL_REVIEWER_FILE,'utf8').trim(),shots=process.env.TESTIMONIAL_SCREENSHOTS
-const MiB=1024*1024
+const MiB=1024*1024,maximum=900_000_000
 async function hash(stream){const h=createHash('sha256');for await(const c of stream)h.update(c);return h.digest('hex')}
 async function get(p,headers={}){
  const local=url.protocol==='https:'?https:http;
@@ -21,25 +21,43 @@ async function checkMedia(p,file,mime,size,chunk,browser){
  try{for(const start of rangeOffsets){const rb=await get(p,{range:'bytes='+start+'-'+(start+31)});assert.equal(rb.status,206);assert.equal(rb.headers.get('content-range'),'bytes '+start+'-'+(start+31)+'/'+size);assert.equal(rb.headers.get('content-type'),mime);const ref=Buffer.alloc(32);assert.equal(fs.readSync(fd,ref,0,32,start),32);assert.deepEqual(Buffer.from(await rb.arrayBuffer()),ref)}}finally{fs.closeSync(fd)}
  const full=await get(p);assert.equal(full.status,200);assert.equal(full.headers.get('content-length'),String(size));const [got,wanted]=await Promise.all([hash(Readable.fromWeb(full.body)),hash(fs.createReadStream(file))]);assert.equal(got,wanted);
  const rc=await browser.newContext({ignoreHTTPSErrors:true});try{
-  await rc.addCookies([{name:'ow_session',value:reviewer,url:base}]);const rp=await rc.newPage();await rp.goto(base+'/market#first-impressions');await rp.evaluate(src=>{const v=document.createElement('video');v.preload='auto';v.muted=true;v.playsInline=true;v.id='qa-private-playback';document.body.appendChild(v);v.src=src;v.load()},p)
-  await rp.waitForFunction(()=>{const v=document.querySelector('#qa-private-playback');return v.videoHeight>0&&v.duration>=1},null,{timeout:30000});
-  await rp.locator('#qa-private-playback').evaluate(async v=>{v.currentTime=0.5;await v.play()});
-  await rp.waitForFunction(()=>document.querySelector('#qa-private-playback').currentTime>0.55,null,{timeout:30000});
+  await rc.addCookies([{name:'ow_session',value:reviewer,url:base}]);const rp=await rc.newPage();await rp.goto(base+'/market#first-impressions')
+  const player=rp.locator('video.campaign-video[src='+JSON.stringify(p)+']');await player.waitFor();assert(await player.evaluate(v=>v.controls))
+  await rp.waitForFunction(src=>{const v=[...document.querySelectorAll('video.campaign-video')].find(v=>v.getAttribute('src')===src);return v?.videoHeight>0&&v.duration>=1},p,{timeout:30000})
+  await player.evaluate(async v=>{v.muted=true;v.currentTime=0.5;await v.play()})
+  await rp.waitForFunction(src=>[...document.querySelectorAll('video.campaign-video')].find(v=>v.getAttribute('src')===src)?.currentTime>0.55,p,{timeout:30000})
  }finally{await rc.close()}
  return {sha256:got,checkedRanges:rangeOffsets,reviewPlayback:'metadata + seek + play'};
 }
 async function checkAbandoned(){
  const {request}=require(process.env.PLAYWRIGHT_CORE||'playwright-core'),c=await request.newContext({baseURL:base,ignoreHTTPSErrors:true,extraHTTPHeaders:{origin:base}});
  try{const before=await queue(),session=await c.post('/api/session',{data:{}});assert(session.ok());
-  const invalid=await c.post('/api/impressions/upload-start',{data:{bytes:512*MiB+1}});assert.equal(invalid.status(),413);
+  const invalid=await c.post('/api/impressions/upload-start',{data:{bytes:maximum+1}});assert.equal(invalid.status(),413);
   const begin=await c.post('/api/impressions/upload-start',{data:{bytes:100*MiB}});assert(begin.ok());const {uploadId}=await begin.json();assert(uploadId);
   const cancel=await c.post('/api/impressions/upload-cancel',{data:{uploadId}});assert(cancel.ok());assert.equal((await queue()).length,before.length);
   console.log(JSON.stringify({case:'abandon-before-finish',result:'PASS',serverMaximumPlusOne:413,cancelStatus:cancel.status(),queueDelta:0}));
  }finally{await c.dispose()}
 }
+async function checkOversize(engine,device,locale,choose,hint,error){
+ const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ow-oversize-')),file=path.join(tmp,'oversize.mov')
+ let browser
+ try{
+  fs.writeFileSync(file,'');fs.truncateSync(file,maximum+1)
+  browser=await engine.launch(engine===chromium?{channel:process.env.CHROME_CHANNEL||'chrome'}:{})
+  const ctx=await browser.newContext({...devices[device],locale,ignoreHTTPSErrors:true,serviceWorkers:'block'}),page=await ctx.newPage(),writes=[]
+  page.on('request',r=>{if(r.method()==='POST'&&/\/impressions\/(submit|upload-)/.test(new URL(r.url()).pathname))writes.push(r.url())})
+  await page.goto(base+'/market#first-impressions')
+  await page.getByText(hint,{exact:false}).waitFor()
+  const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:choose,exact:true}).click()]);await picker.setFiles(file)
+  await page.getByText(error,{exact:false}).waitFor()
+  assert.equal(await page.locator('.impression-submit').isVisible(),false);assert.deepEqual(writes,[])
+  console.log(JSON.stringify({case:'over-limit',result:'PASS',device,locale,bytes:maximum+1,stagingRequests:writes.length}))
+ }finally{if(browser)await browser.close();fs.rmSync(tmp,{recursive:true,force:true})}
+}
 async function exercise(engine,device,source,filename,mime,retry=false){
  if(process.env.TESTIMONIAL_ONLY&&filename!==process.env.TESTIMONIAL_ONLY)return
  const file=path.join(dir,filename),size=fs.statSync(file).size,large=size>96*MiB,st=engine.name()+'-'+filename,target=large?'/api/impressions/upload-finish':'/api/impressions/submit';let chunk,failures=0,secondPartAttempts=0,earlyQueue=null
+ if(filename==='boundary.mov')assert.equal(size,maximum,'Generate a fresh exact-boundary MOV');
  const browser=await engine.launch(engine===chromium?{channel:process.env.CHROME_CHANNEL||'chrome'}:{});let page
  try {
   const c=await browser.newContext({...devices[device],locale:'en-US',ignoreHTTPSErrors:true,serviceWorkers:'block'});page=await c.newPage();page.setDefaultTimeout(18000);const err=[],outside=[],parts=new Set(),seen=[],methods=new Set()
@@ -69,4 +87,9 @@ async function exercise(engine,device,source,filename,mime,retry=false){
  }catch(e){if(page&&shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,st+'-failure.png')}).catch(()=>{});console.error('Visible UI:',await page.locator('main').innerText().catch(()=>''))}throw e
  }finally{await browser.close()}
 }
-(async()=>{if(!process.env.TESTIMONIAL_ONLY||process.env.TESTIMONIAL_ONLY==='cancel')await checkAbandoned();await exercise(chromium,'Pixel 7','library','small.mp4','video/mp4');await exercise(chromium,'Pixel 7','library','large.mp4','video/mp4',true);await exercise(webkit,'iPhone 13','capture','boundary.mov','video/quicktime')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{
+ if(!process.env.TESTIMONIAL_ONLY||process.env.TESTIMONIAL_ONLY==='oversize'){
+  await checkOversize(chromium,'Pixel 7','en-US','Choose a video','Up to 900 MB','This video is over 900 MB')
+  await checkOversize(webkit,'iPhone 13','es-VE','Elegir un video','Hasta 900 MB','El video supera los 900 MB')
+ }
+ if(!process.env.TESTIMONIAL_ONLY||process.env.TESTIMONIAL_ONLY==='cancel')await checkAbandoned();await exercise(chromium,'Pixel 7','library','small.mp4','video/mp4');await exercise(chromium,'Pixel 7','library','large.mp4','video/mp4',true);await exercise(chromium,'Pixel 7','library','boundary.mov','video/quicktime');await exercise(webkit,'iPhone 13','capture','boundary.mov','video/quicktime')})().catch(e=>{console.error(e);process.exitCode=1});

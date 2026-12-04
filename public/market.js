@@ -336,7 +336,7 @@ async function deck(g){
  show()
 }
 const impressionTitle='Task 2 · Record a video testimonial'
-const impressionDirectLimit=96*1024*1024,impressionLimit=512*1024*1024
+const impressionDirectLimit=96*1024*1024,impressionLimit=900_000_000
 const impressionTypes='video/*,.mp4,.m4v,.mov,.webm,.3gp,.3gpp,.3g2,.3gp2,.3gpp2'
 const impressionStates=new Set(['pending','accepted','declined'])
 
@@ -369,7 +369,7 @@ function impressionUpload(panel,heading,g,d){
  meta.append(el('strong','US$1 per approved video'),el('span',d.remaining+' of 5 spots available'))
  const prompt=el('p','After you put up the poster, send us a video about your experience using the app.','impression-prompt')
  panel.before(prompt,meta)
- const title=el('h2','Your video'),hint=el('p','MP4, MOV, WebM or 3GP · Up to 512 MiB','impression-note');title.tabIndex=-1
+ const title=el('h2','Your video'),hint=el('p','MP4, MOV, WebM or 3GP · Up to 900 MB','impression-note');title.tabIndex=-1
  const choices=el('div',undefined,'impression-choices');choices.id='impression-choices'
  const record=button('Record a video',()=>{tell('If your library opens, record in your Camera app, then choose the saved video here.');openPicker(cam,'record_tapped')}),choose=button('Choose a video',()=>openPicker(pick,'choose_tapped'),true)
  record.classList.add('impression-record');choose.classList.add('impression-choose')
@@ -424,7 +424,7 @@ function impressionUpload(panel,heading,g,d){
   // Mobile pickers can omit the MIME type or give a generic type. Let the server check those bytes.
   const type=file.type.toLowerCase(),knownFormat=/\.(mp4|m4v|mov|webm|3gp|3gpp|3g2|3gp2|3gpp2)$/i.test(file.name)||/^video\/(mp4|x-m4v|quicktime|webm|3gpp2?)$/.test(type)
   const unsupported=!knownFormat&&/^(image|audio|video|text)\//.test(type)
-  const issue=!file.size?['empty_file','This video is empty. Record or choose another one.']:file.size>impressionLimit?['too_large','This video is over 512 MiB. Trim it on your phone or record a shorter clip.']:unsupported?['unsupported_format','Choose a video saved as MP4, MOV, WebM or 3GP.']:null
+  const issue=!file.size?['empty_file','This video is empty. Record or choose another one.']:file.size>impressionLimit?['too_large','This video is over 900 MB. Trim it on your phone or record a shorter clip.']:unsupported?['unsupported_format','Choose a video saved as MP4, MOV, WebM or 3GP.']:null
   if(issue){impressionEvent(attempt,'validation_failed',issue[0]);tell(issue[1],true);return}
   abandonParts();release();selected=file;selectedAttempt=attempt;uploadKey=file.size>impressionDirectLimit?newImpressionAttempt():null;clip.hidden=actions.hidden=false;choices.hidden=true;hint.hidden=true;fallback.hidden=true;preview.hidden=false
   heading.textContent='Review your video';title.hidden=prompt.hidden=true;filename.textContent=file.name;change.setAttribute('aria-expanded','false');send.textContent='Submit video';tell(file.size>impressionDirectLimit?'Keep this page open while your video uploads.':'')
@@ -446,7 +446,7 @@ function impressionUpload(panel,heading,g,d){
   return new Promise((resolve,reject)=>{
    if(disposed||!active(g)){reject(Object.assign(Error(),{reason:'aborted'}));return}
    const x=request=new XMLHttpRequest()
-   x.open('POST','/api/impressions/'+endpoint);x.responseType='json';x.timeout=json?45000:15*60*1000
+   x.open('POST','/api/impressions/'+endpoint);x.responseType='json';x.timeout=json&&endpoint!=='upload-finish'?45000:15*60*1000
    if(attempt)x.setRequestHeader('X-OpenWork-Attempt',attempt)
    if(json)x.setRequestHeader('Content-Type','application/json')
    for(const [k,v] of Object.entries(headers))x.setRequestHeader(k,v)
