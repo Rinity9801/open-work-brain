@@ -33,3 +33,5 @@ label[hidden]{display:none}
 @keyframes rise{from{transform:translateY(26px);opacity:0}}@keyframes slide{from{transform:translateX(-14px);opacity:0}}@keyframes pop{from{transform:scale(.6);opacity:0}}@keyframes fall{to{transform:translateY(330px) rotate(var(--r));opacity:0}}
 @media(prefers-reduced-motion:reduce){.spot,.rankrow,.toast,.confetti i{animation:none}.bar i{transition:none}}
 #earnings{scroll-margin-top:12px}#earnings h3{margin:16px 0 0;font-size:16px}#earnings details p{margin:6px 0}
+
+main{max-width:580px;margin:min(3.5vh,30px) auto;border:1px solid #d7dfd4;border-radius:22px}@media(max-width:600px){main{border:0;border-radius:0;margin:0 auto;min-height:100svh}}

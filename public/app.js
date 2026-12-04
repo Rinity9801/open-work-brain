@@ -1,9 +1,10 @@
+import {setupLanguage} from './language.js';
 import {withdrawForm} from './withdraw.js';
 const $=s=>document.querySelector(s),V=$('#view'),N=$('#notice'),H=$('#heading');let closeCamera=()=>{};let tab='League',epoch=0;
 function node(t,txt,cls){const e=document.createElement(t);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
 function btn(label,fn,cls='action'){const b=node('button',label,cls);b.type='button';b.onclick=fn;return b}
 async function api(path,body){const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});const j=await r.json().catch(()=>({error:'The server could not confirm the request.'}));if(!r.ok)throw Error(j.error||'Could not connect.');return j}
-const tabs=['League','You'];for(const t of tabs)$('nav').append(btn(t,()=>{location.hash=t.toLowerCase()},'navbtn'));$('#balance').onclick=()=>{if(location.hash==='#earnings')render('Earnings');else location.hash='earnings'};
+const tabs=['League','You'];for(const t of tabs){const b=btn(t,()=>{location.hash=t.toLowerCase()},'navbtn');b.dataset.tab=t;$('nav').append(b)};setupLanguage();
 function box(){const c=node('section',undefined,'card');V.append(c);return c}
 // League: standing card, podium, ranked list and a small celebration when you climb.
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,MEDAL=['🥇','🥈','🥉'];
@@ -11,8 +12,9 @@ function avatar(r){const v=node('span',/^An? /.test(r.name)?r.icon:r.name[0].toU
 function countUp(n,to,suffix){if(calm||to<=0){n.textContent=to.toLocaleString()+suffix;return}const t0=performance.now(),step=t=>{const k=Math.min(1,(t-t0)/900);n.textContent=Math.round(to*(1-Math.pow(1-k,3))).toLocaleString()+suffix;if(k<1&&n.isConnected)requestAnimationFrame(step)};requestAnimationFrame(step)}
 function fillTo(fill,share){requestAnimationFrame(()=>requestAnimationFrame(()=>{fill.style.width=Math.round(Math.max(0,Math.min(1,share))*100)+'%'}))}
 function timeLeft(ms){if(ms<=0)return 'Closing…';const s=Math.floor(ms/1000),d=Math.floor(s/86400),two=v=>String(v).padStart(2,'0');return (d?d+'d ':'')+two(Math.floor(s%86400/3600))+':'+two(Math.floor(s%3600/60))+':'+two(s%60)}
-function podium(rows){const p=node('div',undefined,'podium');for(const i of [1,0,2]){const r=rows[i];if(!r)continue;const spot=node('div',undefined,'spot place-'+Math.min(r.rank,3)+(r.me?' mine':''));spot.append(node('span',MEDAL[Math.min(r.rank,3)-1],'medal'),avatar(r),node('b',r.name),node('small',r.xp.toLocaleString()+' XP'),node('div',String(r.rank),'plinth'));p.append(spot)}return p}
-function rankList(rows){const list=node('ol',undefined,'ranklist');rows.forEach((r,i)=>{const li=node('li',undefined,'rankrow'+(r.me?' me':'')),who=node('span',undefined,'who');li.style.setProperty('--i',i);who.append(node('b',r.name),node('small',r.icon+' '+r.tier));li.append(node('span',String(r.rank),'pos'),avatar(r),who);if(r.me)li.append(node('span','YOU','you-chip'));li.append(node('span',r.xp.toLocaleString()+' XP','xp'));list.append(li)});return list}
+function literal(tag,text){const e=node(tag,text);e.translate=false;return e}
+function podium(rows){const p=node('div',undefined,'podium');for(const i of [1,0,2]){const r=rows[i];if(!r)continue;const spot=node('div',undefined,'spot place-'+Math.min(r.rank,3)+(r.me?' mine':''));spot.append(node('span',MEDAL[Math.min(r.rank,3)-1],'medal'),avatar(r),literal('b',r.name),node('small',r.xp.toLocaleString()+' XP'),node('div',String(r.rank),'plinth'));p.append(spot)}return p}
+function rankList(rows){const list=node('ol',undefined,'ranklist');rows.forEach((r,i)=>{const li=node('li',undefined,'rankrow'+(r.me?' me':'')),who=node('span',undefined,'who');li.style.setProperty('--i',i);who.append(literal('b',r.name),node('small',r.icon+' '+r.tier));li.append(node('span',String(r.rank),'pos'),avatar(r),who);if(r.me)li.append(node('span','YOU','you-chip'));li.append(node('span',r.xp.toLocaleString()+' XP','xp'));list.append(li)});return list}
 function leagueBoard(rows,empty){const w=node('div');if(!rows.length){w.append(node('p',empty,'empty'));return w}w.append(podium(rows.slice(0,3)));if(rows.length>3)w.append(rankList(rows.slice(3)));return w}
 function leagueHero(c,lg,me,id){
  c.classList.add('league-hero');const top=node('div',undefined,'line'),clock=node('span','','clock'),end=Date.parse(lg.week.end);top.append(node('span','WEEKLY LEAGUE','eyebrow'),clock);c.append(top);
@@ -31,7 +33,7 @@ function celebrate(c,lg){
  const fx=node('div',undefined,'confetti');fx.setAttribute('aria-hidden','true');for(let i=0;i<30;i++){const bit=node('i');bit.style.left=Math.random()*100+'%';bit.style.animationDelay=Math.random()*.4+'s';bit.style.background=['#e1fa80','#ffd75e','#ffffff','#8fe3b0'][i%4];bit.style.setProperty('--r',Math.round(Math.random()*720-360)+'deg');fx.append(bit)}c.append(fx);setTimeout(()=>fx.remove(),2800)
 }
 function you(me,afterTier=()=>{}){
- const c=box();c.classList.add('league-hero');c.append(node('span',me.tier.icon+' '+me.tier.name.toUpperCase(),'eyebrow'),node('h2',me.handle||(me.signedIn?'You':'Guest explorer')),node('p',me.xp.total+' XP · '+me.xp.week+' this week'+(me.streak.days?' · 🔥 '+me.streak.days+'-day streak':'')));
+ const c=box();c.classList.add('league-hero');c.append(node('span',me.tier.icon+' '+me.tier.name.toUpperCase(),'eyebrow'),me.handle?literal('h2',me.handle):node('h2',me.signedIn?'You':'Guest explorer'),node('p',me.xp.total+' XP · '+me.xp.week+' this week'+(me.streak.days?' · 🔥 '+me.streak.days+'-day streak':'')));
  const bar=node('div',undefined,'bar glow'),fill=node('i');fillTo(fill,me.tier.progress);bar.append(fill);c.append(bar,node('small',me.tier.next?me.tier.toGo+' XP to '+me.tier.next.name+'.':'Top tier reached.'));
  if(me.rank.week||me.rank.allTime)c.append(node('small',[me.rank.week&&'#'+me.rank.week.rank+' of '+me.rank.week.of+' this week',me.rank.allTime&&'#'+me.rank.allTime.rank+' of '+me.rank.allTime.of+' all time'].filter(Boolean).join(' · ')+'.'));
  afterTier()
@@ -46,8 +48,8 @@ function you(me,afterTier=()=>{}){
 function earnings(s,w,id){const c=box();c.id='earnings';c.append(node('span','EARNINGS','eyebrow'));c.append(node('h2',w.available+' sats available'),node('p',s.pending+' submissions awaiting review.'));for(const pay of w.payouts||[])c.append(node('p',pay.amount+' sats · '+pay.state));if(w.available>0){const part=w.withdrawable||w.available;if(part<w.available)c.append(node('p','Withdraw up to '+part+' sats at a time. The rest stays available.'));closeCamera=withdrawForm(c,part,async(invoice,amount)=>{await api('wallet/pay',{invoice,amount});if(epoch===id)await render('Earnings')},w.amountlessSupported===true)}if((w.payouts||[]).some(p=>p.state!=='paid'&&p.state!=='failed'))c.append(btn('Check payment status',async()=>{try{await api('wallet/reconcile',{});await render('Earnings')}catch(e){N.textContent=e.message}},'secondary'));if(s.history.length)c.append(node('h3','Recent work'));const more=node('details');more.append(node('summary','Earlier work ('+Math.max(0,s.history.length-3)+')'));for(const [i,x] of s.history.entries()){const why={outside:'Outside the task area',boundary:'Location overlaps the edge of the task area',poor_fix:'Location was too imprecise',capture_time:'Capture time could not be verified',photo_uncertain:'Photo needs a second look',repeat:'Possible repeat photo',location_only:'Location verified',venue_and_photo:'Venue and photo verified'}[x.reviewReason];(i<3?c:more).append(node('p',x.mission+' · '+x.state+' · '+x.amount+' sats'+(why?' · '+why:'')))}if(s.history.length>3)c.append(more);if(!s.history.length)c.append(node('small','Your work history will appear here.'));return c}
 async function render(t=tab){
  const toEarnings=t==='Earnings';if(toEarnings)t='You';
- closeCamera();const id=++epoch;tab=t;H.textContent=t;V.replaceChildren();N.textContent='';for(const b of $('nav').children)b.setAttribute('aria-current',b.textContent===t?'page':'false');
- try{const s=t==='You'?await api('status'):null;if(epoch!==id)return;$('#balance').textContent='Earnings';
+ closeCamera();const id=++epoch;tab=t;H.textContent=t;V.replaceChildren();N.textContent='';for(const b of $('nav').children)b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
+ try{const s=t==='You'?await api('status'):null;if(epoch!==id)return;
  if(t==='League'){const [lg,all,me]=await Promise.all([api('league'),api('ranks'),api('me').catch(()=>null)]);if(epoch!==id)return;
   const h=box();leagueHero(h,lg,me,id);celebrate(h,lg);
   const c=box(),seg=node('div',undefined,'seg'),area=node('div'),how=node('details');seg.setAttribute('role','group');seg.setAttribute('aria-label','Leaderboard');

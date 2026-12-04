@@ -1,5 +1,20 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
 const pairs = `League|Liga
+WEEKLY LEAGUE|LIGA SEMANAL
+This week|Esta semana
+All time|Histórico
+Join this week’s league|Únete a la liga de esta semana
+Your first accepted task this week puts you on the board.|Aparecerás en la clasificación cuando se apruebe tu primera tarea de la semana.
+Find work|Buscar trabajo
+How ranking works|Cómo funciona la clasificación
+Ranked by XP from accepted work, never by sats. A task-board job earns at most one XP per sat it pays. At most {n} XP a week from any one poster counts, and {n} from all posters together. Names stay hidden unless a worker shows theirs in You. The week ends Sunday at midnight UTC.|La clasificación se basa en los XP de las tareas aprobadas. Cada tarea otorga como máximo un XP por sat pagado. Cada semana cuentan hasta {n} XP por anunciante y {n} XP en total. Tu nombre se mantiene oculto salvo que decidas mostrarlo en tu perfil. La semana termina el domingo a medianoche UTC.
+The first accepted task this week opens the league.|La liga comienza con la primera tarea aprobada de la semana.
+The first accepted task opens the leaderboard.|La clasificación comienza con la primera tarea aprobada.
+Leaderboard|Clasificación
+OpenWork · League|OpenWork · Liga
+You|Tú
+Your name|Tu nombre
+Skills|Habilidades
 {n} of {n} participant spots available.|{n} de {n} cupos disponibles para participantes.
 {n} of {n} spots available|{n} de {n} cupos disponibles
 All spots are taken|Todos los cupos están ocupados
