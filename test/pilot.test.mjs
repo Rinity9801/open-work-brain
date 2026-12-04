@@ -40,3 +40,10 @@ test('the public storefront landing URL serves the existing page with the market
  }
  assert.equal((await hit('/landing',{method:'POST'})).status,503)
 })
+
+test('only a read of the exact campaign map reaches its account check while paid work is paused',async()=>{
+ assert.equal((await hit('/api/caracas/completed-map')).status,200)
+ assert.equal((await hit('/api/caracas/completed-map',{method:'POST'})).status,503)
+ assert.equal((await hit('/api/caracas/completed-map',{method:'HEAD'})).status,503)
+ assert.equal((await hit('/api/caracas/completed-map/other')).status,503)
+})

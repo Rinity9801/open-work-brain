@@ -34,6 +34,10 @@ Open [Jobs admin → Video testimonials](https://brain.openwork.works/#admin/fir
 
 A tap on **Record a video** opens the native picker. OpenWork can tell when a file comes back and when the server receives it. Some phones never tell the page why a picker closed, and an offline phone may be unable to report a failure. A gap between steps alone does not establish that an upload failed. Activity collection is separate from the paid job and cannot reserve a spot. The service limits diagnostic writes during bursts and removes attempt records after seven days. Confirmed receipts and the review queue come from the submission records.
 
+## Completed poster map
+
+The Venezuela campaign reviewer signs in with Nostr and opens **You → Completed poster map**. The [direct map link](https://brain.openwork.works/#poster-map) returns to the map after sign-in. The assigned account is configured with `CARACAS_REVIEWER_NPUB`. It can read approximate locations of credited campaign posters and see which have been fully withdrawn. Nearby posters share a marker. Room rewards and work for other requesters are excluded. This access does not grant worldwide map access, Jobs admin access, or permission to approve submissions.
+
 ## Other versions
 
 The [Stadeum worker snapshot](https://github.com/islandbitcoin/openwork/tree/stadeum/open-work-worker) preserves an earlier phone app that relies on the Stadeum host. It has a separate history from the Cloudflare application.

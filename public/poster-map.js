@@ -4,12 +4,12 @@ import {venezuelaPolygons} from './venezuela-data.js'
 import {caracasPolygons} from './poster-geo.js'
 let base
 const tag=(kind,text)=>Object.assign(document.createElement(kind),text==null?{}:{textContent:text})
-export function mountPosterMap(host,{areas=[],city=null,markers=[],editable=false,onChange=()=>{}}={}){
- const mapNode=tag('div');mapNode.className=city==='venezuela'?'poster-map poster-map-country':'poster-map';mapNode.setAttribute('aria-label','Mapa de zonas permitidas');mapNode.tabIndex=0
+export function mountPosterMap(host,{areas=[],city=null,markers=[],editable=false,mapLabel='Mapa de zonas permitidas',zoomSnap=1,onChange=()=>{}}={}){
+ const mapNode=tag('div');mapNode.className=city==='venezuela'?'poster-map poster-map-country':'poster-map';mapNode.setAttribute('aria-label',mapLabel);mapNode.tabIndex=0
  const tools=tag('div');tools.className='map-tools';const hint=tag('small');hint.setAttribute('role','status')
  const readout=tag('small');const caption=tag('div');caption.className='map-caption';const credits=tag('a','© OpenStreetMap contributors');credits.href='https://www.openstreetmap.org/copyright';credits.rel='noreferrer';credits.target='_blank';const sources=tag('a','Datos del mapa');sources.href='/poster-map-sources.txt';sources.target='_blank';const bc=tag('a',city==='venezuela'?'Límites: Natural Earth':'Límites: geoBoundaries / C. E. Porto Tapiquén');bc.href=city==='venezuela'?'/poster-map-sources.txt':'/caracas-boundary-license.txt';bc.target='_blank';caption.append(credits,' · ',bc,' · ',sources)
  host.replaceChildren(mapNode,tools,hint,readout,caption);
- const map=L.map(mapNode,{preferCanvas:false,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,attributionControl:false,minZoom:city==='venezuela'?3:9,maxZoom:18,scrollWheelZoom:false,zoomControl:true}).setView([10.48,-66.90],12)
+ const map=L.map(mapNode,{zoomSnap,preferCanvas:false,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,attributionControl:false,minZoom:city==='venezuela'?3:9,maxZoom:18,scrollWheelZoom:false,zoomControl:true}).setView([10.48,-66.90],12)
  const background=L.layerGroup().addTo(map),lab=L.layerGroup().addTo(map),overlay=L.layerGroup().addTo(map)
  let circles=areas.map(x=>({...x})),rad=250,placed=false
  const region=L.geoJSON({type:'MultiPolygon',coordinates:city==='venezuela'?venezuelaPolygons:caracasPolygons},{interactive:false,style:{color:city==='caracas'?'#256755':'#7f9686',weight:city==='caracas'?3:1,fillColor:'#6cac79',fillOpacity:city==='caracas'?.09:.025}}).addTo(map)

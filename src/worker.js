@@ -3,7 +3,7 @@ import {testerFunding,privateVenue} from './private-venue.js'
 import {pruneImpressionUploads} from './impression-chunks.js'
 import {impressionEvent,pruneImpressionEvents} from './impression-tracking.js'
 import {impressions,syncImpressions} from './impressions.js'
-import {roomFunding} from './room.js'
+import {roomFunding,completedPosterMap} from './room.js'
 import {jobVideo} from './job-video.js'
 import {caracas,cleanCaracas} from './caracas.js'
 import {syncPosterGallery} from './poster-gallery.js'
@@ -42,9 +42,17 @@ async function signedKey(env,id){
  const reviewer=reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)
  return reviewer&&await env.DB.prepare('SELECT pubkey FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,reviewer,now).first('pubkey')
 }
-async function identity(env,id){
+async function identity(env,id,includeCampaign=false){
  const key=await signedKey(env,id)
- return {signedIn:!!key,taskMap:!!key&&key===reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)}
+ const auth={signedIn:!!key,taskMap:!!key&&key===reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)}
+ if(includeCampaign){
+  // A campaign reviewer session may open this map only. The active account
+  // takes precedence if the person has switched accounts on a shared browser.
+  const assigned=env.CAMPAIGN_ENABLED==='1'&&reviewerKey(env.CARACAS_REVIEWER_NPUB)
+  auth.campaignMap=!!(assigned&&id&&(key?key===assigned:
+   await env.DB.prepare('SELECT 1 FROM reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,assigned,Date.now()).first()))
+ }
+ return auth
 }
 // An organizer is separate from a browser's ordinary worker/wallet. The same
 // verified key owns its planner drafts on another device and after a new login.
@@ -85,6 +93,13 @@ export default {async scheduled(event,env,ctx){
   if(!auth.taskMap)fail(403,'This Nostr account does not have admin access.')
   return json(await jobAdmin(env,url.searchParams,fail))
  }
+ if(p==='/api/caracas/completed-map'){
+  if(env.CAMPAIGN_ENABLED!=='1')fail(404,'Not open.')
+  if(method!=='GET')fail(405,'Unsupported request.')
+  const auth=await identity(env,await user(req,db),true)
+  if(!auth.campaignMap)fail(auth.signedIn?403:401,auth.signedIn?'This account cannot open the campaign map.':'Sign in with Nostr to open the campaign map.')
+  return json({posters:await completedPosterMap(db)})
+ }
  if(p==='/api/caracas'||p.startsWith('/api/caracas/')){
   if(env.CAMPAIGN_ENABLED!=='1')fail(404,'Not open.')
   return await caracas(req,env,{id:await user(req,db),body,json,fail,hash,wait:ctx?.waitUntil?.bind(ctx)})
@@ -120,7 +135,7 @@ export default {async scheduled(event,env,ctx){
   const t=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');await db.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').bind(crypto.randomUUID(),await hash(t),Date.now()).run();const loopbackPreview=env.PLANNER_LOCAL==='1'&&url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname);
   return json({ok:true},201,{'set-cookie':'ow_session='+t+'; HttpOnly; '+(loopbackPreview?'':'Secure; ')+'SameSite=Strict; Path=/; Max-Age=2592000'})
  }
- if(p==='/api/nostr/status'&&method==='GET')return json(await identity(env,await user(req,db)))
+ if(p==='/api/nostr/status'&&method==='GET')return json(await identity(env,await user(req,db),true))
  if(['/api/nostr/challenge','/api/nostr/login'].includes(p)&&method==='POST'){
   const id=await user(req,db);if(!id)fail(401,'Start a worker session first.')
   return await reviewerLogin({db,id,scope:'personal',op:p.endsWith('/challenge')?'reviewer-challenge':'reviewer-login',req,now:Date.now(),fail,body,json,hash})

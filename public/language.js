@@ -540,6 +540,12 @@ Describe the goal and review the proposed work and rewards.|Describe el objetivo
 Post a Task|Publicar tarea
 More ways to work|Más formas de trabajar
 Task map|Mapa de tareas
+Completed poster map|Mapa de afiches completados
+Loading map…|Cargando el mapa…
+Back to profile|Volver al perfil
+Sign in to see your campaign map.|Inicia sesión para ver el mapa de tu campaña.
+This map is private to the Venezuela poster campaign.|Este mapa es privado y pertenece a la campaña de afiches en Venezuela.
+Could not load the map. Try again.|No se pudo cargar el mapa. Vuelve a intentarlo.
 OpenWork · Task map|OpenWork · Mapa de tareas
 Task board|Tablero de tareas
 Back to the task board|Volver al tablero de tareas

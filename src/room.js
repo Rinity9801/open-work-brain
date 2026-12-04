@@ -41,11 +41,18 @@ export async function roomWork(env,id,op,x,{judge=judgePoster,now=Date.now}={}){
  if(!saved&&!await q(db,'SELECT 1 FROM room_credits WHERE worker=?',id).first())fail(409,'Reservation expired or this photo has already earned a reward.')
  return {credited:true,earnedSats:status.unitSats}
 }
-export async function completedPosters(db){
- return (await q(db,`WITH ${rewardSettlements}
+const campaignPosters=`WITH ${rewardSettlements}, completed AS (
  SELECT k.capture AS id,k.at,l.amount AS sats,m.lat,m.lng,
  l.withdrawn AS withdrawnSats,
  CASE WHEN l.withdrawn=l.amount THEN 'paid' WHEN l.withdrawn>0 THEN 'partial' ELSE 'credited' END AS status
  FROM campaign_credit k JOIN resolved_rewards l ON l.id='campaign:'||k.capture
- LEFT JOIN poster_map_cells m ON m.capture=k.capture ORDER BY k.at DESC,k.capture`).all()).results
+ LEFT JOIN poster_map_cells m ON m.capture=k.capture)`
+export async function completedPosters(db){
+ return (await q(db,`${campaignPosters} SELECT * FROM completed ORDER BY at DESC,id`).all()).results
+}
+
+export async function completedPosterMap(db){
+ // The durable campaign cells are already rounded to one decimal degree. Keep
+ // missing locations as null, and omit the ledger's chronological order.
+ return (await q(db,`${campaignPosters} SELECT lat,lng,status FROM completed ORDER BY lat,lng,status`).all()).results
 }

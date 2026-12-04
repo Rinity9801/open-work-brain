@@ -5,14 +5,15 @@ const el=(tag,txt='')=>Object.assign(document.createElement(tag),{textContent:tx
 const a=(txt,href)=>Object.assign(el('a',txt),{href,className:'action secondary'})
 function button(txt,fn){const b=Object.assign(el('button',txt),{type:'button',className:'action'});b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn()}finally{b.disabled=false}};return b}
 export async function presentation(root,route,{api,session,active,onLeave,key}){
- const h=el('h1',route==='room-screen'?'Earn US$1 in this room':route==='venue-test'?'Private venue tests':route==='room'?'Photograph a room poster':'Poster campaign dashboard')
+ const mapOnly=route==='poster-map'
+ const h=el('h1',mapOnly?'Completed poster map':route==='room-screen'?'Earn US$1 in this room':route==='venue-test'?'Private venue tests':route==='room'?'Photograph a room poster':'Poster campaign dashboard')
  const msg=el('p'),body=el('section');msg.setAttribute('role','status');body.className='card stack';root.replaceChildren(h,msg,body)
  let timer,dispose=()=>{},busy=false,view='activity',filter='all',page=1
- if(route==='poster-dashboard'){
+ if(route==='poster-dashboard'||mapOnly){
   root.classList.add('campaign-review-page')
   msg.classList.add('cr-message');msg.classList.add('inline-status')
-  h.classList.add('cr-title');body.className='cr-gate';body.append(el('p','Loading dashboard…'))
-  document.title='Poster campaign dashboard · OpenWork'
+  h.classList.add('cr-title');body.className='cr-gate';body.append(el('p',mapOnly?'Loading map…':'Loading dashboard…'))
+  document.title=h.textContent+' · OpenWork'
  }
  if(route!=='room'&&route!=='venue-test')document.body.classList.add('presenting')
  onLeave(()=>{clearInterval(timer);dispose();document.body.classList.remove('presenting');root.classList.remove('campaign-review-page')})
@@ -28,6 +29,7 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    if(s.funded&&s.remaining)body.append(el('p','Take a fresh photo of a poster on the wall. Tap Allow when your phone asks for location.'),button('Start next photo',async()=>camera()?.click()))
    body.append(refresh(),earnings());return
   }
+  if(mapOnly){await completedMap();return}
   if(route==='poster-dashboard'){await dashboard();return}
   const s=await api('caracas/room');if(!active())return
   if(route==='room-screen'){
@@ -122,8 +124,34 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
   const legend=tile('div','cr-legend')
   legend.append(tile('span','cr-paid','Paid by Lightning'),tile('span','cr-credited','Credited to Earnings'))
   host.append(legend,map,el('p','Green glow shows a settled Lightning payment. Gray shows a credit awaiting full withdrawal. Poster locations are approximate.'))
-  mapInto(map,{city:'venezuela',markers:[...groups.values()].map(g=>({...g,paid:g.paid>0,label:g.paid+' paid of '+g.n+' completed'}))})
+  mapInto(map,{city:'venezuela',mapLabel:'Completed poster map',zoomSnap:0.25,markers:[...groups.values()].map(g=>({...g,paid:g.paid>0,label:g.paid+' paid of '+g.n+' completed'}))})
   if(!groups.size)host.append(tile('p','cr-empty','No approved posters with a map location yet.'))
+ }
+ async function completedMap(){
+  const profile=()=>a('Back to profile','/league#you')
+  try{
+   const {posters}=await api('caracas/completed-map')
+   if(!active())return
+   body.className='campaign-admin cr-board'
+   const region=section('Venezuela','cr-ledger')
+   const paid=posters.filter(p=>p.status==='paid').length
+   const tally=tile('p','cr-footnote')
+   tally.append(el('span','Approved posters'),' · ',el('strong',posters.length),'　',el('span','Paid by Lightning'),' · ',el('strong',paid))
+   region.append(tally)
+   body.replaceChildren(region)
+   showMap(region,posters)
+   const actions=tile('div','cr-links');actions.append(profile(),refresh());body.append(actions)
+  }catch(e){
+   if(!active())return
+   body.className='cr-gate'
+   const guest=e.status===401,denied=e.status===403
+   body.replaceChildren(el('p',guest?'Sign in to see your campaign map.':denied?'This map is private to the Venezuela poster campaign.':'Could not load the map. Try again.'))
+   const actions=tile('div','cr-gate-actions')
+   if(guest)actions.append(a('Sign in with Nostr','/league?from=poster-map#signin'))
+   else actions.append(profile())
+   if(!guest&&!denied)actions.append(refresh())
+   body.append(actions)
+  }
  }
  async function dashboard(){
   const path='caracas/dashboard?'+new URLSearchParams({filter,page})
