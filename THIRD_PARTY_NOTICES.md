@@ -9,8 +9,8 @@ The [MIT License](LICENSE) covers the OpenWork application and its documentation
 | QR code generation and dijkstrajs | [Bundled MIT notices](public/market-qr-LICENSE.txt) |
 | Nostr signer | [nostr-tools Unlicense](public/vendor/primal/LICENSE) and [bundled dependency notices](public/vendor/primal/DEPENDENCY-LICENSES.txt) |
 | Geist typeface | [SIL Open Font License 1.1](public/about/media/Geist-OFL.txt) |
-| Caracas streets and municipal boundaries | OpenStreetMap contributors and the geoBoundaries source data, under ODbL 1.0. See [map sources](public/poster-map-sources.txt) and [boundary attribution](public/caracas-boundary-license.txt). |
-| Country outlines, Venezuelan state borders and national highways | Natural Earth public-domain data. See [sources and checksums](public/poster-map-sources.txt). |
+| Caracas streets, municipal boundaries and the Gran Roque coastline | OpenStreetMap contributors and the geoBoundaries source data, under ODbL 1.0. See [map sources](public/poster-map-sources.txt) and [boundary attribution](public/caracas-boundary-license.txt). |
+| Base country outlines, Venezuelan state borders and national highways | Natural Earth public-domain data. See [sources and checksums](public/poster-map-sources.txt). |
 
 Installed npm dependencies retain their respective licenses. Versions and package license identifiers are recorded in [package-lock.json](package-lock.json).
 

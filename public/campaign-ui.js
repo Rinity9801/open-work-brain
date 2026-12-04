@@ -1,14 +1,14 @@
 import {locationHint} from './location.js'
 // Requester access is exchanged once for the current browser's session.
 // Campaign reviews and payment decisions are always taken from the server.
-import {mapInto,placementCamera,locate} from './poster-ui.js';
+import {mapInto,placementCamera,locate,posterAreaIssue} from './poster-ui.js';
 const n=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
 function btn(label,fn,primary=false){const b=n('button',label,'action'+(primary?'':' secondary'));b.type='button';b.onclick=fn;return b}
 const link=(label,url,cls='small-link')=>{const a=n('a',label,cls);a.href=url;return a};
 const card=()=>n('section',undefined,'card stack');
 const integer=v=>Number.isSafeInteger(v)&&v>0;
 const ids=v=>typeof v==='string'&&/^[a-f0-9-]{36}$/i.test(v);
-const statusNames={checking:'Verificación en curso',review:'La IA no pudo verificar la foto. Reintenta la comprobación o pide una nueva toma. Esta entrega aún no se puede aprobar ni pagar.',pass:'Foto verificada con IA · pendiente de aprobación',rejected:'No aprobada',approved:'Aprobada'};
+const statusNames={checking:'Verificación en curso',review:'Foto sin verificar',pass:'Foto verificada con IA · pendiente de aprobación',rejected:'No aprobada',approved:'Aprobada'};
 const reasons={
  'The image shows a reproduction. Photograph the sign on the wall.':'Parece una reproducción. Fotografía el afiche instalado en la pared.',
  'The sign appears to be held. Photograph it after mounting.':'Parece que alguien sostiene el afiche. Toma la foto después de fijarlo.',
@@ -16,6 +16,10 @@ const reasons={
  'Photograph the sign attached to a wall or a wall-mounted board.':'Muestra el afiche sujeto a una pared o a una cartelera fijada a la pared.',
  'The sign has a different message.':'No se distingue un mensaje que cumpla la consigna en inglés o español.',
  'The sign appears mounted and its freedom message qualifies.':'Se distingue el mensaje y el afiche parece estar fijado a la pared.',
+ 'The message qualifies. Include the poster edges and the wall around it.':'El mensaje cumple la consigna. Incluye los bordes del afiche y la pared que lo rodea.',
+ 'The poster looks mounted. Take a clearer photo of the words.':'El afiche parece estar colocado. Toma una foto donde el texto se lea mejor.',
+ 'Include the readable message, the poster edges and the wall around it.':'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.',
+ 'The review service did not return a usable result.':'La revisión no terminó.',
  'Placement needs a human review.':'La verificación no fue concluyente. La entrega solo se puede aprobar después de superar la comprobación visual.',
  'The image shows a reproduction. Photograph the printed poster on the wall.':'La imagen parece una reproducción. Fotografía el afiche impreso pegado a la pared.',
  'The sheet appears to be held. Photograph it after mounting.':'Parece que alguien sostiene el papel. Toma la foto después de pegarlo.',
@@ -39,15 +43,17 @@ function demoReceipt(result){
  panel.append(n('p','Ubicación de la sede confirmada.','kicker'),n('h2',credited?'Recompensa acreditada':unavailable?'Revisión temporalmente no disponible':{pass:'Prueba verificada',review:'Foto sin verificar',reject:'La foto no cumple la consigna'}[mode]||'Resultado sin confirmar'))
  if(credited)panel.append(n('p',money(result.earnedSats)+' acreditados.'),link('Abrir ganancias para retirar','/league#earnings','action'))
  else {
-  const guidance={
-   'The message qualifies. Include the poster edges and the wall around it.':'El mensaje cumple la consigna. Incluye los bordes del afiche y la pared que lo rodea.',
-   'The poster looks mounted. Take a clearer photo of the words.':'El afiche parece estar colocado. Toma una foto donde el texto se lea mejor.',
-   'Include the readable message, the poster edges and the wall around it.':'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.'
-  }
-  if(mode==='reject'||mode==='review')panel.append(n('p',unavailable?'La revisión no terminó. Inténtalo de nuevo.':guidance[result.reason]||reasons[result.reason]||'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.'))
+  if(mode==='reject'||mode==='review')panel.append(n('p',unavailable?'La revisión no terminó. Inténtalo de nuevo.':reasons[result.reason]||'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.'))
   if(result.rewardMode==='eligible')panel.append(n('p','Tu recompensa de US$1 sigue disponible para una foto verificada.','hint'))
   else if(result.rewardMode==='used')panel.append(n('p','La recompensa de esta sede ya fue acreditada.','hint'))
  }
+ return panel
+}
+function placementReceipt(latest,automatic){
+ const text={pass:automatic?'Foto verificada con IA · crédito pendiente':'Verificación visual superada. Falta la aprobación del solicitante.',approved:'Colocación aprobada. Tu recompensa está en Ganancias.',rejected:statusNames.rejected,review:statusNames.review}
+ const panel=n('div',undefined,'notice')
+ panel.append(n('p',text[latest?.status]||'Consulta el estado de la comprobación en Mis colocaciones.'))
+ if(['review','rejected'].includes(latest?.status)&&latest.reason)panel.append(n('p',reasons[latest.reason]||latest.reason))
  return panel
 }
 export function showDemoFunding(root,{api,active,onLeave,key}){
@@ -114,9 +120,13 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
  }
  function reviews(host,items,owner,automatic){
   if(!Array.isArray(items)||!items.length)return;const c=card();c.append(n('h2',owner?'Revisar colocaciones':'Mis colocaciones'));
-  items.forEach((r,i)=>{if(!ids(r.id))return;const a=n('article',undefined,'placement-review'),checked=r.status==='approved';a.append(n('h3','Colocación '+(i+1)),n('p',r.status==='pass'&&automatic?'Foto verificada con IA · crédito pendiente':statusNames[r.status]||'Estado sin confirmar','state'));if(r.reason&&r.status!=='review')a.append(n('p',reasons[r.reason]||r.reason,'hint'));if(checked&&integer(r.earnedSats))a.append(n('p',money(r.earnedSats)+(owner?' acreditados':' ganados'),'reward'));
+  items.forEach((r,i)=>{if(!ids(r.id))return;const a=n('article',undefined,'placement-review'),checked=r.status==='approved';a.append(n('h3','Colocación '+(i+1)),n('p',r.status==='pass'&&automatic?'Foto verificada con IA · crédito pendiente':statusNames[r.status]||'Estado sin confirmar','state'));if(r.reason&&r.status!=='checking')a.append(n('p',reasons[r.reason]||r.reason,'hint'));if(checked&&integer(r.earnedSats))a.append(n('p',money(r.earnedSats)+(owner?' acreditados':' ganados'),'reward'));
    if(r.status==='rejected')a.append(n('p','Toma otra foto del afiche en la pared para volver a intentarlo.','hint'));const det=n('details'),s=n('summary','Ver foto');det.append(s);det.ontoggle=()=>{if(!det.open||det.querySelector('img'))return;const img=n('img');img.loading='lazy';img.alt='Foto de la colocación';img.src='/api/caracas/proof/'+encodeURIComponent(r.id);det.append(img)};if(r.status!=='rejected')a.append(det);
-   if(['review','checking'].includes(r.status))addAction(a,'Reintentar comprobación','retry',{id:r.id});
+   if(['review','checking'].includes(r.status)){
+    if(r.retryState==='ready')addAction(a,'Reintentar comprobación','retry',{id:r.id});
+    else if(r.retryState==='exhausted')a.append(n('p',owner?'Se agotaron las comprobaciones. Si pides otra foto, selecciona «Rechazar colocación» para liberar este lugar.':'Se agotaron las comprobaciones. El revisor debe liberar esta entrega antes de que puedas enviar otra foto del mismo lugar.','hint'));
+    else a.append(n('p','Actualiza el estado en unos momentos para consultar la comprobación.','hint'));
+   }
    if(owner&&r.status==='pass')addAction(a,'Aprobar y acreditar','review',{id:r.id,decision:'accept'},true);
    if(owner&&['checking','review','pass'].includes(r.status))addAction(a,'Rechazar colocación','review',{id:r.id,decision:'reject'});
    if(r.gallery_ok)addAction(a,'Retirar permiso para mostrar la foto','hide-photo',{id:r.id});
@@ -125,7 +135,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
  async function load(){
   if(!visible())return;const g=++version;const d=await api('caracas');if(!visible()||g!==version)return;disposeCamera();body.replaceChildren();const owner=ownerMode&&d.owner===true,published=d.state==='published',complete=d.state==='completed';
   if(venue?.privateTest&&!(d.privateTestsRemaining>0))venue=null;
-  if(!venue?.privateTest&&'myVenueHoldUntil' in d)venue=Number.isFinite(d.myVenueHoldUntil)&&d.myVenueHoldUntil>Date.now()?{paid:true,holdUntil:d.myVenueHoldUntil}:null
+  if(venue&&!venue.privateTest&&'myVenueHoldUntil' in d&&!(d.myVenueHoldUntil>Date.now()))venue=null
   if(published||complete){bill=null;clearTimeout(timer)}
   const used=d.myPlacementsUsed??(d.mine||[]).filter(r=>r.status!=='rejected').length;
   const overview=card(),about=n('div',undefined,'campaign-copy stack'),approved=Number(d.approved)||0;
@@ -136,21 +146,48 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if((published||complete||d.state==='awaiting_funding')&&Number.isInteger(d.placementsRemaining))about.append(n('p',posterAvailability(d.placementsRemaining),'state'));
   if(d.claimed)about.append(n('p','Has enviado '+used+' de los 5 afiches permitidos por persona.','state'));
   else if(open)about.append(n('p','Puedes aceptar el trabajo mientras queden afiches financiados. Aceptarlo no reserva un afiche.','hint'));
-  if(!ownerMode&&!venue&&((!d.claimed&&open)||d.privateTestsRemaining>0||(d.venueOpen&&(!d.claimed||!open||used>=5)))){
-   const venueOnly=!open||d.claimed;
-   const label=venueOnly?'Comprobar disponibilidad en la sede':'Aceptar trabajo';
+  const worker=!ownerMode&&!d.owner&&!d.reviewer,canPlace=worker&&open&&d.claimed&&used<5
+  const canCheckVenue='privateTestsRemaining' in d?d.privateTestsRemaining>0:d.venueOpen
+  const poster={count:5,city:d.city,areas:d.areas||[]}
+  async function atOtherVenue(position,takenAt){
+   if(!canCheckVenue||!visible())return false
+   const {venezuelaLocation}=await import('./poster-geo.js')
+   if(venezuelaLocation(position.lat,position.lng,position.accuracy)!=='outside'||!visible())return false
+   const result=await api('caracas/venue-check',{position,takenAt})
+   return visible()&&result.inside===true
+  }
+  function claimButton(atVenue){
+   const label=atVenue?'Comprobar disponibilidad en la sede':'Aceptar trabajo'
    const accept=btn(label,()=>safe(async()=>{
     accept.disabled=true;accept.textContent='Comprobando ubicación…'
     try{
-    const position=await locate();if(!visible())return
-    const {insideVenezuela}=await import('./poster-geo.js')
-    const local=!venueOnly&&insideVenezuela(position.lat,position.lng,position.accuracy)
-    await session();const result=await api('caracas/claim',local?{}:{venuePosition:position,takenAt:Date.now()})
-    if(!visible())return
-    if(!local&&(result.venue!==true||result.paid!==true))throw Error('No hay una recompensa financiada en esta sede.')
-    venue=result.venue===true?result:null;focusCamera=true;await load()
+     const position=await locate();if(!visible())return
+     const takenAt=Date.now();let useVenue=atVenue
+     if(!atVenue){const issue=await posterAreaIssue(poster,position);if(issue){useVenue=await atOtherVenue(position,takenAt);if(!useVenue)throw Error(issue)}}
+     if(!visible())return
+     await session();if(!visible())return
+     const result=await api('caracas/claim',useVenue?{venuePosition:position,takenAt}:{})
+     if(!visible())return
+     if(useVenue){if(result.venue!==true||result.paid!==true)throw Error('No hay una recompensa financiada en esta sede.');venue=result}
+     focusCamera=true;await load()
     }finally{accept.textContent=label;accept.disabled=false}
-   }),true);about.append(n('p',locationHint,'hint'),accept)
+   }),!atVenue)
+   return accept
+  }
+  if(!ownerMode&&!venue){
+   if(worker&&open&&!d.claimed)about.append(n('p',locationHint,'hint'),claimButton(false))
+   if(d.claimed&&used>=5)about.append(n('p','Ya enviaste 5 afiches. Si se rechaza una foto, puedes volver a intentarlo.','hint'))
+  }
+  if(!ownerMode&&(venue||canPlace)){
+   if(venue){
+    const note=venue.privateTest?'Venue rewards remaining: '+d.privateTestsRemaining:'Tu recompensa de US$1 está reservada por 15 minutos.'
+    about.append(n('p',note,'notice'))
+   }
+   camera=placementCamera(about,{task:{poster},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result;if(result?.credited)venue=null;await load()},endpoint:venue?'caracas/demo':'caracas/placement',atOtherVenue:venue?undefined:atOtherVenue,ai:true})
+   if(venue)about.append(btn('Volver al trabajo en Venezuela',()=>safe(async()=>{venue=null;await load()})))
+  }
+  if(!ownerMode&&!venue&&canCheckVenue){
+   const other=n('details');other.append(n('summary','Prueba en la sede del hackatón'),n('p','Solo para quienes están en la sede del hackatón. Esta prueba tiene su propia recompensa.','hint'),n('p',locationHint,'hint'),claimButton(true));about.append(other)
   }
   const media=campaignVideo();overview.append(...media.children);
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
@@ -177,14 +214,11 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(!bill&&d.state==='checkout'){const next=await api('caracas/sync',{});if(!visible()||g!==version)return;if(next.status==='funded'){body.append(n('p','Pago confirmado. Actualiza el estado para ver el trabajo publicado.','notice'),btn('Actualizar estado',refresh));return}bill=next}
    if(bill)await showBill(body,bill,g)
   }else{
-   if(justSent){const received=justSent;justSent=false;const latest=d.mine?.find(r=>r.id===received.id);const done=received.demo===true?demoReceipt(received):n('p',latest?.status==='pass'?(d.autoApprove?'Foto verificada con IA · crédito pendiente':'Verificación visual superada. Falta la aprobación del solicitante.'):latest?.status==='approved'?'Colocación aprobada. Tu recompensa está en Ganancias.':latest?.status==='rejected'?'La foto no cumple la consigna. Revisa la indicación y vuelve a tomarla.':latest?.status==='review'?'La IA no pudo verificar la foto. No se ha acreditado ningún pago.':'Consulta el estado de la comprobación en Mis colocaciones.','notice');done.setAttribute('role','status');done.tabIndex=-1;body.prepend(done);done.focus()}reviews(body,d.mine,false,d.autoApprove);
+   if(justSent){const received=justSent;justSent=false;const latest=d.mine?.find(r=>r.id===received.id);const done=received.demo===true?demoReceipt(received):placementReceipt(latest,d.autoApprove);done.setAttribute('role','status');done.tabIndex=-1;body.prepend(done);done.focus()}reviews(body,d.mine,false,d.autoApprove);
    if(Array.isArray(d.mine)&&d.mine.some(r=>r.status==='approved'))body.append(link('Ver mis ganancias','/league#earnings','action secondary'));
    if(!venue&&d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
-   else if(!venue&&published&&!d.claimed){/* Claim control is at the top. */}
-   else if(venue||(open&&d.claimed&&used<5)){
-    if(venue?.privateTest)body.append(n('p','Venue rewards remaining: '+d.privateTestsRemaining,'notice'));else if(venue)body.append(n('p','Tu recompensa de US$1 está reservada por 15 minutos.','notice'))
-    camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result;if(result?.credited)venue=null;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
   }
+  if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}
   if(!bill)body.append(btn('Actualizar estado',refresh))
  }
  try{if(ownerMode&&key){await session();if(!visible())return;await api('caracas/owner',{key});key=null}await load()}catch(e){if(visible()){alert.textContent=err(e);body.replaceChildren(btn('Actualizar estado',refresh))}}

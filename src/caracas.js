@@ -38,6 +38,18 @@ async function inspect(env,id,judge=judgePoster,credit=campaignCredit){
  const updated=await stmt(d,"UPDATE caracas_captures SET state=?,reason=?,model=?,jpeg=CASE WHEN ?='rejected' THEN NULL ELSE jpeg END,lat=CASE WHEN ?='rejected' THEN NULL ELSE lat END,lng=CASE WHEN ?='rejected' THEN NULL ELSE lng END WHERE id=? AND state='checking' AND tries=?",state,reason,String(result?.model||'').slice(0,120),state,state,state,id,lock.tries).run()
  if(state==='pass'&&updated.meta.changes&&autoApprove(env))await autoCredit(d,id,credit)
 }
+function checkVenue(position,takenAt,now,pin,fail,photo=false){
+ const status=locationResult({position,takenAt},now,pin)
+ if(status==='inside')return
+ if(status==='no_venue')fail(503,'La sede de demostración no está configurada.')
+ const message={
+  capture_time:photo?'No se pudo verificar la hora. Comprueba la hora del teléfono y vuelve a tomar la foto.':'No se pudo verificar la hora de la ubicación. Comprueba la hora del teléfono y vuelve a intentarlo.',
+  poor_fix:'El GPS no tiene suficiente precisión. Activa Ubicación precisa e inténtalo de nuevo.',
+  boundary:'El margen de precisión del GPS cruza el límite de la sede. Activa Ubicación precisa y vuelve a comprobar desde la sede.',
+  outside:'El punto GPS está fuera de la sede del hackatón. Para registrar un afiche en Venezuela, vuelve al trabajo de afiches.'
+ }
+ fail(422,message[status])
+}
 export async function caracas(req,env,c,svc={}){
  const db=env.DB,{id,fail,json,body,hash}=c,funds=svc.fundingState||fundingState,checkout=svc.checkout||campaignCheckout,credit=svc.credit||campaignCredit
  const [op='',pid]=new URL(req.url).pathname.slice('/api/caracas'.length).replace(/^\//,'').split('/'),post=req.method==='POST'
@@ -54,7 +66,16 @@ export async function caracas(req,env,c,svc={}){
    ${activePlacements} AS filled,
    (SELECT count(*) FROM caracas_captures WHERE worker=? AND state!='rejected') AS used,
    (SELECT count(*) FROM caracas_members) AS participantCount`,id??null)
-  const entries=async(ownerView)=>{const rows=await list(db,"SELECT id,state AS status,reason,gallery_ok,EXISTS(SELECT 1 FROM poster_gallery g WHERE g.capture=caracas_captures.id) AS featured FROM caracas_captures "+(ownerView?"WHERE state IN ('review','pass','checking','approved')":"WHERE worker=?")+" ORDER BY uploaded DESC LIMIT 180",...(ownerView?[]:[id]));return rows.map(r=>({...r,earnedSats:r.status==='approved'?f.unitSats:0}))}
+  const entries=async(ownerView)=>{
+   const rows=await list(db,"SELECT id,state AS status,reason,tries,checked,gallery_ok,EXISTS(SELECT 1 FROM poster_gallery g WHERE g.capture=caracas_captures.id) AS featured FROM caracas_captures "+(ownerView?"WHERE state IN ('review','pass','checking','approved')":"WHERE worker=?")+" ORDER BY uploaded DESC LIMIT 180",...(ownerView?[]:[id]))
+   return rows.map(({tries,checked,...r})=>{
+    // A running check holds its lock for two minutes. An inconclusive result can be retried after 15 seconds.
+    let retryState=null
+    if(r.status==='checking'&&checked>now-120000)retryState='wait'
+    else if(r.status==='checking'||r.status==='review')retryState=tries>=3?'exhausted':checked>now-15000?'wait':'ready'
+    return {...r,retryState,earnedSats:r.status==='approved'?f.unitSats:0}
+   })
+  }
   const venueOpen=f.status==='funded'&&!await one(db,'SELECT 1 FROM demo_credit LIMIT 1')
   const lease=venueOpen?await one(db,'SELECT worker,created FROM caracas_demo_seat WHERE id=1 AND created>?',now-holdMs):null
   const t=await tester();return {...(t?{privateTestsRemaining:t.funded?10-t.used:0}:{}),venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),autoApprove:autoApprove(env),participantCount,state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,reviewer,nostrReview:!!npub,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:reviewer?await entries(true):[]}
@@ -85,13 +106,19 @@ export async function caracas(req,env,c,svc={}){
   const held=!!seat&&seat.created>now-holdMs,other=held&&seat.worker!==id
   return json({...funds,available:funds.status==='funded'&&!winner&&!other,claimedByOther:other,eligible:!!id&&held&&!other&&!winner,minePaid:!!id&&winner?.worker===id})
  }
- if(!post||!['feature','hide-photo','reviewer-login','reviewer-challenge','owner','areas','checkout','sync','claim','placement','review','retry','demo','demo-entry','demo-fund','demo-sync','room-claim','room-photo','room-checkout','room-sync'].includes(op))fail(404,'Not found.')
+ if(!post||!['feature','hide-photo','reviewer-login','reviewer-challenge','owner','areas','checkout','sync','claim','placement','review','retry','demo','demo-entry','demo-fund','demo-sync','venue-check','room-claim','room-photo','room-checkout','room-sync'].includes(op))fail(404,'Not found.')
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Same origin required.')
  if(req.headers.get('x-ow-work-enabled')!=='yes')fail(503,'Paid work is paused.')
  if(op==='demo-fund'||op==='demo-sync'){
   const {key}=await body(req,300);if(typeof key!=='string'||!/^[0-9a-f]{64}$/.test(key)||await hash(key)!==env.DEMO_FUND_HASH)fail(403,'Invalid funding link.')
   if(op==='demo-fund')await stmt(db,'UPDATE caracas_job SET locked=1 WHERE id=1').run()
   return json(await (svc.demoCheckout||demoCheckout)(env,{create:op==='demo-fund'}))
+ }
+ // A fresh phone fix can identify the separate venue before anyone claims
+ // it. The check needs no worker session, writes nothing and returns no pin.
+ if(op==='venue-check'){
+  const {position,takenAt}=await body(req,500),pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
+  return json({inside:locationResult({position,takenAt},now,pin)==='inside'})
  }
  if(!id)fail(401,'Open a worker session first.')
  if(op.startsWith('reviewer-'))return reviewerLogin({db,id,npub,op,req,now,fail,body,json,hash})
@@ -120,12 +147,10 @@ export async function caracas(req,env,c,svc={}){
  let input=null
  if(op==='demo'||op==='placement'){
   input=await body(req,1410000)
-  const pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
-  const near=locationResult({position:input,takenAt:input.takenAt},now,pin)==='inside'
-  if(near||op==='demo'){
-   if(!pin)fail(503,'La sede de demostración no está configurada.')
-   if(!near)fail(422,'Para esta demostración, la ubicación y su margen de precisión deben estar dentro de la sede del hackatón. En Venezuela usa la página del trabajo.')
-   if(near&&await tester())return json({demo:true,...await privateVenuePhoto(env,id,input,fail,svc.judge)})
+  if(op==='demo'){
+   const pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
+   checkVenue(input,input.takenAt,now,pin,fail,true)
+   if(await tester())return json({demo:true,...await privateVenuePhoto(env,id,input,fail,svc.judge)})
    if(input.aiConsent!==true)fail(400,'Confirma el envío de la foto para la revisión visual.')
    const {bytes,digest}=await readPosterCapture(input,fail,{confirmSite:false})
    const df=await (svc.demoFunds||demoFundingState)(env)
@@ -158,7 +183,7 @@ export async function caracas(req,env,c,svc={}){
   const x=await body(req,500)
   if(x?.venuePosition){
    const pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
-   if(locationResult({position:x.venuePosition,takenAt:x.takenAt},now,pin)!=='inside')fail(422,'Tu ubicación está fuera del área del trabajo.')
+   checkVenue(x.venuePosition,x.takenAt,now,pin,fail)
    const t=await tester();if(t){if(!t.funded||t.used>=10)fail(409,'No funded venue rewards remain.');return json({venue:true,paid:true,privateTest:true})}
    const df=await (svc.demoFunds||demoFundingState)(env)
    if(df.status!=='funded')fail(409,'No hay una recompensa financiada en esta sede.')

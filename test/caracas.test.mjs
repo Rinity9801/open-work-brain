@@ -257,7 +257,14 @@ test('One public venue reservation at a time, with expiry and no Venezuela parti
  const {send,fund,raw}=setup();fund()
  const pin={lat:37.8,lng:-122.4,accuracy:5},x={venuePosition:pin,takenAt:Date.now()}
  raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)
- assert.equal((await send('claim','worker',{...x,venuePosition:{...pin,lat:0}})).status,422)
+ for(const [input,message] of [
+  [{...x,venuePosition:{...pin,lat:0}},'fuera de la sede'],
+  [{...x,venuePosition:{...pin,accuracy:61}},'límite de la sede'],
+  [{...x,venuePosition:{...pin,accuracy:101}},'suficiente precisión'],
+  [{...x,takenAt:Date.now()-601000},'la hora']
+ ]){
+  const denied=await send('claim','worker',input);assert.equal(denied.status,422);assert.match((await denied.json()).error,new RegExp(message))
+ }
  const actors=['worker','other'],race=await Promise.all(actors.map(w=>send('claim',w,x)))
  assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
  const i=race.findIndex(r=>r.ok),first=actors[i],next=actors[1-i],seat=await race[i].json()
@@ -268,12 +275,25 @@ test('One public venue reservation at a time, with expiry and no Venezuela parti
  raw.prepare('UPDATE caracas_demo_seat SET created=?').run(Date.now()-16*60*1000)
  assert.equal((await send('claim',next,x)).status,200)
  const photo={...pin,takenAt:x.takenAt,aiConsent:true,jpeg:frame(3)}
- assert.equal((await send('placement',first,photo)).status,409)
- assert.equal((await (await send('placement',next,photo)).json()).earnedSats,2000)
+ // An ordinary poster submission is never routed to a venue reward, even
+ // with a valid venue fix and an active reservation.
+ assert.equal((await send('placement',next,photo)).status,403)
+ assert.equal((await send('demo',first,photo)).status,409)
+ assert.equal((await (await send('demo',next,photo)).json()).earnedSats,2000)
  assert.equal((await (await send('demo-status',next)).json()).available,false)
  assert.equal((await send('claim',first,x)).status,409)
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_members').get().n,0)
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
+})
+
+test('venue eligibility needs no session, writes nothing and returns only the result',async()=>{
+ const {send,raw,fund}=setup();fund()
+ raw.exec('INSERT INTO caracas_demo_venue VALUES(1,37.8,-122.4,60)')
+ const position={lat:37.8,lng:-122.4,accuracy:4},before=raw.prepare('SELECT total_changes() n').get().n
+ for(const [p,age,inside] of [[position,0,true],[{...position,lat:10.5,lng:-66.9},0,false],[{...position,lat:4.6,lng:-74.1},0,false],[{...position,accuracy:61},0,false],[position,700000,false]]){
+  const r=await send('venue-check',null,{position:p,takenAt:Date.now()-age});assert.equal(r.status,200);assert.deepEqual(await r.json(),{inside})
+ }
+ assert.equal(raw.prepare('SELECT total_changes() n').get().n,before)
 })
 
 test('Nostr reviewer claim requires an assigned key, valid signature and unused session challenge',async()=>{
@@ -375,4 +395,24 @@ test('overlapping sweeps share a lease, and consent withdrawal or proof deletion
   else raw.prepare('UPDATE caracas_captures SET checked=0 WHERE id=?').run(id)
   finish();await first;assert.equal(calls,1);assert.equal(count(),0)
  }
+})
+
+test('Private capture status offers retries only after the cooldown or stale lock and before the third check',async t=>{
+ const now=Date.now();t.mock.method(Date,'now',()=>now)
+ const {send,fund,raw,key}=setup()
+ await send('owner','leo',{key});fund();await send('claim','worker',{})
+ const {id}=await(await send('placement','worker',{aiConsent:true,jpeg:frame(4),takenAt:now,lat:10.49,lng:-66.89,accuracy:8},'review')).json()
+ const reason='The message qualifies. Include the poster edges and the wall around it.'
+ for(const [state,tries,age,retryState] of [
+  ['review',1,14999,'wait'],['review',2,15000,'ready'],['review',3,60000,'exhausted'],
+  ['checking',1,119999,'wait'],['checking',1,120000,'ready'],['checking',3,119999,'wait'],['checking',3,120000,'exhausted'],
+  ['pass',1,0,null],['rejected',1,0,null]]){
+  raw.prepare('UPDATE caracas_captures SET state=?,tries=?,checked=?,reason=? WHERE id=?').run(state,tries,now-age,reason,id)
+  const r=(await(await send('','worker')).json()).mine[0];assert.equal(r.retryState,retryState);assert.equal(r.reason,reason)
+  assert.ok(!('tries' in r || 'checked' in r || 'lat' in r || 'worker' in r))
+  const admin=(await(await send('','leo')).json()).reviews
+  if(state!=='rejected')assert.equal(admin[0].retryState,retryState)
+  assert.deepEqual((await(await send('',null)).json()).mine,[])
+ }
+ assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })

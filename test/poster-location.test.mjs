@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {locate} from '../public/poster-ui.js'
+import {locate,posterAreaIssue} from '../public/poster-ui.js'
 import {translate} from '../public/language.js'
 const pos=(age=0,accuracy=8)=>({coords:{latitude:37,longitude:-122,accuracy},timestamp:Date.now()-age})
 test('fresh location on first reading needs no watch',async()=>{
@@ -23,4 +23,31 @@ test('denied permission stops immediately',async()=>{
 
 test('WebKit epoch microseconds preserve GPS freshness',async()=>{
  const p=pos();p.timestamp*=1000;assert.equal((await locate({getCurrentPosition:ok=>ok(p),watchPosition:()=>assert.fail()})).accuracy,8)
+})
+
+test('poster checks distinguish an uncertain border fix from a point outside the area',async()=>{
+ const rule={areas:[{lat:10,lng:-66,radius:50}]},centre={lat:10,lng:-66,accuracy:5}
+ assert.equal(await posterAreaIssue(rule,centre),null)
+ assert.match(translate(await posterAreaIssue(rule,{...centre,accuracy:51}),'en'),/accuracy circle crosses/)
+ assert.match(translate(await posterAreaIssue(rule,{...centre,lat:9}),'en'),/outside the area shown/)
+})
+
+test('coarse GPS states the measured accuracy and the requirement in both languages',async()=>{
+ const geo={getCurrentPosition:ok=>ok(pos(0,300.1)),watchPosition:()=>1,clearWatch(){}}
+ await assert.rejects(locate(geo,15),e=>e.message.includes('301 m')&&translate(e.message,'en').includes('301 m. It needs to be 100 m or better.'))
+})
+test('phone errors are distinguished from an outside reading',async()=>{
+ for(const [code,feedback] of [[2,'Location Services'],[3,'GPS timed out']]){
+  const geo={getCurrentPosition:(ok,err)=>err({code}),watchPosition:()=>1,clearWatch(){}}
+  await assert.rejects(locate(geo,15),e=>translate(e.message,'en').includes(feedback))
+ }
+})
+
+test('a Venezuelan coastal boundary reading counts neither as a valid poster fix nor a foreign fix',async()=>{
+ const {venezuelaLocation}=await import('../public/poster-geo.js'),{venezuelaPolygons}=await import('../public/venezuela-data.js')
+ const [lng,lat]=venezuelaPolygons[0][0][0]
+ assert.equal(venezuelaLocation(lat,lng,50),'boundary')
+ assert.match(translate(await posterAreaIssue({city:'venezuela'},{lat,lng,accuracy:50}),'en'),/accuracy circle crosses/)
+ assert.equal(venezuelaLocation(10.5,-66.9,20),'inside')
+ assert.equal(venezuelaLocation(37.8,-122.4,20),'outside')
 })

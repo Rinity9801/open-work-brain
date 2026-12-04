@@ -1,7 +1,14 @@
 export async function account(){
  const r=await fetch('/api/nostr/status',{cache:'no-store'});if(!r.ok)throw Error('Could not connect.')
  const data=await r.json(),link=document.querySelector('[data-account]')
- if(link){link.href=data.signedIn?'/league#you':'/league#signin';link.textContent=data.signedIn?'You':'Sign in with Nostr'}
+ if(link){
+  const full=data.signedIn?'You':'Sign in with Nostr'
+  link.href=data.signedIn?'/league#you':'/league#signin'
+  link.setAttribute('aria-label',full)
+  const long=link.querySelector('.account-full'),short=link.querySelector('.account-short')
+  if(long&&short){long.textContent=full;short.textContent=data.signedIn?'You':'Sign in'}
+  else link.textContent=full
+ }
  return data
 }
 export async function signIn(panel,status,done){

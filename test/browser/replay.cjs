@@ -4,7 +4,7 @@ const dir=path.resolve(__dirname,'../../public'),apiHits=[]
 const state={level:2,places:1,books:0,firstPlace:{id:'previous',amount:10},missions:[],earned:10,pending:0,history:[]}
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname
- if(p.startsWith('/api/')){apiHits.push([req.method,p]);res.setHeader('content-type','application/json');return res.end(JSON.stringify(p==='/api/status'?state:{}))}
+ if(p.startsWith('/api/')){apiHits.push([req.method,p]);res.setHeader('content-type','application/json');if(p==='/api/impressions')res.statusCode=404;return res.end(JSON.stringify(p==='/api/status'?state:{}))}
  const f=path.join(dir,p==='/'?'market.html':p==='/single-player'?'index.html':p==='/replay'?'replay.html':p.slice(1));if(!fs.existsSync(f)){res.writeHead(404);return res.end()}
  res.setHeader('content-type',({'.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.html':'text/html'})[path.extname(f)]);fs.createReadStream(f).pipe(res)
 })

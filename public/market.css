@@ -95,7 +95,7 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 }
 .job-face {
   display:grid; grid-template-columns:minmax(0,1fr); height:100%;
-  --face-rows:2.15rem auto var(--portrait-height);
+  --face-rows:2.15rem auto var(--body-row,var(--portrait-height));
   grid-template-rows:var(--face-rows);
   gap:6px; opacity:var(--face);
 }
@@ -114,6 +114,7 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 .job-body { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:clamp(8px,2vw,16px); align-items:center; min-height:0 }
 .job-copy { min-width:0; display:grid; align-content:center; gap:6px; max-height:100%; overflow:hidden }
 .job-face .deck-detail { -webkit-line-clamp:4; line-height:1.32; font-size:clamp(.875rem,2vw,1rem) }
+.job-copy:has(.state) .deck-detail { -webkit-line-clamp:unset }
 .job-face .state { -webkit-line-clamp:2; line-height:1.25 }
 .job-face .reward,.job-carousel .job-view { background:var(--ow-lime); color:var(--pine) }
 .job-media {
@@ -139,7 +140,12 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 .job-face .poster-count { font-size:.8rem; line-height:1.2 }
 .job-face .poster-strip-heading { min-height:44px; margin-bottom:4px }
 @media(max-width:460px) {
-  .job-slide:not(:only-child) { width:90% }
+  .job-slide:not(:only-child) { width:calc(100% - 16px) }
+  .market-page:has(.job-carousel) #content { padding-inline:12px }
+  .job-stage { --portrait-height:clamp(120px,38vw,170px) }
+  .has-posters { --body-row:minmax(max(8.75rem,var(--portrait-height)),auto) }
+  .job-media { height:var(--portrait-height) }
+  .job-copy:has(.state) { max-height:none; overflow:visible }
   .job-face .poster-pause { padding-inline:7px }
 }
 @media(max-height:680px) {
@@ -147,18 +153,11 @@ poster-strip { display:block; min-width:0; padding-top:8px }
   .job-stage { --portrait-height:clamp(124px,22svh,148px); --thumb-height:36px }
 }
 @media(max-width:460px) and (max-height:680px) {
-  .market-page:has(.job-carousel) .ow-header {
-    display:grid; grid-template-columns:1fr auto; gap:0 7px; padding:2px 12px;
-  }
-  .market-page:has(.job-carousel) .header-actions { display:contents }
-  .market-page:has(.job-carousel) .ow-header .brand span { display:inline }
-  .market-page:has(.job-carousel) .ow-header #language-switch { justify-self:end }
-  .market-page:has(.job-carousel) .ow-header .post-link:last-child { justify-self:end }
   .market-page:has(.job-carousel) #content { padding:4px 10px }
   .job-carousel { gap:4px }
-  .job-stage { --title-size:1.0625rem; --portrait-height:clamp(104px,19svh,134px); --thumb-height:31.5px; padding-block:3px }
-  .job-slide { padding:8px }
-  .job-face { --face-rows:1.75rem auto var(--portrait-height); gap:4px }
+  .job-stage { --title-size:1.0625rem; --portrait-height:clamp(124px,20svh,134px); --thumb-height:31.5px; padding-block:3px }
+  .job-slide { padding:10px }
+  .job-face { --face-rows:1.75rem auto var(--body-row,var(--portrait-height)); gap:4px }
 }
 @media(max-width:360px) and (max-height:680px) {
   .market-page h1.deck-intro { font-size:1.25rem }

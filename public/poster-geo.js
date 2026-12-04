@@ -28,8 +28,21 @@ export function diskInCaracasPolygons(polygons,lat,lng,accuracy){
 }
 export function insideCaracas(lat,lng,accuracy){return diskInCaracasPolygons(caracasPolygons,lat,lng,accuracy)}
 
-export function insideVenezuela(lat,lng,accuracy){
- if(![lat,lng,accuracy].every(Number.isFinite)||accuracy<0||lng < -74||lng > -59||lat<0||lat>16)return false
- const scale=110000*Math.cos(16*Math.PI/180)
- return venezuelaPolygons.some(([outer,...holes])=>ringCheck(outer,lng,lat,accuracy+.8,scale)===1&&holes.every(h=>ringCheck(h,lng,lat,accuracy+.8,scale)===-1))
+// Country checks distinguish a definitely foreign fix from a disk that
+// touches the boundary. Only 'inside' qualifies for a poster placement.
+export function venezuelaLocation(lat,lng,accuracy){
+ if(![lat,lng,accuracy].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lng)>180||accuracy<0)return 'invalid'
+ if(lng < -74||lng > -59||lat<0||lat>16)return 'outside'
+ const scale=110000*Math.cos(16*Math.PI/180),radius=accuracy+.8
+ let boundary=false
+ for(const [outer,...holes] of venezuelaPolygons){
+  const shell=ringCheck(outer,lng,lat,radius,scale)
+  if(shell<0)continue
+  if(shell===0){boundary=true;continue}
+  const inner=holes.map(h=>ringCheck(h,lng,lat,radius,scale))
+  if(inner.every(v=>v===-1))return 'inside'
+  if(inner.includes(0))boundary=true
+ }
+ return boundary?'boundary':'outside'
 }
+export function insideVenezuela(lat,lng,accuracy){return venezuelaLocation(lat,lng,accuracy)==='inside'}

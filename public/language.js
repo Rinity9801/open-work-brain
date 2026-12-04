@@ -8,6 +8,7 @@ Completion summary|Resumen de tareas
 Sign-in failed or expired. Try again.|No se pudo iniciar sesión o la solicitud venció. Inténtalo de nuevo.
 Completed work worldwide. The map fits the locations when you load tasks.|Trabajos completados en todo el mundo. El mapa se ajusta a las ubicaciones al cargar las tareas.
 Sign in with Nostr|Iniciar sesión con Nostr
+Sign in|Iniciar sesión
 Fit completed work|Encuadrar trabajos completados
 World|Mundo
 Refresh tasks|Actualizar tareas
@@ -576,6 +577,22 @@ Up to 5 posters per person, anywhere in Venezuela. US$1 per approved poster. Goa
 {n} of {n} approved|{n} de {n} aprobadas
 You’ve submitted {n} of the 5 posters allowed per person.|Has enviado {n} de los 5 afiches permitidos por persona.
 You can join while funded posters remain. Joining does not reserve a poster.|Puedes aceptar el trabajo mientras queden afiches financiados. Aceptarlo no reserva un afiche.
+The phone could not determine your location. Check that Location Services are on and try again.|El teléfono no pudo determinar tu ubicación. Comprueba que la ubicación esté activada y vuelve a intentarlo.
+Your GPS accuracy is {n} m. It needs to be 100 m or better. Turn on Precise Location and try again.|El margen de precisión del GPS es de {n} m. Se necesitan 100 m o menos. Activa Ubicación precisa y vuelve a intentarlo.
+The time of your location fix could not be verified. Check your phone’s clock and try again.|No se pudo verificar la hora de la ubicación. Comprueba la hora del teléfono y vuelve a intentarlo.
+Venue rewards remaining: {n}|Recompensas disponibles en la sede: {n}
+Send venue photo for review|Enviar foto de la sede para revisión
+Your GPS matches the hackathon venue. This photo counts only toward the venue test.|Tu GPS coincide con la sede del hackatón. Esta foto cuenta solo para la prueba de la sede.
+Hackathon venue test|Prueba en la sede del hackatón
+Only for people at the hackathon venue. This test has its own reward.|Solo para quienes están en la sede del hackatón. Esta prueba tiene su propia recompensa.
+Return to the Venezuela poster job|Volver al trabajo en Venezuela
+The GPS accuracy circle crosses the edge of the job area. Turn on Precise Location and try again at the poster.|El margen de precisión del GPS cruza el límite de la zona. Activa Ubicación precisa y vuelve a intentarlo desde el lugar del afiche.
+Your phone’s GPS point is outside the area shown on the map. If you’re in the area, turn on Precise Location and try again at the poster.|El punto GPS del teléfono no aparece dentro de la zona del mapa. Si estás en la zona, activa Ubicación precisa y vuelve a intentarlo desde el lugar del afiche.
+The GPS accuracy circle crosses the edge of the venue. Turn on Precise Location and check again from the venue.|El margen de precisión del GPS cruza el límite de la sede. Activa Ubicación precisa y vuelve a comprobar desde la sede.
+Your GPS point is outside the hackathon venue. To record a poster in Venezuela, return to the poster job.|El punto GPS está fuera de la sede del hackatón. Para registrar un afiche en Venezuela, vuelve al trabajo de afiches.
+The time could not be verified. Check your phone’s clock and take the photo again.|No se pudo verificar la hora. Comprueba la hora del teléfono y vuelve a tomar la foto.
+Your location and its accuracy circle must be inside the marked area.|Tu ubicación y su margen de precisión deben quedar dentro de la zona indicada.
+Leave at least 50 metres between posters, plus the GPS accuracy margin.|Deja al menos 50 metros entre afiches, además del margen de precisión del GPS.
 Check availability at the venue|Comprobar disponibilidad en la sede
 There are no more funded posters available right now.|Por ahora no hay más afiches financiados.
 You’ve submitted 5 posters. If a photo is rejected, you can try again.|Ya enviaste 5 afiches. Si se rechaza una foto, puedes volver a intentarlo.
@@ -610,6 +627,10 @@ Placement {n}|Colocación {n}
 View photo|Ver foto
 Placement photo|Foto de la colocación
 Retry verification|Reintentar comprobación
+The review did not finish.|La revisión no terminó.
+Refresh the status in a moment to check progress.|Actualiza el estado en unos momentos para consultar la comprobación.
+All checks have been used. If you ask for a new photo, select “Reject placement” to release this spot.|Se agotaron las comprobaciones. Si pides otra foto, selecciona «Rechazar colocación» para liberar este lugar.
+All checks have been used. The reviewer must release this submission before you can send another photo of the same spot.|Se agotaron las comprobaciones. El revisor debe liberar esta entrega antes de que puedas enviar otra foto del mismo lugar.
 Review placements|Revisar colocaciones
 Approve and credit|Aprobar y acreditar
 Reject placement|Rechazar colocación

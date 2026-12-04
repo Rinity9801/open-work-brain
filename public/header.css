@@ -2,14 +2,20 @@
 .ow-header .brand{display:inline-flex;align-items:center;gap:11px;color:white;text-decoration:none;font-size:22px;font-weight:720;letter-spacing:-.025em}
 .ow-header .header-actions{display:flex;align-items:center;gap:clamp(10px,2.4vw,18px)}
 .ow-header .post-link{display:inline-flex;align-items:center;min-height:44px;color:#e1fa80;font-weight:680;white-space:nowrap;text-decoration:none}
-.ow-header .league-link{color:white}
+.ow-header .league-link{color:white;min-width:44px;justify-content:center}
+.ow-header .account-short{display:none}
+.ow-header .brand{min-width:44px;min-height:44px}
 .ow-header #language-switch{background:transparent;color:white;font:600 .9rem/1.47 system-ui;min-height:44px;padding:4px 10px;border:1px solid #89a197;border-radius:8px;cursor:pointer}
 .ow-header :focus-visible{outline:3px solid #e1fa80;outline-offset:2px}
 @media(max-width:460px){.ow-header{padding-inline:12px;gap:7px}.ow-header .brand{gap:5px;font-size:18px}.ow-header .brand svg{width:27px}.ow-header .header-actions{gap:9px}.ow-header .post-link,.ow-header #language-switch{font-size:.875rem}.ow-header #language-switch{padding-inline:7px}}
 @media(max-width:360px){.ow-header .brand span{display:none}}
 @media(max-height:560px){.ow-header{padding-block:9px}}
 
-@media(max-width:560px){.ow-header{flex-wrap:wrap}.ow-header .header-actions{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}}
+@media(max-width:560px){
+  .ow-header{padding-block:6px}
+  .ow-header .account-short{display:inline}
+  .ow-header .account-full{display:none}
+}
 
 /* Colors carried from the Task map into the job board and account pages. */
 :root {

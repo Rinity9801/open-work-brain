@@ -39,3 +39,15 @@ test('testimonial card and upload prompt describe putting up the poster in both 
  }
  assert.equal(translate('US$1 per approved video','es'),'US$1 por video aprobado')
 })
+
+test('Uncertain poster guidance and retry instructions switch in both languages',()=>{
+ for(const es of [
+  'El mensaje cumple la consigna. Incluye los bordes del afiche y la pared que lo rodea.',
+  'La revisión no terminó.',
+  'Actualiza el estado en unos momentos para consultar la comprobación.',
+  'Se agotaron las comprobaciones. El revisor debe liberar esta entrega antes de que puedas enviar otra foto del mismo lugar.',
+  'Se agotaron las comprobaciones. Si pides otra foto, selecciona «Rechazar colocación» para liberar este lugar.'
+ ]){
+  const en=translate(es,'en');assert.notEqual(en,es);assert.equal(translate(en,'es'),es)
+ }
+})
