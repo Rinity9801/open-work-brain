@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {caracas} from '../src/caracas.js'
 import {createHash} from 'node:crypto'
+import {league} from '../src/league.js'
+const board=async(env,id)=>(await league(new Request('https://local.test/api/league'),env,{id,json:o=>Response.json(o),fail:(status,m)=>{throw Object.assign(Error(m),{status})}})).json()
 const bytes=fs.readFileSync(new URL('./posters.test.mjs',import.meta.url),'utf8').match(/const jpeg='([^']+)'/)[1]
 function frame(i){let a=Buffer.from(bytes,'base64');a[a.indexOf(Buffer.from([255,219]))+5]+=i;return a.toString('base64')}
 function setup(){
@@ -27,7 +29,7 @@ function setup(){
  return {send,fund,raw,key,env}
 }
 test('Caracas campaign requires funding, venue, visual pass and requester review for every $1 credit; no public location or proofs',async()=>{
- const {send,fund,raw,key}=setup()
+ const {send,fund,raw,key,env}=setup()
  assert.equal((await send('claim','worker',{})).status,409)
  assert.equal((await send('owner','leo',{key})).status,200);assert.equal((await send('owner','other',{key})).status,409)
  assert.equal((await send('areas','other',{city:'caracas',areas:[]})).status,403)
@@ -50,6 +52,7 @@ test('Caracas campaign requires funding, venue, visual pass and requester review
  const {posters}=await(await send('dashboard','leo')).json();assert.equal(posters.length,1);assert.deepEqual([posters[0].lat,posters[0].lng,posters[0].status],[10.5,-66.9,'credited']);assert.ok(!('worker' in posters[0]))
  const pub=await (await send('',null)).json();assert.deepEqual(pub.mine,[]);assert.deepEqual(pub.reviews,[]);assert(!JSON.stringify(pub).includes('-66.89'))
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,1);assert.equal(raw.prepare("SELECT amount FROM submissions WHERE worker='worker' AND state='accepted'").get().amount,2000)
+ const lg=await board(env,'worker');assert.equal(lg.me.xp,10);assert.deepEqual(lg.rows.map(r=>[r.name,r.xp]),[['You',10]])
 })
 test('An unfunded venue never accepts photos or offers practice',async()=>{
  const {send,raw}=setup()
@@ -61,7 +64,7 @@ test('An unfunded venue never accepts photos or offers practice',async()=>{
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_captures').get().n,0);assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })
 test('One eligible demo phone earns once and can recover its receipt without using any Caracas placement',async()=>{
- const {send,raw,fund}=setup(),pin={lat:37.8,lng:-122.4}
+ const {send,raw,fund,env}=setup(),pin={lat:37.8,lng:-122.4}
  raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)
  assert.equal((await send('demo-entry','worker',{key:'e'.repeat(64)})).status,410)
  const x={...pin,aiConsent:true,permitted:true,takenAt:Date.now(),accuracy:5,jpeg:frame(7)}
@@ -78,6 +81,7 @@ test('One eligible demo phone earns once and can recover its receipt without usi
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_captures').get().n,0)
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
  assert.equal(raw.prepare('SELECT count(*) n FROM demo_credit').get().n,1)
+ const lg=await board(env,'worker');assert.equal(lg.me.xp,10);assert.equal(lg.rows.length,1)
 })
 
 test('One shared invite admits exactly 50 workers, including concurrent final claims and retries',async()=>{
