@@ -101,7 +101,7 @@ async function check(name,engine){
   const strip=page.locator('.job-slide:not([aria-hidden]) poster-strip');
   const count=strip.getByText('18 posters have already been put up.',{exact:true});
   await count.waitFor();
-  const rail=strip.getByRole('region',{name:'Approved poster photos'});
+  const rail=strip.locator('.poster-rail');
   assert.equal(await rail.isVisible(),false);
 
   gallery=Array.from({length:15},(_,index)=>`66666666-6666-4666-8666-6666666666${String(index).padStart(2,'0')}`);
@@ -123,8 +123,33 @@ async function check(name,engine){
   await control('Cambiar a español').tap();
   await strip.getByText('Ya se colocaron 18 afiches.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+  // Two originals fit on the phone. A full viewport of silent repeats must still
+  // cover the far edge just before the sequence wraps back to its beginning.
+  gallery=gallery.slice(0,2);
+  await page.reload();await rail.scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector('.poster-sequence[aria-hidden] img'));
+  const seam=await rail.evaluate(q=>{
+   const [first,tail]=q.children,cycle=tail.getBoundingClientRect().left-first.getBoundingClientRect().left;
+   const photos=Array.from(first.children);
+   return {cycle,view:q.clientWidth,repeated:tail.scrollWidth,
+    wrapOrder:Array.from(tail.children).every((im,i)=>im.src===photos[i%photos.length].src),
+    h:photos[0].getBoundingClientRect().height};
+  });
+  assert(seam.cycle<seam.view&&seam.repeated>=seam.view&&seam.wrapOrder);
+  assert(Math.abs(seam.h-31.5)<1,'short mobile thumbs should be 25% smaller than 42px');
+  await rail.focus();
+  await rail.evaluate((q,cycle)=>{q.scrollLeft=cycle-3;q.closest('poster-strip').querySelector('button').click()},seam.cycle);
+  await page.waitForFunction(()=>{const x=document.querySelector('.job-face .poster-rail').scrollLeft;return x>=1&&x<=5},{},{timeout:4000});
+  await page.waitForFunction(()=>document.querySelector('.job-face .poster-rail').scrollLeft>=7,{},{timeout:4000});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForFunction(()=>!document.querySelector('.poster-sequence[aria-hidden]'));
+  const rest=await rail.evaluate(q=>q.scrollLeft);await page.waitForTimeout(180);
+  assert.equal(await rail.evaluate(q=>q.scrollLeft),rest);
+  assert.equal(await rail.locator('img').count(),2);
+  assert.equal(await strip.locator('.poster-pause').isVisible(),false);
   assert.deepEqual(errors,[]);
-  console.log(name+' passed Cover Flow browsing, wraparound, back navigation, Spanish, explicit claim and poster thumbnail scrolling.');
+  console.log(name+' passed Cover Flow, Spanish, smaller thumbnails, continuous ticker seam, pause, keyboard and reduced motion.');
  }finally{await browser.close()}
 }
 

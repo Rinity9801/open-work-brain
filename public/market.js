@@ -6,6 +6,7 @@ import {campaignVideo,showCampaign,showDemoFunding} from './campaign-ui.js';
 import {posterEditor,posterBrief,proofList,placementCamera,shareTask} from './poster-ui.js';
 // All money amounts and task states are confirmed by the Worker. Rendering a QR never publishes a task.
 const root=document.querySelector('#content');
+const homeHeading=root.querySelector('.deck-intro'),homePageTitle=document.title;
 const schema=['title','details','mustShow','reward','link'], draftKey='ow.market.draft.v1', fileLimit=1024*1024;
 const types=new Set(['image/jpeg','image/png','image/webp','video/mp4','video/webm','application/pdf','text/plain']);
 let generation=0,stopPolling=()=>{}, selectedFile=null;
@@ -302,15 +303,7 @@ function jobCarousel(host,jobs){
 }
 
 async function deck(g){
- document.title='OpenWork · Local jobs';clear(root);
- const intro=el('div',undefined,'deck-intro');
- const tagline=el('div',undefined,'deck-tagline');
- const mark=el('span','FTE','deck-monogram');
- mark.setAttribute('aria-hidden','true');
- mark.setAttribute('translate','no');
- tagline.append(mark,el('span','Freedom To Earn'));
- intro.append(tagline,el('h1','Local jobs'));
- root.append(intro);
+ document.title=homePageTitle;root.replaceChildren(homeHeading);
  const slot=el('div'),links=el('div',undefined,'deck-links');root.append(slot,links);
  let jobs=[],feed=null,loadError=false;
  function show(){

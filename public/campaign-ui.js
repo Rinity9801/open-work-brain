@@ -186,25 +186,60 @@ class PosterStrip extends HTMLElement{
   const generation=this.gen=(this.gen||0)+1;
   const row=n('div',undefined,'poster-strip-heading'),title=n('p',undefined,'poster-count'),rail=n('div',undefined,'poster-rail'),pause=n('button');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let signature='',running=!motion.matches,dir=1,offset=0;
+  const sequence=n('div',undefined,'poster-sequence'),tail=n('div',undefined,'poster-sequence');
+  tail.setAttribute('aria-hidden','true');
+  rail.append(sequence);
+  let signature='',photos=[],running=true,cycle=0,offset=0,raf=0,last=0,inView=false,tailCount=0;
   pause.type='button';pause.className='poster-pause';pause.hidden=true;
   rail.hidden=true;rail.setAttribute('role','region');rail.setAttribute('aria-label','Approved poster photos');
   row.append(title,pause);this.replaceChildren(row,rail);this.hidden=true;
+  const tile=(id,duplicate)=>{
+   const im=n('img');im.width=160;im.height=120;im.alt=duplicate?'':'Afiche colocado';
+   im.loading='lazy';im.src='/api/caracas/gallery/'+id;return im;
+  };
+  const tick=now=>{
+   // Fractional pixels keep slow motion smooth even where scrollLeft rounds.
+   offset=(offset+Math.min(now-(last||now),80)*.014)%cycle;
+   rail.scrollLeft=offset;last=now;raf=requestAnimationFrame(tick);
+  };
+  const animate=()=>{
+   if(running&&cycle&&inView&&!document.hidden&&!motion.matches){
+    if(!raf){offset=Math.max(0,rail.scrollLeft)%cycle;last=0;raf=requestAnimationFrame(tick)}
+   }else{cancelAnimationFrame(raf);raf=0}
+  };
   const sync=()=>{
-   const overflow=rail.scrollWidth>rail.clientWidth;
+   const gap=parseFloat(getComputedStyle(rail).columnGap)||0;
+   const width=parseFloat(getComputedStyle(sequence).width)||0;
+   cycle=photos.length>1&&!motion.matches&&rail.clientWidth?width+gap:0;
+   // Only copy enough tiles to fill the viewport as the last original leaves.
+   // The next frame can then wrap to the first original with no empty space.
+   const count=cycle?Math.ceil(rail.clientWidth/(cycle/photos.length))+1:0;
+   if(count!==tailCount){
+    tailCount=count;
+    if(count){tail.replaceChildren(...Array.from({length:count},(_,i)=>tile(photos[i%photos.length],true)));rail.append(tail)}
+    else{tail.remove();tail.replaceChildren()}
+   }
    const label=running?'Pausar fotos':'Reproducir fotos';
    if(pause.dataset.label!==label){pause.dataset.label=label;pause.textContent=label}
-   pause.hidden=!overflow||motion.matches;rail.tabIndex=overflow?0:-1;
+   pause.hidden=!cycle;rail.tabIndex=rail.scrollWidth>rail.clientWidth?0:-1;
+   animate();
   };
-  pause.onclick=()=>{running=!running;offset=rail.scrollLeft;sync()};
-  const halt=()=>{running=false;sync()};rail.onpointerdown=rail.onfocus=rail.onwheel=halt;
+  pause.onclick=()=>{running=!running;sync()};
+  const halt=()=>{if(running){running=false;sync()}};
+  rail.onpointerdown=rail.onfocus=rail.onwheel=halt;
   rail.onkeydown=event=>{
    if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
-   event.preventDefault();
-   rail.scrollLeft+=Math.round(rail.clientWidth*.36)*(event.key==='ArrowLeft'?-1:1);
+   event.preventDefault();event.stopPropagation();halt();
+   rail.scrollLeft+=(sequence.firstElementChild?.offsetWidth||84)*(event.key==='ArrowLeft'?-1:1);
   };
-  const watchSize=new ResizeObserver(sync);this.size=watchSize;watchSize.observe(rail);
-  const io=new IntersectionObserver(entries=>{this.inView=entries[0].isIntersecting});this.ob=io;io.observe(this.parentElement);
+  const watchSize=new ResizeObserver(sync);watchSize.observe(rail);watchSize.observe(sequence);
+  const io=new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;animate()});io.observe(this.parentElement);
+  motion.addEventListener('change',sync);
+  document.addEventListener('visibilitychange',animate);
+  this.dispose=()=>{
+   watchSize.disconnect();io.disconnect();cancelAnimationFrame(raf);clearInterval(this.poll);
+   motion.removeEventListener('change',sync);document.removeEventListener('visibilitychange',animate);
+  };
   const read=async()=>{
    if(document.hidden)return;
    try{
@@ -212,26 +247,22 @@ class PosterStrip extends HTMLElement{
     const data=await r.json();if(!this.isConnected||this.gen!==generation||!Number.isInteger(data.approved)||!Array.isArray(data.photos))return;
     const heading=data.approved===0?'Aún no se han colocado afiches.':data.approved===1?'Ya se colocó 1 afiche.':'Ya se colocaron '+data.approved+' afiches.';
     if(title.dataset.count!==String(data.approved)){title.textContent=heading;title.dataset.count=data.approved}
-    const photos=data.photos.filter(ids);
-    if(photos.join()!==signature){
-     signature=photos.join();
-     rail.replaceChildren(...photos.map(id=>{
-      const image=n('img');image.src='/api/caracas/gallery/'+id;image.width=160;image.height=120;
-      image.alt='Afiche colocado';image.loading='lazy';return image;
-     }));
-     rail.hidden=!photos.length;offset=0;dir=1;
-    }
-    this.hidden=false;sync();
-   }catch{/* The job card can still be used when its gallery is unavailable. */}
+    const next=data.photos.filter(ids),key=next.join();
+    this.hidden=false;
+    if(key!==signature){
+     // Keep the visible image in place when newly approved photos arrive.
+     const step=cycle&&photos.length?cycle/photos.length:0;
+     const at=step?(Math.max(0,rail.scrollLeft)%cycle)/step:0,anchor=photos[Math.floor(at)];
+     photos=next;signature=key;tailCount=-1;
+     sequence.replaceChildren(...photos.map(id=>tile(id,false)));
+     rail.hidden=!photos.length;sync();
+     const index=photos.indexOf(anchor);
+     offset=cycle&&index>=0?(index+at%1)*(cycle/photos.length):0;rail.scrollLeft=offset;
+    }else sync();
+   }catch{/* Keep the job card usable when the gallery is unavailable. */}
   };
-  read();this.poll=setInterval(()=>{if(this.inView)read()},45000);
-  this.motion=setInterval(()=>{
-   if(!running||motion.matches||!this.inView||document.hidden||rail.scrollWidth<=rail.clientWidth)return;
-   const max=rail.scrollWidth-rail.clientWidth;
-   offset=Math.max(0,Math.min(max,offset+dir));rail.scrollLeft=offset;
-   if(offset===0||offset===max)dir*=-1;
-  },55);
+  read();this.poll=setInterval(()=>{if(inView)read()},45000);
  }
- disconnectedCallback(){this.ob?.disconnect();this.size?.disconnect();clearInterval(this.poll);clearInterval(this.motion)}
+ disconnectedCallback(){this.dispose?.()}
 }
 customElements.define('poster-strip',PosterStrip)

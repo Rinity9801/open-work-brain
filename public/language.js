@@ -395,8 +395,8 @@ Task completed|Tarea completada
 Your reward was credited.|Se acreditó tu recompensa.
 Public checkout is not open yet. You can prepare and keep your draft here.|El pago público aún no está disponible. Puedes guardar aquí el borrador.
 Put up a poster calling for the release of political prisoners · OpenWork|Coloca un afiche por la libertad de los presos políticos · OpenWork
-Local jobs|Trabajos locales
-OpenWork · Local jobs|OpenWork · Trabajos locales
+Freedom to earn. Work for freedom.|Libertad para ganar dinero. Trabaja por la libertad.
+OpenWork · Freedom to earn. Work for freedom.|OpenWork · Libertad para ganar dinero. Trabaja por la libertad.
 OpenWork home|Inicio de OpenWork
 Post a Task|Publicar tarea
 More ways to work|Más formas de trabajar
@@ -426,7 +426,6 @@ Could not load tasks. Try again.|No se pudieron cargar las tareas. Inténtalo de
 Showing generated sample data, not real tasks.|Mostrando datos de ejemplo generados, no tareas reales.
 States and highways: Natural Earth|Estados y carreteras: Natural Earth
 Locations are rounded to about 1 km. Density is recalculated at every zoom.|Las ubicaciones se redondean a aproximadamente 1 km. La densidad se recalcula en cada nivel de zoom.
-Freedom To Earn|Libertad para ganar
 PREPAID JOB|TRABAJO PREPAGADO
 US$1 per placement|US$1 por colocación
 Put up a poster calling for the release of political prisoners|Coloca un afiche por la libertad de los presos políticos
