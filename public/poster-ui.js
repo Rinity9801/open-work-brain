@@ -18,12 +18,21 @@ export function posterEditor(form,initial,lockedPreset,onChange){
  function draw(){panel.replaceChildren();if(!value)return;
   const [rl,req]=labeled('text','Requester display name',value.requester);req.required=true;req.maxLength=100;req.oninput=()=>{value.requester=req.value;notify()};
   const [cl,count]=labeled('number','Number of placements (1–50)',value.count);count.required=true;count.min=1;count.max=50;count.step=1;count.oninput=()=>{value.count=Number(count.value);notify()};
-  const areaLabel=n('label',undefined,'poster-field'),select=n('select');for(const [key,text] of [['caracas','Throughout Caracas'],['circles','Specific areas on the map']]){const o=n('option',text);o.value=key;select.append(o)}select.value=value.city==='caracas'?'caracas':'circles';areaLabel.append(n('span','Allowed area'),select);
-  const map=n('div',undefined,'poster-map-slot');panel.append(rl,cl,areaLabel,n('small','One worker completes all placements for the total reward. Only the requester and assigned worker can review submitted photos.','hint'),map);select.onchange=()=>{if(select.value==='caracas'){value.city='caracas';value.areas=[]}else{delete value.city;value.areas=[]}notify();draw()};
-  mapInto(map,{areas:value.areas||[],city:value.city,editable:value.city!=='caracas',onChange:areas=>{if(!value||!Array.isArray(areas))return;value.areas=areas.slice(0,10);notify()}})
+  const areas=n('fieldset',undefined,'poster-areas'),map=n('div',undefined,'poster-map-slot');areas.append(n('legend','Allowed area'));
+  function showMap(){
+   // Give each async map its own host so a quick switch cannot attach a stale map.
+   const host=n('div');map.replaceChildren(host);
+   mapInto(host,{areas:value.areas||[],city:value.city,editable:!value.city,onChange:zones=>{if(!value||value.city||!Array.isArray(zones))return;value.areas=zones.slice(0,10);notify()}})
+  }
+  for(const [key,text] of [['caracas','Throughout Caracas'],['venezuela','All of Venezuela'],['circles','Specific areas on the map']]){
+   const label=n('label'),choice=n('input');choice.type='radio';choice.name='poster-area';choice.value=key;choice.checked=(value.city||'circles')===key;
+   choice.onchange=()=>{if(!choice.checked)return;if(key==='circles')delete value.city;else value.city=key;value.areas=[];notify();showMap()};
+   label.append(choice,n('span',text));areas.append(label)
+  }
+  panel.append(rl,cl,areas,n('small','One worker completes all placements for the total reward. Only the requester and assigned worker can review submitted photos.','hint'),map);showMap()
  }
  enable.onchange=()=>{value=enable.checked?{requester:'',count:1,city:'caracas',areas:[]}:null;draw();notify()};draw();
- return ()=>{if(!value)return null;if(!value.requester.trim())throw Error('Enter a requester display name.');if(!Number.isInteger(value.count)||value.count<1||value.count>50)throw Error('Choose between 1 and 50 placements.');if(value.city!=='caracas'&&!value.areas?.length)throw Error('Choose at least one allowed area on the map.');return {...structuredClone(value),requester:value.requester.trim()}}
+ return ()=>{if(!value)return null;if(!value.requester.trim())throw Error('Enter a requester display name.');if(!Number.isInteger(value.count)||value.count<1||value.count>50)throw Error('Choose between 1 and 50 placements.');if(!value.city&&!value.areas?.length)throw Error('Choose at least one allowed area on the map.');return {...structuredClone(value),requester:value.requester.trim()}}
 }
 export function shareTask(id){const g=n('div',undefined,'share-task');if(!idOK(id))return g;const url=new URL('/#task/'+id,location.origin).href;
  const status=msg(),manual=n('input');manual.readOnly=true;manual.type='url';manual.value=url;manual.hidden=true;manual.setAttribute('aria-label','Shareable worker link');
@@ -31,7 +40,7 @@ export function shareTask(id){const g=n('div',undefined,'share-task');if(!idOK(i
 function posterSource(t){const file=t.media?.find(m=>m.type==='file'&&(m.mime==='application/pdf'||m.mime?.startsWith('image/')));if(file){try{const u=new URL(file.url,location.origin);if(u.origin===location.origin&&u.pathname.startsWith('/api/market/'))return {href:u.href,file:true,name:file.name}}catch{}}
  const endpoint=t.media?.find(m=>m.type==='link');try{const u=new URL(endpoint?.url);if(u.protocol==='https:'&&!u.username&&!u.password)return {href:u.href,file:false,name:'Afiche'}}catch{}return null}
 export function posterBrief(t){
- const p=t.poster,c=n('section',undefined,'card poster-guide');c.lang='es';c.append(n('h2','Guía de colocación'),n('p','Solicitante: '+p.requester),n('p',p.city==='caracas'?'Zona permitida: Caracas.':'Usa solo las zonas marcadas en el mapa.','hint'));
+ const p=t.poster,c=n('section',undefined,'card poster-guide');c.lang='es';c.append(n('h2','Guía de colocación'),n('p','Solicitante: '+p.requester),n('p',p.city==='venezuela'?'Allowed area: all of Venezuela.':p.city==='caracas'?'Allowed area: Caracas.':'Use only the areas marked on the map.','hint'));
  const ol=n('ol');for(const text of ['Descarga el afiche e imprime '+p.count+(p.count===1?' copia.':' copias.'),'Pide permiso en cada lugar. Usa carteleras autorizadas y deja al menos 50 metros entre colocaciones, además del margen del GPS.','Fotografía cada afiche ya colocado. Evita rostros, nombres y pantallas personales.'])ol.append(n('li',text));c.append(ol);
  const source=posterSource(t);if(source){const a=link('Descargar afiche',source.href,'action secondary');if(source.file||new URL(source.href).origin===location.origin)a.download=source.name||'afiche';else{a.target='_blank';a.rel='noopener noreferrer'}c.append(a)}else c.append(n('p','Falta el archivo del afiche. Consulta al solicitante antes de empezar.','notice'));
  const map=n('div',undefined,'poster-map-slot');c.append(map);mapInto(map,{areas:p.areas||[],city:p.city,editable:false,onChange:()=>{}});return c
@@ -44,16 +53,15 @@ export function proofList(task,work){
  group.addEventListener('toggle',()=>{if(!group.open||group.querySelector('img'))return;const image=n('img');image.alt='Afiche instalado, colocación '+(i+1);image.src=url;image.loading='lazy';image.referrerPolicy='no-referrer';const fallback=link('Abrir foto en una pestaña nueva',url);fallback.target='_blank';fallback.rel='noopener noreferrer';group.append(image,fallback)});grid.append(group)}box.append(grid);return box
 }
 async function inArea(rule,p){
- if(rule.city==='venezuela'){const {insideVenezuela}=await import('./poster-geo.js');return insideVenezuela(p.lat,p.lng,p.accuracy)}
  if(rule.city==='caracas'){const {insideCaracas}=await import('./poster-geo.js');return insideCaracas(p.lat,p.lng,p.accuracy)}
  const rad=x=>x*Math.PI/180;return (rule.areas||[]).some(a=>{const h=Math.sin(rad(a.lat-p.lat)/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(p.lat))*Math.sin(rad(a.lng-p.lng)/2)**2;return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))+p.accuracy<=a.radius})
 }
 // Only a fully contained accuracy disk qualifies. A second, point-only check
 // distinguishes a fix near the boundary for feedback; it never admits a photo.
 export async function posterAreaIssue(rule,p){
- const country=rule.city==='venezuela'?(await import('./poster-geo.js')).venezuelaLocation(p.lat,p.lng,p.accuracy):null
- if(country?country==='inside':await inArea(rule,p))return null
- if(country?country==='boundary':await inArea(rule,{...p,accuracy:0}))return 'El margen de precisión del GPS cruza el límite de la zona. Activa Ubicación precisa y vuelve a intentarlo desde el lugar del afiche.'
+ if(rule.city==='venezuela')return (await import('./poster-geo.js')).venezuelaPosterIssue(p.lat,p.lng,p.accuracy)
+ if(await inArea(rule,p))return null
+ if(await inArea(rule,{...p,accuracy:0}))return 'El margen de precisión del GPS cruza el límite de la zona. Activa Ubicación precisa y vuelve a intentarlo desde el lugar del afiche.'
  return 'El punto GPS del teléfono no aparece dentro de la zona del mapa. Si estás en la zona, activa Ubicación precisa y vuelve a intentarlo desde el lugar del afiche.'
 }
 function placementError(e){const msg=e?.message||'No se pudo guardar la colocación.';

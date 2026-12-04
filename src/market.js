@@ -2,6 +2,7 @@ import {posterConfig,proof} from './posters.js'
 import { requesterDeposit } from './market-pay.js'
 import { marketWork,expireMarketClaims } from './market-work.js'
 import {taskFileType,openAttachment,objectKey,discardAttachment,pruneAttachments,storageError} from './market-attachment.js'
+import {marketVideo,pruneMarketVideos} from './market-video.js'
 const fields='t.id,title,details,reward,state,created,published,link,coalesce(f.filename,t.filename) AS filename,coalesce(f.mime,t.mime) AS mime,f.size,poster'
 const fromTasks=' FROM market_tasks t LEFT JOIN market_task_files f ON f.task=t.id '
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -27,6 +28,13 @@ export function validateDraft(x,fail,streamFile=null){
 export async function market(req,env,c,paymentServices={}){
  let {id}=c;const {body,json,fail}=c,db=env.DB, url=new URL(req.url),method=req.method
  const open=req.headers.get('x-ow-work-enabled')==='yes'
+ const insertDraft=(task,id,x,now,legacy)=>db.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,created,request_key,link,filename,mime,attachment,poster) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(task,id,x.title,x.details,x.reward,now,x.key,x.link,legacy?.name??null,legacy?.mime??null,legacy?.bytes??null,x.poster?JSON.stringify(x.poster):null)
+ const chunk=url.pathname.match(/^\/api\/market\/upload-(start|part|finish|cancel)$/)
+ if(chunk){
+  if(method!=='POST')fail(405,'Unsupported request.')
+  if(!open)fail(503,'Paid work is not open in this browser yet.')
+  return marketVideo(chunk[1],req,env,c,validateDraft,insertDraft)
+ }
  const match=url.pathname.match(/^\/api\/market(?:\/([0-9a-f-]{36})(?:\/(checkout|sync|media|claim|submit|review|work|placement|proof)(?:\/([0-9a-f-]{36}))?)?)?$/)
  if(!match)fail(404,'Task not found.')
  const [,key,action,proofId]=match
@@ -47,7 +55,7 @@ export async function market(req,env,c,paymentServices={}){
    const dupe=()=>db.prepare('SELECT id FROM market_tasks WHERE owner=? AND request_key=?').bind(id,x.key).first('id')
    const saved=await dupe();if(saved){if(upload)await upload.drain();return json({id:saved})}
    const task=crypto.randomUUID(),now=Date.now(),legacy=upload?null:x.file
-   const insert=db.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,created,request_key,link,filename,mime,attachment,poster) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(task,id,x.title,x.details,x.reward,now,x.key,x.link,legacy?.name??null,legacy?.mime??null,legacy?.bytes??null,x.poster?JSON.stringify(x.poster):null)
+   const insert=insertDraft(task,id,x,now,legacy)
    try{
     if(upload){
      if(!env.IMPRESSION_VIDEOS)fail(503,storageError)
@@ -92,6 +100,7 @@ export async function market(req,env,c,paymentServices={}){
 }
 export async function syncMarketplace(env){
  const db=env.DB,now=Date.now()
+ await pruneMarketVideos(env,now).catch(()=>console.warn('Task video cleanup deferred.'))
  await pruneAttachments(env,now).catch(()=>console.warn('Task attachment cleanup deferred.'))
  await db.prepare('DELETE FROM market_rate WHERE until_ms<?').bind(now).run()
  await expireMarketClaims(db)

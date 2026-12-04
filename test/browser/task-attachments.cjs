@@ -20,7 +20,7 @@ function phonePhoto(){
 const heic={name:'IMG_0001.HEIC',mimeType:'application/octet-stream',buffer:Buffer.from('AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABhm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAEAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAOZpcHJwAAAAxWlwY28AAAATY29scm5jbHgAAgACAAaAAAAADGNsbGkAywBAAAAAFGlzcGUAAAAAAAAAIAAAACAAAAAJaXJvdAAAAAAQcGl4aQAAAAADCAgIAAAAcWh2Y0MBA3AAAACwAAAAAAAe8AD8/fj4AAALA6AAAQAXQAEMAf//A3AAAAMAsAAAAwAAAwAecCShAAEAI0IBAQNwAAADALAAAAMAAAMAHqAUIEHAgwjiHuRZVNwICBgCogABAAlEAcBhcshAUyQAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAboAAAA/AAAAAW1kYXQAAAAAAAAATwAAADsoAa+i+kaBfP/+2evr/zjv/+33vVf/12n//3b9n95I90yyZ/og+cI57fDn/dIPvI9CL2FfgrcISbIrgA==','base64')}
 const mov={name:'IMG_0002.MOV',mimeType:'application/octet-stream',buffer:fs.readFileSync(path.join(root,'test/fixtures/phone-video/blue.mov'))}
 const wire='application/vnd.openwork.task-file'
-async function preview(){
+async function preview({mockCheckout=false}={}){
  const events=[],checkout=[],outside=[]
  const state={events,checkout,outside,loseNext:false}
  const script=buildSync({stdin:{contents:`
@@ -31,7 +31,7 @@ async function preview(){
     return env.QA.fetch('https://fixture.local/checkout',{method:'POST',body:p});
    const headers=new Headers(req.headers);headers.set('x-ow-work-enabled','yes')
    const r=await worker.fetch(new Request(req,{headers}),env,ctx)
-   if(req.method==='POST' && p==='/api/market'){
+   if(req.method==='POST' && (p==='/api/market'||p==='/api/market/upload-finish')){
     const receipt=await env.QA.fetch('https://fixture.local/create',{method:'POST',body:JSON.stringify({status:r.status,type:req.headers.get('content-type'),body:await r.clone().json()})})
     if(!receipt.ok)return receipt;
    }
@@ -47,9 +47,9 @@ async function preview(){
     return new Response(fs.readFileSync(file),{headers:{'content-type':({'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[path.extname(file)]||'application/octet-stream'}})
    },
    QA:async req=>{
-    if(new URL(req.url).pathname==='/checkout'){checkout.push(await req.text());return Response.json({error:'Pago desactivado en esta prueba local.'},{status:503})}
+    if(new URL(req.url).pathname==='/checkout'){checkout.push(await req.text());if(mockCheckout)return Response.json({status:'unpaid',invoice:'lnbc1openworkfixture'});return Response.json({error:'Pago desactivado en esta prueba local.'},{status:503})}
     const event=await req.json();events.push(event)
-    if(state.loseNext&&event.status===201){state.loseNext=false;return Response.json({error:'No se pudo confirmar la solicitud. Vuelve a intentarlo.'},{status:503})}
+    if(state.loseNext&&[200,201].includes(event.status)){state.loseNext=false;return Response.json({error:'No se pudo confirmar la solicitud. Vuelve a intentarlo.'},{status:503})}
     return new Response()
    }
   }}))
@@ -166,7 +166,8 @@ async function exercise(engineName,engine,fixture,photo,oversize){
   }finally{await en.close()}
  }finally{await b.close()}
 }
-;(async()=>{
+module.exports={preview};
+if(require.main===module)(async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'openwork-attachments-qa-'))
  let f
  try{

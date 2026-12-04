@@ -12,9 +12,11 @@ The application on `main` runs on Cloudflare Workers. D1 stores jobs, submission
 
 ### Files attached by a job poster
 
-A task can include one file up to 64 MiB (67,108,864 bytes). The browser sends the original file with the task details in one request. File bytes go to the private R2 bucket under `market-attachments/`. The draft keeps its existing checkout flow. Only its requester can download the file while the task is a draft. The file is downloadable from the job once it is published. Older files stored in D1 still work.
+A requester can attach one original video up to 900 MB (900,000,000 bytes). Photos, PDFs and plain text have a 64 MiB limit (67,108,864 bytes). An HTTPS link is also supported. On phones the form shows upload progress and keeps the selected file available for a retry while the form stays open.
 
-Apply migration `0043.sql` before deploying the attachment handler. Keep the existing `IMPRESSION_VIDEOS` R2 binding. The separate video testimonial upload and planner materials keep their own size limits.
+Videos above 64 MiB travel in separate requests. The server checks the completed video before saving a draft that can proceed to checkout. Only the requester can download the file while the job is a draft. It can be downloaded from the published job after payment. Older task attachments in D1 still work. The testimonial job has its own submission and payment flow.
+
+Apply migrations through `0044.sql` before deploying the new upload handler. Keep the existing `IMPRESSION_VIDEOS` R2 binding.
 
 ## Local development
 

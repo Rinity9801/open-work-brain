@@ -5,7 +5,7 @@ import {caracasPolygons} from './poster-geo.js'
 let base
 const tag=(kind,text)=>Object.assign(document.createElement(kind),text==null?{}:{textContent:text})
 export function mountPosterMap(host,{areas=[],city=null,markers=[],editable=false,onChange=()=>{}}={}){
- const mapNode=tag('div');mapNode.className='poster-map';mapNode.setAttribute('aria-label','Mapa de zonas permitidas');mapNode.tabIndex=0
+ const mapNode=tag('div');mapNode.className=city==='venezuela'?'poster-map poster-map-country':'poster-map';mapNode.setAttribute('aria-label','Mapa de zonas permitidas');mapNode.tabIndex=0
  const tools=tag('div');tools.className='map-tools';const hint=tag('small');hint.setAttribute('role','status')
  const readout=tag('small');const caption=tag('div');caption.className='map-caption';const credits=tag('a','© OpenStreetMap contributors');credits.href='https://www.openstreetmap.org/copyright';credits.rel='noreferrer';credits.target='_blank';const sources=tag('a','Datos del mapa');sources.href='/poster-map-sources.txt';sources.target='_blank';const bc=tag('a',city==='venezuela'?'Límites: Natural Earth':'Límites: geoBoundaries / C. E. Porto Tapiquén');bc.href=city==='venezuela'?'/poster-map-sources.txt':'/caracas-boundary-license.txt';bc.target='_blank';caption.append(credits,' · ',bc,' · ',sources)
  host.replaceChildren(mapNode,tools,hint,readout,caption);

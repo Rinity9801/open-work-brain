@@ -46,3 +46,10 @@ export function venezuelaLocation(lat,lng,accuracy){
  return boundary?'boundary':'outside'
 }
 export function insideVenezuela(lat,lng,accuracy){return venezuelaLocation(lat,lng,accuracy)==='inside'}
+
+// The camera and the submission endpoint give the same feedback for nationwide jobs.
+export function venezuelaPosterIssue(lat,lng,accuracy){
+ const result=venezuelaLocation(lat,lng,accuracy)
+ if(result==='inside')return null
+ return result==='boundary'?'The GPS accuracy circle crosses the edge of the job area. Turn on Precise Location and try again at the poster.':'Your phone’s GPS point is outside the area shown on the map. If you’re in the area, turn on Precise Location and try again at the poster.'
+}

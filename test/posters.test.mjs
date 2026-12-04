@@ -84,3 +84,18 @@ test('Expired or rejected attempts cannot transfer their proof count to the next
  assert.equal((await t.send('submit',{text:'Done'},b)).status,409)
  assert.throws(()=>raw.prepare("UPDATE market_attempts SET state='submitted',answer='Done',submitted=created WHERE task=? AND state='claimed'").run(t.id),/incomplete/)
 })
+
+test('a nationwide generic poster job uses the same land and GPS check on the phone and at the placement endpoint',async()=>{
+ const {posterAreaIssue}=await import('../public/poster-ui.js'),{venezuelaPolygons}=await import('../public/venezuela-data.js')
+ const {a,b,make}=await fixture(),rule={requester:'Local fixture',count:2,city:'venezuela',areas:[]},t=await make({poster:rule})
+ assert.deepEqual((await(await t.send('',null,b)).json()).task.poster,rule)
+ assert.equal((await t.send('claim',{},a)).status,200);assert.equal((await t.send('claim',{},b)).status,409)
+ const [lng,lat]=venezuelaPolygons.at(-1)[0][0]
+ for(const [lat1,lng1,accuracy,issue] of [[lat,lng,25,/accuracy circle crosses/],[7.89,-72.50,10,/outside the area/],[10.64,-71.63,25,null],[11.9478564,-66.6765580,25,null]]){
+  const spot={lat:lat1,lng:lng1,accuracy},phone=await posterAreaIssue(rule,spot)
+  const result=await t.send('placement',{...spot,takenAt:Date.now(),permitted:true,jpeg:frame(lat1>11?1:2)},a)
+  if(issue){assert.match(phone,issue);assert.equal(result.status,422);assert.equal((await result.json()).error,phone)}
+  else{assert.equal(phone,null);assert.equal(result.status,201)}
+ }
+ assert.equal((await(await t.send('work',null,a)).json()).placements.length,2)
+})

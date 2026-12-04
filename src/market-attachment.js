@@ -1,5 +1,7 @@
 import {createVideoInspector} from './video-stream.js'
 
+import {largeVideoLimit} from './video-parts.js'
+
 export const taskFileType='application/vnd.openwork.task-file'
 export const maxFileBytes=64*1024*1024
 const maxJson=32768
@@ -14,11 +16,12 @@ const types=new Set(Object.values(extensions))
 const aliases={'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','video/x-m4v':'video/mp4','video/mov':'video/quicktime','video/x-quicktime':'video/quicktime','video/3gp':'video/3gpp','video/3g2':'video/3gpp2'}
 const ascii=b=>String.fromCharCode(...b)
 
-function fileMetadata(f,fail){
+export function fileMetadata(f,fail,videoOnly=false){
  if(!f||typeof f!=='object'||typeof f.name!=='string'||!f.name.trim()||f.name.trim().length>150||/[\\/\p{Cc}\p{Cs}]/u.test(f.name))fail(400,'Choose a file with a valid name.')
- if(!Number.isSafeInteger(f.size)||f.size<1||f.size>maxFileBytes)fail(413,sizeError)
+ if(!Number.isSafeInteger(f.size)||f.size<(videoOnly?32:1)||f.size>(videoOnly?largeVideoLimit:maxFileBytes))fail(413,videoOnly?'Choose a video up to 900 MB.':sizeError)
  const name=f.name.trim(),hint=typeof f.mime==='string'?f.mime.split(';')[0].trim().toLowerCase():''
  const mime=!hint||hint==='application/octet-stream'||hint==='binary/octet-stream'?extensions[name.split('.').pop().toLowerCase()] : (aliases[hint]||hint)
+ if(videoOnly&&(!types.has(mime)||!mime.startsWith('video/')))fail(415,'Choose an MP4, MOV, WebM or 3GP file with a video track.')
  if(!types.has(mime))fail(415,typeError)
  return {name,mime,size:f.size}
 }

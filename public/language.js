@@ -475,8 +475,20 @@ Cancel|Cancelar
 Requester display name|Nombre del solicitante
 Number of placements (1–50)|Número de colocaciones (1–50)
 Allowed area|Zona permitida
+Allowed area: all of Venezuela.|Zona permitida: toda Venezuela.
+Allowed area: Caracas.|Zona permitida: Caracas.
+Use only the areas marked on the map.|Usa solo las zonas marcadas en el mapa.
+Choose at least one allowed area on the map.|Elige al menos una zona permitida en el mapa.
+Choose Caracas, Venezuela, or specific areas on the map.|Elige Caracas, Venezuela o zonas específicas en el mapa.
+Choose Caracas, Venezuela, or 1 to 10 target areas.|Elige Caracas, Venezuela o entre 1 y 10 zonas en el mapa.
 Throughout Caracas|Toda Caracas
 Specific areas on the map|Zonas específicas en el mapa
+Allowed area: metropolitan Caracas (5 municipalities).|Zona permitida: área metropolitana de Caracas (5 municipios).
+{n} / 10 areas selected.|{n} / 10 zonas seleccionadas.
+Area radius|Radio de la zona
+Tap the map to mark an area. Use + to zoom in.|Toca el mapa para marcar una zona. Usa + para acercarte.
+You can select up to 10 areas. Remove one to add another.|Máximo 10 zonas. Quita una para añadir otra.
+The roads failed to load. Reopen the map before choosing an area.|Las vías no cargaron. Vuelve a abrir el mapa antes de elegir una zona.
 One worker completes all placements for the total reward. Only the requester and assigned worker can review submitted photos.|Una sola persona completa todas las colocaciones para recibir la recompensa total. Solo esa persona y el solicitante pueden ver las fotos enviadas.
 Zoom in|Acercar
 Zoom out|Alejar
@@ -700,8 +712,17 @@ Include the location, what to deliver, and how you’ll check it.|Indica el luga
 Reward in sats|Recompensa en sats
 Supporting file (optional)|Archivo de apoyo (opcional)
 Supporting link (optional)|Enlace de apoyo (opcional)
-JPEG, PNG, WebP, HEIC, HEIF, PDF, plain text, MP4, MOV, WebM or 3GP. Up to 64 MiB. You can also paste an HTTPS link below.|JPEG, PNG, WebP, HEIC, HEIF, PDF, texto sin formato, MP4, MOV, WebM o 3GP. Máximo 64 MiB. También puedes pegar un enlace HTTPS abajo.
-MP4, MOV, WebM or 3GP. Up to 64 MiB. You can also paste an HTTPS link below.|MP4, MOV, WebM o 3GP. Máximo 64 MiB. También puedes pegar un enlace HTTPS abajo.
+Videos (MP4, MOV, WebM or 3GP) up to 900 MB. Images (JPEG, PNG, WebP, HEIC or HEIF), PDF or plain text up to 64 MiB. You can also paste an HTTPS link below.|Videos (MP4, MOV, WebM o 3GP) de hasta 900 MB. Imágenes (JPEG, PNG, WebP, HEIC o HEIF), PDF o texto sin formato de hasta 64 MiB. También puedes pegar un enlace HTTPS abajo.
+MP4, MOV, WebM or 3GP up to 900 MB. You can also paste an HTTPS link below.|MP4, MOV, WebM o 3GP de hasta 900 MB. También puedes pegar un enlace HTTPS abajo.
+Choose a video up to 900 MB.|Elige un video de hasta 900 MB.
+Choose an MP4, MOV, WebM or 3GP file with a video track.|Elige un archivo MP4, MOV, WebM o 3GP que contenga video.
+This video has changed. Try again to upload it from the beginning.|El video cambió. Vuelve a intentarlo para subirlo desde el principio.
+Supporting material|Material de apoyo
+The video is already finishing. Try again shortly.|Ya se está guardando el video. Vuelve a intentarlo en un momento.
+This upload belongs to another draft. Choose the video again.|Esta carga corresponde a otro borrador. Vuelve a elegir el video.
+One or more video parts are missing. Retry the upload.|Faltan partes del video. Vuelve a intentar la carga.
+The video part was incomplete. Retry it.|Una parte del video quedó incompleta. Vuelve a intentar la carga.
+Start a browser session first.|Primero inicia una sesión en este navegador.
 JPEG, PNG, WebP, HEIC, HEIF or PDF. Up to 64 MiB. You can also paste an HTTPS link below.|JPEG, PNG, WebP, HEIC, HEIF o PDF. Máximo 64 MiB. También puedes pegar un enlace HTTPS abajo.
 Selected file|Archivo seleccionado
 Rename this file using 150 characters or fewer and choose it again.|Cambia el nombre del archivo a uno de 150 caracteres o menos y vuelve a elegirlo.
