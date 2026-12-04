@@ -140,7 +140,8 @@ Status unconfirmed|Estado sin confirmar
 Photograph the poster on the wall again to retry.|Toma otra foto del afiche en la pared para volver a intentarlo.
 Record a poster|Registrar un afiche
 Photograph the poster on the wall. GPS checks the location.|Fotografía el afiche en la pared. El GPS comprueba la ubicación.
-I agree to have Cloudflare review my photo.|Acepto la revisión de mi foto por Cloudflare.
+Send photo for review|Enviar foto para revisión
+When you send the photo, Cloudflare AI will review it.|Al enviar la foto, la IA de Cloudflare la revisará.
 Open camera|Abrir cámara
 Take photo|Tomar foto
 Close camera|Cerrar cámara

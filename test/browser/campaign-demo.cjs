@@ -22,8 +22,8 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
  await page.getByRole('button',{name:'Aceptar trabajo'}).click();await page.getByRole('alert').filter({hasText:'fuera del área'}).waitFor()
  assert.equal(await page.getByRole('button',{name:'Abrir cámara'}).count(),0);kind='venue'
  await page.getByRole('button',{name:'Aceptar trabajo'}).click()
- await page.getByRole('checkbox',{name:/Cloudflare/}).check();await page.getByRole('button',{name:'Abrir cámara'}).click()
- await page.getByRole('button',{name:'Tomar foto'}).click();await page.getByRole('button',{name:'Enviar colocación'}).click()
+ await page.getByRole('button',{name:'Abrir cámara'}).waitFor();assert.equal(await page.locator('.poster-camera input[type=checkbox]').count(),0);await page.getByRole('button',{name:'Abrir cámara'}).click()
+ await page.getByRole('button',{name:'Tomar foto'}).click();await page.getByText('Al enviar la foto, la IA de Cloudflare la revisará.').waitFor();assert.equal(submitted,0);await page.getByRole('button',{name:'Switch to English'}).click();await page.getByText('When you send the photo, Cloudflare AI will review it.').waitFor();await page.getByRole('button',{name:'Send photo for review'}).waitFor();assert.equal(submitted,0);await page.getByRole('button',{name:'Cambiar a español'}).click();await page.getByRole('button',{name:'Enviar foto para revisión'}).click()
  await page.getByRole('heading',{name:'Recompensa acreditada'}).waitFor()
  assert.equal(submitted,1);assert.deepEqual(errors,[]);console.log(name+': legacy link, outside-area refusal, common camera buttons and venue receipt passed (fixtures).')
  }finally{await b.close()}}

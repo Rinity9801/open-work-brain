@@ -69,7 +69,10 @@ async function base64Photo(c){const blob=await encode(c);if(blob.size>1048576)th
 export function placementCamera(parent,{task,work,api,session,alive,reload,endpoint,ai=false,paidDemo=false,venue=false}){
  const done=work.placements?.length||0,target=Number(task.poster.count);if(done>=target)return ()=>{};
  const box=n('section',undefined,'card poster-camera');box.lang='es';box.append(n('h2',ai?'Registrar un afiche':'Registrar colocación '+(done+1)),n('p',ai?'Fotografía el afiche en la pared. El GPS comprueba la ubicación.':'Coloca el afiche con permiso. Al tomar la foto, el teléfono comprobará tu ubicación. Al enviarla, el servicio recibirá la imagen, la hora y el GPS para verificar la zona.','hint'));
- const consent=n('label',undefined,'consent-line'),cb=n('input');cb.type='checkbox';consent.append(cb,n('span',ai?'Acepto la revisión de mi foto por Cloudflare.':'Tengo permiso para colocar y fotografiar este afiche aquí.'));box.append(consent);
+ let sitePermission=null
+ const reviewLabel='Enviar foto para revisión'
+ const reviewNote=ai?n('p','Al enviar la foto, la IA de Cloudflare la revisará.','hint'):null
+ if(!ai){const label=n('label',undefined,'consent-line');sitePermission=n('input');sitePermission.type='checkbox';label.append(sitePermission,n('span','Tengo permiso para colocar y fotografiar este afiche aquí.'));box.append(label)}
  const camera=n('div',undefined,'on-site-camera'),v=n('video'),preview=n('canvas'),controls=n('div',undefined,'actions'),status=msg();v.muted=true;v.defaultMuted=true;v.playsInline=true;v.autoplay=true;v.hidden=true;preview.hidden=true;camera.append(v,preview,controls,status);box.append(camera);parent.append(box);
  let stream=null,disposed=false,step=0,image=null,fix=null,time=0,onlyDemo=false;
  const active=()=>!disposed&&alive()&&box.isConnected;
@@ -78,7 +81,7 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
  function hidden(){if(document.hidden&&stream){step++;stop();if(active()){startUI();status.textContent='Cámara en pausa. Ábrela cuando estés listo.'}}}
  document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',cleanup);
  const start=button('Abrir cámara',async()=>{
-  if(!cb.checked){status.textContent=ai?'Acepta la revisión de la foto.':'Confirma el permiso del lugar antes de abrir la cámara.';cb.focus();return}if(!navigator.mediaDevices?.getUserMedia){status.textContent='Abre esta página en un navegador con acceso a la cámara.';return}
+  if(sitePermission&&!sitePermission.checked){status.textContent='Confirma el permiso del lugar antes de abrir la cámara.';sitePermission.focus();return}if(!navigator.mediaDevices?.getUserMedia){status.textContent='Abre esta página en un navegador con acceso a la cámara.';return}
   const s=++step;start.disabled=true;status.textContent='Abriendo cámara…';
   try{const incoming=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});if(s!==step||!active()){incoming.getTracks().forEach(t=>t.stop());return}stream=incoming;v.hidden=false;v.srcObject=stream;controls.replaceChildren(take,cancel);take.disabled=true;
    try{await v.play()}catch(e){if(e.name!=='NotAllowedError')throw e;controls.replaceChildren(button('Iniciar vista previa',async()=>{try{await v.play();if(active()){controls.replaceChildren(take,cancel);take.disabled=false;status.textContent='Encuadra el afiche en el lugar.'}}catch{status.textContent='La vista previa no pudo iniciarse.'}}),cancel);status.textContent='Toca Iniciar vista previa para ver la cámara.';return}
@@ -99,10 +102,11 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
     venueAtCapture=true
     if(!probe.paid)status.textContent='En esta sede, tu participación es de práctica y no genera un pago.'
    }
-   onlyDemo=liveDemo||venueAtCapture;fix=p;image=jpeg;send.textContent=liveDemo?(paidDemo?'Enviar para la demo de US$1':'Probar foto sin pago'):'Enviar colocación';controls.replaceChildren(send,redo);if(!venueAtCapture||venue||!status.textContent.includes('práctica'))status.textContent=liveDemo?'Ubicación lista. La sede se comprueba en el servidor cuando envíes la foto.':'Ubicación lista. Revisa la foto antes de enviarla.';}catch(e){if(active()&&s===step)status.textContent=e.message}
+   onlyDemo=liveDemo||venueAtCapture;fix=p;image=jpeg;send.textContent=ai?reviewLabel:'Enviar colocación';controls.replaceChildren(...(reviewNote?[reviewNote]:[]),send,redo);if(!venueAtCapture||venue||!status.textContent.includes('práctica'))status.textContent=liveDemo?'Ubicación lista. La sede se comprueba en el servidor cuando envíes la foto.':'Ubicación lista. Revisa la foto antes de enviarla.';}catch(e){if(active()&&s===step)status.textContent=e.message}
  },false);
  const send=button('Enviar colocación',async()=>{
-  if(!fix||!image||!cb.checked){status.textContent=ai?'Acepta la revisión de la foto.':'Confirma el permiso del lugar antes de enviar.';return}send.disabled=redo.disabled=true;
+  if(!fix||!image)return
+  if(sitePermission&&!sitePermission.checked){status.textContent='Confirma el permiso del lugar antes de enviar.';return}send.disabled=redo.disabled=true;
   try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api((onlyDemo||venue)?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,...(ai?{aiConsent:true}:{permitted:true})});if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
  },false);
  startUI();return cleanup
