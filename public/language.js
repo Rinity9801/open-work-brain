@@ -336,6 +336,17 @@ Approved poster photos|Fotos de afiches aprobados
 Posted poster|Afiche colocado
 Pause photos|Pausar fotos
 Play photos|Reproducir fotos
+View all photos|Ver todas las fotos
+View all ›|Ver todas ›
+Back|Volver
+Zoom in on photo|Ampliar foto
+Tap the photo to zoom in.|Toca la foto para acercarla.
+Tap the photo to zoom out.|Toca la foto para alejarla.
+Posted posters|Afiches colocados
+1 photo|1 foto
+{n} photos|{n} fotos
+Poster posted in Venezuela|Afiche colocado en Venezuela
+{n} of {n}|{n} de {n}
 Show a thumbnail on the public job page (optional). Your pay stays the same.|Mostrar una miniatura en la página pública del trabajo (opcional). Tu pago no cambia.
 Publish thumbnail without faces or personal details|Publicar miniatura sin rostros ni datos personales
 Withdraw photo sharing permission|Retirar permiso para mostrar la foto
