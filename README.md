@@ -1,37 +1,40 @@
-# Open Work Brain
+<img src="docs/media/openwork-logo.svg" width="64" height="64" alt="OpenWork logo">
 
-OpenWork lets people post local jobs with a prepaid reward. A worker opens the job on their phone, accepts it, submits proof and withdraws approved earnings over Lightning. The app runs directly on Cloudflare. The main branch is the source for ongoing development.
+# OpenWork · Freedom to Earn
 
-[OpenWork landing page](https://brain.openwork.works/about/) · [Open the task board](https://brain.openwork.works/) · [View the Venezuela job](https://brain.openwork.works/join/venezuela)
+OpenWork is a marketplace for paid jobs that need someone on the ground. A requester can prepay for a photo of a shop’s opening hours, for example. Someone nearby can take the job, send back the photo from their phone and collect bitcoin over Lightning once the work is approved.
 
-## Try the app
+**[Browse jobs](https://brain.openwork.works/#home)** · **[Post a task](https://brain.openwork.works/#post)** · [About OpenWork](https://brain.openwork.works/about/)
 
-Open the task board to browse jobs or post one. For the Venezuela campaign, scanning the invitation opens the brief and video. Accepting uses one of 50 worker-account places. Each participant can submit up to five posters at distinct locations across Venezuela. The campaign goal is 150 posters. The initial payment covers 50. Only prepaid placements are open to workers. At the hackathon venue, the same job link offers one separately prepaid US$1 reward. A worker can reserve it for 15 minutes. A verified photo earns the credit, which can be withdrawn over Lightning. Once credited, that venue job closes. There is no automatic refill.
+<a href="docs/media/openwork-job-board.png"><img src="docs/media/openwork-job-board.png" width="600" alt="OpenWork job board showing a sample job to photograph market hours for 1,500 sats"></a>
+
+*The job board in English, shown with sample listings. Workers can switch to Spanish.*
+
+## Why we built it
+
+OpenWork is our entry into [AI Hack for Freedom IV](https://www.aihackforfreedom.org/), held in San Francisco on December 2–4, 2026. We wanted to explore the jobs AI can help create. A person still has to put up a poster or visit a shop. Software can match them with the request, help check the evidence and get them paid.
+
+## How it works
+
+1. **Post and fund a job.** Describe what you need, where it can be done and what a successful submission should show. Set a reward and prepay the Lightning invoice to publish the job.
+2. **Do the work.** Browse the board on your phone, open a job to see its reward and instructions, then submit the requested photo or video. Location-based jobs ask for your location when they need to verify a submission.
+3. **Collect your earnings.** Approved work adds sats to your balance. Open **You → Earnings**, scan or paste a Lightning invoice from your wallet and withdraw. You can leave part of your balance for later.
 
 ## Run locally
 
-Use Node.js 24 and npm. Install the pinned dependencies with `npm ci`, run `npm test`, then run `npx wrangler d1 migrations apply open-work-brain --local` and `npm run dev`. Open `/market` on the local Worker for the task board. The tests use local fixtures and do not move funds.
+Use Node.js 24 and npm. These commands start a local copy.
 
-## Source layout
+```sh
+git clone https://github.com/islandbitcoin/openwork.git
+cd openwork
+npm ci
+npm test
+npx wrangler d1 migrations apply open-work-brain --local
+npm run dev
+```
 
-- `public/` holds the mobile task board, maps, video and camera interface.
-- `src/` holds job acceptance, photo review, funding and reward accounting.
-- `migrations/` defines the database and the limits enforced when work is accepted.
-- `front/` routes the public site to the Worker.
-- `test/` contains database, wallet, app and browser checks.
+Open [the local job board](http://localhost:8787/market). The sample configuration disables live payments. The database name `open-work-brain` is retained for compatibility. See the [development guide](docs/development.md) for the source layout and deployment notes.
 
-The sample configuration has no production database or wallet credentials. Paid work is disabled by default. Use your own Cloudflare account, D1 database, host and credentials for a separate deployment. Never put wallet keys, worker recovery codes, real proofs or database exports in Git. The included map and third-party libraries retain their attribution in `public/`.
+## License
 
-## Lightning withdrawals
-
-In Earnings, on the You tab, scan a Lightning invoice or paste it. Review the amount and tap Withdraw. A fixed invoice may be smaller than the available balance. Unused earnings remain available. The camera decodes the QR on the device and stops after a scan.
-
-An invoice without an amount requires a whole-sat amount and a mint that supports amountless BOLT11 payments. Forge currently requires a fixed invoice. The app checks the mint's support and the quoted amount before spending.
-
-## Post a task
-
-`#post` opens a picker: Put up posters, Post a video, Check a place, Photograph a product, or Create your own (`#post/custom`). Every form keeps all of the task board's fields: title, details, reward, file (JPEG, PNG, WebP, MP4, WebM, PDF or text, up to 1 MiB), HTTPS link and poster placements (requester name, 1 to 50 placements, area). A video post needs only a title, a video file or link, and a reward. "What must the result show" is added to the task details.
-
-## League and You
-
-`src/league.js` and `migrations/0027.sql` add the game layer from the Open Work plan. XP comes only from accepted work: the starter missions, task-board jobs, poster placements and campaign credits, through the read-only `xp_events` view. `GET /api/league?week=0` is the weekly league (weeks start Monday 00:00 UTC), `GET /api/ranks` is the all-time board, and `GET /api/me` feeds the You tab: tier, XP, streak, rank, skills and your posts. `POST /api/me` sets a handle and whether it is shown. Ranks use XP, never sats. A task-board job earns at most one XP per sat it pays. At most 300 XP a week from any one poster counts for a worker, and at most 900 a week from all posters together. Work on your own post never counts. Names stay hidden ("A Novice") until a worker shows theirs. Tiers are Novice, Archivist (1,000 XP), Curator (5,000) and Luminary (20,000).
+OpenWork’s application code and documentation on `main` are available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled libraries, map data, fonts, campaign media and the archived Stadeum app.

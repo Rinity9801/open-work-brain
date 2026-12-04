@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">OpenWork</title>
+  <rect width="32" height="32" rx="8" fill="#c8f53b"/>
+  <path d="M16 7v18M7 16h18M9.6 9.6l12.8 12.8M22.4 9.6L9.6 22.4" fill="none" stroke="#0b110e" stroke-width="3" stroke-linecap="round"/>
+</svg>
