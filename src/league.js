@@ -1,6 +1,6 @@
 // League and You: the game layer over accepted work (Open Work plan, item 2).
 // XP is read from the xp_events view (migration 0022), so it can only be earned, never written.
-// A worker controls two things: their handle, and whether it is shown.
+// A worker can appear by tier, by a generated nickname, or by a handle they choose.
 // - Ranks are by XP, never by sats. A task-board job earns at most one XP per sat it pays.
 // - At most POSTER_WEEKLY_CAP XP a week from any one poster's tasks counts for a worker, and at
 //   most MARKET_WEEKLY_CAP a week from all posters together, so extra poster accounts add nothing
@@ -31,9 +31,8 @@ export function tierOf(xp){
  return {name:t.name,icon:t.icon,at:t.at,next:next?{name:next.name,at:next.at}:null,toGo:next?next.at-xp:0,progress:next?Math.min(1,(xp-t.at)/(next.at-t.at)):1}
 }
 const anonymous=tier=>(/^[AEIOU]/.test(tier)?'An ':'A ')+tier
-// Nicknames: a worker who has not shown a name appears as a stable nickname, such as "Swift Fox 27"
-// ("Zorro Veloz 27" in Spanish), from a one-way hash of the worker id. It reveals nothing about the
-// worker, and stays the same every week. Every Spanish adjective here has one form for both genders.
+// Workers can opt in to a stable bilingual nickname, such as "Swift Fox 27" / "Zorro Veloz 27".
+// Each Spanish adjective has one form for both genders.
 const ADJECTIVES=[['Swift','Veloz'],['Happy','Feliz'],['Bold','Audaz'],['Brave','Valiente'],['Cheerful','Alegre'],['Strong','Fuerte'],['Free','Libre'],['Bright','Brillante'],
  ['Elegant','Elegante'],['Gentle','Gentil'],['Tenacious','Tenaz'],['Agile','Ágil'],['Young','Joven'],['Noble','Noble'],['Steady','Firme'],['Loyal','Leal'],
  ['Clever','Sagaz'],['Kind','Amable'],['Blue','Azul'],['Green','Verde'],['Grey','Gris'],['Orange','Naranja'],['Violet','Violeta'],['Turquoise','Turquesa'],
@@ -54,7 +53,7 @@ async function standings(db,week){
   SELECT worker,week,poster,CASE WHEN poster IS NULL THEN sum(xp) ELSE min(sum(xp),?1) END AS xp FROM xp_events GROUP BY worker,poster,week),
  weekly AS (
   SELECT worker,week,coalesce(sum(CASE WHEN poster IS NULL THEN xp END),0)+min(coalesce(sum(CASE WHEN poster IS NOT NULL THEN xp END),0),?2) AS xp FROM capped GROUP BY worker,week)
- SELECT c.worker,sum(c.xp) AS total,sum(CASE WHEN c.week=?3 THEN c.xp ELSE 0 END) AS week_xp,p.handle,p.show_name
+ SELECT c.worker,sum(c.xp) AS total,sum(CASE WHEN c.week=?3 THEN c.xp ELSE 0 END) AS week_xp,p.handle,p.show_name,p.show_nickname
  FROM weekly c LEFT JOIN worker_profiles p ON p.worker=c.worker GROUP BY c.worker`).bind(POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP,week).all()).results
 }
 // Sorts by one XP column and numbers ties alike (1, 2, 2, 4). Workers without XP there are left out.
@@ -63,11 +62,11 @@ function ranked(rows,key){
  list.forEach((r,i)=>{r.rank=i&&list[i-1][key]===r[key]?list[i-1].rank:i+1})
  return list
 }
-// A row shows its handle only when shown; otherwise its nickname (alias). name keeps the tier form for older clients.
+// The tier is the anonymous fallback for older clients. A saved private handle never leaves the profile.
 async function publicRow(r,key,me){
  const tier=tierOf(r.total),mine=r.worker===me
  const shown=!!(r.show_name&&r.handle)
- return {rank:r.rank,name:mine?(r.handle||'You'):shown?r.handle:anonymous(tier.name),...(shown?{}:{alias:await nickname(r.worker)}),tier:tier.name,icon:tier.icon,xp:r[key],...(mine?{me:true}:{})}
+ return {rank:r.rank,name:shown?r.handle:mine?'You':anonymous(tier.name),...(r.show_nickname?{alias:await nickname(r.worker)}:{}),tier:tier.name,icon:tier.icon,xp:r[key],...(mine?{me:true}:{})}
 }
 // Where the viewer stands: XP to pass the worker above (ranked nextRank), and to reach the top 3.
 // tied is true when another worker has the same XP, so a shared #1 is not shown as a lead.
@@ -77,7 +76,7 @@ function standing(list,key,me){
  return {rank:r.rank,xp:r[key],of:list.length,toNext:above?above[key]-r[key]+1:0,nextRank:above?above.rank:null,tied:list.some(x=>x!==r&&x[key]===r[key]),toTop3:r.rank>3&&third?third[key]-r[key]+1:0}
 }
 
-async function profile(db,id){return id?await db.prepare('SELECT handle,show_name FROM worker_profiles WHERE worker=?').bind(id).first():null}
+async function profile(db,id){return id?await db.prepare('SELECT handle,show_name,show_nickname FROM worker_profiles WHERE worker=?').bind(id).first():null}
 function streakOf(days,today){
  const set=new Set(days);let d=set.has(today)?today:today-1,n=0
  while(set.has(d)){n++;d--}
@@ -94,8 +93,8 @@ async function me(db,id,now){
  ]).then(r=>r.map(x=>x.results)):[[],[],[]]
  const count=s=>bySource.find(x=>x.source===s)?.n||0,postedCount=(...s)=>posted.filter(x=>s.includes(x.state)).reduce((n,x)=>n+x.n,0)
  return {
-  signedIn:!!id,handle:p?.handle||null,showName:!!p?.show_name,
-  shownAs:p?.show_name&&p.handle?p.handle:anonymous(tier.name),alias:id&&!(p?.show_name&&p.handle)?await nickname(id):null,
+  signedIn:!!id,handle:p?.handle||null,showName:!!p?.show_name,showNickname:!!p?.show_nickname,
+  shownAs:p?.show_name&&p.handle?p.handle:anonymous(tier.name),alias:p?.show_nickname?await nickname(id):null,
   tier,xp:{total,week:mine?.week_xp||0},
   rank:{week:standing(ranked(rows,'week_xp'),'week_xp',id),allTime:standing(ranked(rows,'total'),'total',id)},
   streak:streakOf(days.map(x=>x.day),today),
@@ -130,13 +129,22 @@ export async function league(req,env,c){
  if(p==='/api/me'&&req.method==='GET')return json(await me(db,id,now))
  if(p==='/api/me'&&req.method==='POST'){
   if(!id)fail(401,'Start a worker session first.')
-  const x=await c.body(req,512),old=await profile(db,id)
-  let handle=old?.handle??null,show=!!old?.show_name
-  if('handle' in x)handle=readHandle(x.handle,fail)
-  if('showName' in x){if(typeof x.showName!=='boolean')fail(400,'Choose whether to show your name.');show=x.showName}
-  if(show&&!handle)fail(400,'Choose a name before showing it.')
-  try{await db.prepare('INSERT INTO worker_profiles(worker,handle,show_name,updated) VALUES(?,?,?,?) ON CONFLICT(worker) DO UPDATE SET handle=excluded.handle,show_name=excluded.show_name,updated=excluded.updated').bind(id,handle,show?1:0,now).run()}
-  catch(e){if(/unique/i.test(String(e)+' '+e?.cause))fail(409,'That name is taken. Choose another.');throw e}
+  const x=await c.body(req,512),hasHandle='handle' in x,handle=hasHandle?readHandle(x.handle,fail):null
+  if('showName' in x&&typeof x.showName!=='boolean')fail(400,'Choose whether to show your name.')
+  if('showNickname' in x&&typeof x.showNickname!=='boolean')fail(400,'Choose whether to show your nickname.')
+  if(x.showName&&x.showNickname)fail(400,'Choose either your nickname or your name.')
+  // Leave omitted preferences untouched. Saving a handle cannot restore consent from a stale read.
+  const show=x.showNickname?0:'showName' in x?Number(x.showName):null
+  const nick=x.showName?0:'showNickname' in x?Number(x.showNickname):null
+  try{await db.batch([
+   db.prepare('INSERT INTO worker_profiles(worker,updated) VALUES(?,?) ON CONFLICT(worker) DO NOTHING').bind(id,now),
+   db.prepare(`UPDATE worker_profiles SET handle=CASE WHEN ? THEN ? ELSE handle END,
+    show_name=coalesce(?,show_name),show_nickname=coalesce(?,show_nickname),updated=? WHERE worker=?`).bind(Number(hasHandle),handle,show,nick,now,id)
+  ])}
+  catch(e){const message=String(e)+' '+e?.cause
+   if(/unique/i.test(message))fail(409,'That name is taken. Choose another.')
+   if(/show_name\s*=\s*0 OR handle IS NOT NULL/i.test(message))fail(400,'Choose a name before showing it.')
+   throw e}
   return json(await me(db,id,now))
  }
  fail(405,'Unsupported request.')

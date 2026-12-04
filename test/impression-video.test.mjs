@@ -69,7 +69,7 @@ test('private testimonial queue, playback and one-time credit honor personal Nos
  assert.equal(d.prepare("SELECT count(*) n FROM submissions WHERE mission='leo:impressions'").get().n,1)
  await assert.rejects(call('third','video?id='+ref),/404/)
  // Read-only DB makes any accidental credit or decision write in history or replay fail.
- d.exec("INSERT INTO worker_profiles VALUES('a','PrivateName',0,1); DELETE FROM nostr_login WHERE worker='legacy'; PRAGMA query_only=ON")
+ d.exec("INSERT INTO worker_profiles(worker,handle,show_name,updated) VALUES('a','PrivateName',0,1); DELETE FROM nostr_login WHERE worker='legacy'; PRAGMA query_only=ON")
  const history=await call('b','approved')
  assert.equal(history.approved.length,1)
  const [record]=history.approved,{reviewed}=d.prepare('SELECT reviewed FROM submissions WHERE id=?').get('impression:'+ref)
@@ -99,7 +99,7 @@ test('approved videos use the matched historical earnings, respect handle visibi
  add('legacy','private-worker-3','Written feedback.',4000,'accepted')
  add('waiting','private-worker-4','video:v1',5000,'pending')
  add('rejected','private-worker-5','video:v1',6000,'declined')
- d.exec(`INSERT INTO worker_profiles VALUES('private-worker-1','PrivateName',0,1),('private-worker-2','PublicName',1,1);
+ d.exec(`INSERT INTO worker_profiles(worker,handle,show_name,updated) VALUES('private-worker-1','PrivateName',0,1),('private-worker-2','PublicName',1,1);
   UPDATE submissions SET reviewed=4000 WHERE id='impression:video1';
   UPDATE submissions SET reviewed=6000 WHERE id='impression:video2';
   UPDATE impression_price SET unit=3333`)

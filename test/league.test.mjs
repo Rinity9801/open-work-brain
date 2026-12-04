@@ -8,9 +8,11 @@ import {marketWork} from '../src/market-work.js'
 import {tierOf,weekOf,nickname,POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP} from '../src/league.js'
 
 const DAY=86400000,WEEK=7*DAY,origin='https://test.invalid'
-function fixture(){
+function fixture({beforeMigration}={}){
  const d=new DatabaseSync(':memory:')
- for(const f of fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())d.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'))
+ const pending=fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort()
+ const migrate=before=>{while(pending.length&&(!before||pending[0]<before))d.exec(fs.readFileSync(new URL('../migrations/'+pending.shift(),import.meta.url),'utf8'))}
+ migrate(beforeMigration)
  const db={async batch(q){d.exec('BEGIN');try{const out=[];for(const s of q)out.push(await s.run());d.exec('COMMIT');return out}catch(e){d.exec('ROLLBACK');throw e}},prepare(sql){const s=d.prepare(sql);const b=(...v)=>({bind:b,first:async k=>{const row=s.get(...v);return k?(row?.[k]??null):row||null},all:async()=>({results:s.all(...v)}),run:async()=>({meta:{changes:s.run(...v.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x)).changes}})});return b()}}
  const env={DB:db,REVIEW_TOKEN:'test-only'}
  // A worker with a known session cookie.
@@ -32,7 +34,7 @@ function fixture(){
  const work=async(task,action,who,data)=>{const req=new Request(origin+'/api/market/'+task+'/'+action,{method:action==='work'?'GET':'POST',headers:{origin}})
   try{return await marketWork(req,env,{id:who.id,body:async()=>data??{},json:o=>({status:200,o}),fail:(status,msg)=>{throw Object.assign(Error(msg),{status})}},task,action)}catch(e){if(!e.status)throw e;return {status:e.status,o:{error:e.message}}}}
  const done=async(task,owner,w)=>{await work(task,'claim',w);const v=await work(task,'submit',w,{text:'Done.'});return (await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).o}
- return {d,env,person,call,accept,post,work,done}
+ return {d,env,person,call,accept,post,work,done,migrate}
 }
 
 test('Tiers keep the plan badges at 50, 250 and 1,000 book pages (20 XP each)',()=>{
@@ -65,8 +67,8 @@ test('League and You count only accepted work, hide names by default and cap XP 
  const league=await call('league',{who:a})
  assert.equal(league.status,200);assert.equal(league.o.posterWeeklyCap,POSTER_WEEKLY_CAP)
  assert.deepEqual(league.o.rows,[
-  {rank:1,name:'A Novice',alias:await nickname(c.id),tier:'Novice',icon:'✳',xp:POSTER_WEEKLY_CAP},
-  {rank:2,name:'You',alias:await nickname(a.id),tier:'Novice',icon:'✳',xp:aWeek,me:true}])
+  {rank:1,name:'A Novice',tier:'Novice',icon:'✳',xp:POSTER_WEEKLY_CAP},
+  {rank:2,name:'You',tier:'Novice',icon:'✳',xp:aWeek,me:true}])
  assert.deepEqual(league.o.me,{rank:2,xp:aWeek,of:2,toNext:POSTER_WEEKLY_CAP-aWeek+1,nextRank:1,tied:false,toTop3:0})
  assert.deepEqual((await call('league',{who:c})).o.me,{rank:1,xp:POSTER_WEEKLY_CAP,of:2,toNext:0,nextRank:null,tied:false,toTop3:0})
  // Last week's board has b, and never shows worker ids.
@@ -97,33 +99,90 @@ test('League and You count only accepted work, hide names by default and cap XP 
  assert.equal((await call('me',{who:c,body:{handle:'no spaces'}})).status,400)
  assert.equal((await call('me',{who:c,body:{handle:'Archivist'}})).status,409)
  const set=await call('me',{who:c,body:{handle:'maya_scans'}})
- assert.equal(set.status,200);assert.equal(set.o.handle,'maya_scans');assert.equal(set.o.shownAs,'A Novice');assert.deepEqual(set.o.alias,await nickname(c.id))
+ assert.equal(set.status,200);assert.equal(set.o.handle,'maya_scans');assert.equal(set.o.shownAs,'A Novice');assert.equal(set.o.alias,null);assert.equal(set.o.showNickname,false)
  assert.equal((await call('league',{who:a})).o.rows[0].name,'A Novice')
- assert.equal((await call('league',{who:c})).o.rows[0].name,'maya_scans')
+ assert.equal((await call('league',{who:c})).o.rows[0].name,'You')
  assert.equal((await call('me',{who:a,body:{handle:'MAYA_SCANS'}})).status,409)
  assert.equal((await call('me',{who:c,body:{showName:true}})).o.shownAs,'maya_scans')
  const named=(await call('league',{who:a})).o.rows[0];assert.equal(named.name,'maya_scans');assert.equal(named.alias,undefined)
  assert.equal((await call('me',{who:c})).o.alias,null)
  // Clearing the handle hides the name again.
  const cleared=await call('me',{who:c,body:{handle:null,showName:false}})
- assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice');assert.deepEqual((await call('ranks')).o[0].alias,await nickname(c.id))
+ assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice');assert.equal((await call('ranks')).o[0].alias,undefined)
+})
+
+test('Migrating keeps saved handles and requires explicit nickname consent on every leaderboard',async()=>{
+ const {d,person,accept,call,migrate}=fixture({beforeMigration:'0048.sql'})
+ const hidden=person(),named=person(),now=Date.now()
+ // Two real profiles and two weeks of accepted work already exist before the new preference.
+ const save=d.prepare('INSERT INTO worker_profiles(worker,handle,show_name,updated) VALUES(?,?,?,?)')
+ save.run(hidden.id,'PrivateHandle',0,now);save.run(named.id,'PublicHandle',1,now)
+ for(const at of [now,now-WEEK]){accept(hidden,'place',at);accept(named,'place',at);accept(named,'place',at)}
+ migrate()
+ const newWorker=person()
+ const fresh=(await call('me',{who:newWorker})).o
+ assert.equal(fresh.showNickname,false);assert.equal(fresh.alias,null)
+ const firstChoice=await call('me',{who:newWorker,body:{showNickname:true}})
+ assert.equal(firstChoice.status,200);assert.equal(firstChoice.o.handle,null);assert.deepEqual(firstChoice.o.alias,await nickname(newWorker.id))
+ const anon={name:'A Novice',tier:'Novice',icon:'✳'},alias=await nickname(hidden.id)
+ const checkBoards=async(expected,who)=>{
+  for(const [path,unit] of [['league',10],['league?week=1',10],['ranks',20]]){
+   const {o,status}=await call(path,{who});assert.equal(status,200)
+   const rows=path==='ranks'?o:o.rows
+   assert.deepEqual(rows,[{...anon,name:'PublicHandle',rank:1,xp:2*unit},{...anon,...expected,rank:2,xp:unit}])
+  }
+ }
+ const privateMe=async(showName,showNickname)=>{
+  const {o}=await call('me',{who:hidden})
+  assert.equal(o.handle,'PrivateHandle');assert.equal(o.showName,showName);assert.equal(o.showNickname,showNickname)
+  assert.deepEqual(o.alias,showNickname?alias:null);assert.deepEqual(o.xp,{total:20,week:10})
+ }
+ const set=async body=>assert.equal((await call('me',{who:hidden,body})).status,200)
+ await privateMe(false,false);await checkBoards({});await checkBoards({name:'You',me:true},hidden)
+ assert.equal((await call('me',{who:named})).o.showNickname,false)
+ assert.equal((await call('me',{body:{showNickname:true}})).status,401)
+ assert.equal((await call('me',{who:hidden,body:{showNickname:true},foreign:true})).status,403)
+ for(const invalid of [null,0,'false',{}])assert.equal((await call('me',{who:hidden,body:{showNickname:invalid}})).status,400)
+ assert.equal((await call('me',{who:hidden,body:{showName:true,showNickname:true}})).status,400)
+ await checkBoards({})
+ await set({showNickname:true});await privateMe(false,true);await checkBoards({alias});await checkBoards({name:'You',alias,me:true},hidden)
+ await set({showNickname:false});await privateMe(false,false);await checkBoards({})
+ // Editing other fields cannot opt the worker back in. Showing a handle or nickname replaces the other choice.
+ await set({handle:'PrivateHandle'});await checkBoards({})
+ await set({showNickname:true});await set({showName:true});await privateMe(true,false);await checkBoards({name:'PrivateHandle'})
+ await set({showNickname:true});await privateMe(false,true);await checkBoards({alias})
+ await set({showName:false,showNickname:false});await privateMe(false,false);await checkBoards({})
+ // Database constraints cover future writers as well as this API.
+ assert.throws(()=>d.prepare('UPDATE worker_profiles SET show_nickname=1 WHERE worker=?').run(named.id),/CHECK/)
+ assert.throws(()=>d.prepare('UPDATE worker_profiles SET show_nickname=2 WHERE worker=?').run(hidden.id),/CHECK/)
 })
 
 test('Nicknames are stable, bilingual and different for different workers',async()=>{
- const ids=Array.from({length:200},()=>randomUUID()),names=await Promise.all(ids.map(nickname))
+ const ids=Array.from({length:200},(_,i)=>'nickname-fixture-'+i),names=await Promise.all(ids.map(nickname))
  assert.deepEqual(await nickname(ids[0]),names[0])
  for(const n of names){assert.match(n.en,/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$/);assert.match(n.es,/^\S+ \S+ [1-9][0-9]$/);assert.equal(n.en.slice(-2),n.es.slice(-2));assert.ok(n.emoji)}
  assert.ok(new Set(names.map(n=>n.en)).size>=198,'almost no repeats among 200 workers')
 })
 
-test('Poster placements and campaign credits count once per photo and stay under the poster cap',async()=>{
- const {d,person,post,work,call}=fixture(),owner=person(),w=person()
- const task=post(owner,{reward:20,poster:{count:2}})
+async function approveTwoPosters({d,post,work},owner,w,reward){
+ const task=post(owner,{reward,poster:{count:2}})
  await work(task,'claim',w)
  const attempt=d.prepare("SELECT id,created FROM market_attempts WHERE task=?").get(task),t=Date.now()
  for(let i=0;i<2;i++)d.prepare("INSERT INTO market_placements(id,attempt,digest,lat,lng,accuracy,taken,uploaded,permitted,jpeg) VALUES(?,?,?,10,?,5,?,?,1,?)").run(randomUUID(),attempt.id,createHash('sha256').update(String(i)).digest('hex'),10+i/100,t,t,new Uint8Array(32))
  const v=await work(task,'submit',w,{text:'Both posters are up.'})
- assert.equal(v.status,200);await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})
+ assert.equal(v.status,200);assert.equal((await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).status,200)
+}
+
+test('The bilingual guide example awards 5 XP total for a two-poster job paying 5 sats',async()=>{
+ const f=fixture(),owner=f.person(),w=f.person()
+ await approveTwoPosters(f,owner,w,5)
+ const me=(await f.call('me',{who:w})).o
+ assert.equal(me.work.posters,2);assert.equal(me.xp.total,5)
+})
+
+test('Poster placements and campaign credits count once per photo and stay under the poster cap',async()=>{
+ const f=fixture(),{d,person,call}=f,owner=person(),w=person()
+ await approveTwoPosters(f,owner,w,20)
  assert.deepEqual({...d.prepare("SELECT source,xp,pieces FROM xp_events WHERE worker=?").get(w.id)},{source:'poster',xp:20,pieces:2})
  // The campaign's own funding is tested elsewhere; here only how a credit reads as XP.
  d.exec('DROP TRIGGER campaign_credit_guard;DROP TRIGGER campaign_apply_credit')

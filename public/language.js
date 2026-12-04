@@ -100,8 +100,12 @@ Closing…|Cerrando…
 Sections|Secciones
 Others see you as|Los demás te ven como
 Name (3 to 20 letters, digits or _)|Nombre (de 3 a 20 letras, números o guiones bajos)
+What should others see in the League?|¿Cómo quieres aparecer en la liga?
+Show only my tier|Mostrar solo mi nivel
+Show an animal nickname|Mostrar un apodo de animal
 Show my name in Ranks|Mostrar mi nombre en la clasificación
-Save name|Guardar nombre
+If you choose a nickname, OpenWork gives you one that stays the same each week. You can switch back to your tier at any time.|Si eliges un apodo, OpenWork te asigna uno que se mantiene de una semana a otra. Puedes volver a mostrar solo tu nivel cuando quieras.
+Save changes|Guardar cambios
 Saved.|Guardado.
 Top tier reached.|Alcanzaste el nivel más alto.
 You earn a skill after {n} accepted pieces of work that need it.|Obtienes una habilidad al completar {n} trabajos aprobados que la requieran.
@@ -160,6 +164,8 @@ Choose a name of 3 to 20 letters, digits or _.|Elige un nombre de 3 a 20 letras,
 That name is reserved. Choose another.|Ese nombre está reservado. Elige otro.
 That name is taken. Choose another.|Ese nombre ya está en uso. Elige otro.
 Choose whether to show your name.|Elige si quieres mostrar tu nombre.
+Choose whether to show your nickname.|Elige si quieres mostrar tu apodo.
+Choose either your nickname or your name.|Elige si quieres mostrar tu apodo o tu nombre.
 Choose a name before showing it.|Elige un nombre antes de mostrarlo.
 of {n} this week|de {n} esta semana
 of {n} this week · 🔥 {n}-day streak|de {n} esta semana · 🔥 racha de {n} días
@@ -951,25 +957,30 @@ Get work approved, earn XP, climb the board.|Consigue trabajos aprobados, gana X
 Whoever has the most XP this week is #1.|Quien tenga más XP esta semana queda en el puesto 1.
 Ranks use XP, never sats, so nobody can buy a top spot.|La clasificación usa XP, nunca sats, así que nadie puede comprar un buen puesto.
 How to earn XP|Cómo ganar XP
-Each approved poster|Cada afiche aprobado
-In Venezuela, at the venue or from a poster job on the task board.|En Venezuela, en el evento o en una tarea de afiches del tablero.
-Any other task-board job|Cualquier otra tarea del tablero
-Never more XP than the job pays in sats.|Nunca más XP que los sats que paga la tarea.
-XP arrives when your work is approved, not when you upload it.|Los XP llegan cuando se aprueba tu trabajo, no cuando lo subes.
+You earn XP when your work is approved.|Ganas XP cuando se aprueba tu trabajo.
+Venezuela poster campaign|Campaña de afiches en Venezuela
+10 XP per poster|10 XP por afiche
+Paid venue demo and room poster job|Demo pagada en la sede y tarea de afiches de la sala
+10 XP per photo|10 XP por foto
+Private venue test and video testimonials|Prueba privada en la sede y testimonios en video
+Jobs posted on the task board|Tareas publicadas en el tablero
+Poster jobs earn up to 10 XP per approved poster. Other jobs earn up to 20 XP per job.|En las tareas de afiches ganas hasta 10 XP por afiche aprobado. En las demás, ganas hasta 20 XP por tarea.
+Both are limited to 1 XP per sat of the total job reward. If a job pays 5 sats for 2 posters, you earn 5 XP in total.|En ambos casos, el límite es de 1 XP por cada sat de la recompensa total. Si una tarea paga 5 sats por colocar 2 afiches, ganas 5 XP en total.
 The week|La semana
 Each week starts Monday at 00:00 UTC, which is Sunday at 8 pm in Caracas. Everyone starts the week at 0 XP.|Cada semana empieza el lunes a las 00:00 UTC, que en Caracas es el domingo a las 8 p. m. Todos empiezan la semana con 0 XP.
 The All time board adds up every week, so nothing you earn is lost.|La clasificación histórica suma todas las semanas, así que no pierdes nada de lo que ganas.
 Fair play|Juego limpio
 At most {n} XP a week counts from any one requester’s jobs, and {n} from all requesters together.|Cada semana cuentan como máximo {n} XP de las tareas de un mismo solicitante, y {n} sumando todos los solicitantes.
+The Venezuela campaign, paid venue demo and room poster job count as one requester.|La campaña en Venezuela, la demo pagada en la sede y la tarea de afiches de la sala cuentan como un solo solicitante.
 Work on a job you posted yourself never counts.|El trabajo en una tarea que publicaste tú nunca cuenta.
 Each photo must be your own and new. Repeat photos are rejected.|Cada foto debe ser tuya y nueva. Las fotos repetidas se rechazan.
 Tied workers share the same rank.|Quienes empatan comparten el mismo puesto.
 Tiers|Niveles
 Your tier comes from all-time XP, so it never goes down.|Tu nivel depende de tus XP históricos, así que nunca baja.
 From {n} XP|Desde {n} XP
-On the board you appear as a nickname, like “Swift Fox 27”, until you show a name.|En la clasificación apareces con un apodo, como “Zorro Veloz 27”, hasta que muestres tu nombre.
-To show a name instead, sign in, open You, pick a name and turn on “Show my name in Ranks”.|Para mostrar un nombre, inicia sesión, abre Tú, elige un nombre y activa “Mostrar mi nombre en la clasificación”.
-The board only shows names or tiers and XP, never your photos or where you were.|La clasificación solo muestra nombres o niveles y XP, nunca tus fotos ni dónde estuviste.
+On the board you appear as your tier, like “A Novice”.|En la clasificación apareces con tu nivel, como “Principiante”.
+In You, you can choose an animal nickname like “Swift Fox 27”, or enter a name of your own. Save your choice to show it in the League.|En Tú puedes elegir un apodo de animal como “Zorro Veloz 27” o escribir tu propio nombre. Guarda tu elección para que aparezca en la liga.
+Your name stays private unless you choose to show it. The board never shows your photos or where you were.|Tu nombre se mantiene en privado a menos que decidas mostrarlo. En la clasificación nunca aparecen tus fotos ni los lugares donde estuviste.
 Streaks and skills|Rachas y habilidades
 🔥 Your streak counts the days in a row with approved work.|🔥 Tu racha cuenta los días seguidos con trabajo aprobado.
 You earn a skill after {n} approved pieces of one kind of work. Your skills are listed in You.|Obtienes una habilidad tras {n} trabajos aprobados de un mismo tipo. Tus habilidades aparecen en Tú.
