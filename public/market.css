@@ -34,3 +34,7 @@ poster-strip{display:block;position:relative;padding:.6rem 0}poster-strip[hidden
 .job-stack .swipe-card{position:relative;z-index:1;margin:0;background:var(--card);box-shadow:0 4px 12px #12342518}
 .swipe-cue{display:flex;justify-content:space-between;gap:8px;color:#365a49;font-weight:650;font-size:.78rem;margin:0 3px 7px}
 .pick-label{margin:10px 0 -4px;color:var(--muted);font-size:13px;font-weight:720;letter-spacing:.05em;text-transform:uppercase}.pay-summary{border:1px solid #d4e6a4;border-radius:12px;background:#f4fbdc;padding:13px 15px}.pay-summary p{margin:6px 0 0}
+
+.header-actions{column-gap:clamp(10px,2.4vw,18px)}.header-actions a{white-space:nowrap}.league-link{color:white}
+@media(max-width:460px){header{padding-inline:12px;gap:7px}.brand{gap:5px;font-size:18px}.brand svg{width:27px}.header-actions{gap:9px}.header-actions a,#language-switch{font-size:.875rem}#language-switch{padding-inline:7px}}
+@media(max-width:360px){.brand span{display:none}}

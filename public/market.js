@@ -154,7 +154,7 @@ function swipe(node,onChoice){
 }
 async function deck(g){
  document.title='OpenWork · Local jobs';clear(root);
- const intro=el('div',undefined,'deck-intro');intro.append(el('span','FREEDOM TO EARN','kicker'),el('h1','Local jobs'),actionLink('League','/league',true),el('p','Swipe a job card, or use the buttons below.'));root.append(intro);
+ const intro=el('div',undefined,'deck-intro');intro.append(el('span','FREEDOM TO EARN','kicker'),el('h1','Local jobs'),el('p','Swipe a job card, or use the buttons below.'));root.append(intro);
  const slot=el('div'),links=el('div',undefined,'deck-links');root.append(slot,links);
  let jobs=[],skips=passed,busy=false,feed=null,loadError=false;
  function show(focus=false){
