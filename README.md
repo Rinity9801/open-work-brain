@@ -21,3 +21,9 @@ Use Node.js 24 and npm. Install the pinned dependencies with `npm ci`, run `npm 
 - `test/` contains database, wallet, app and browser checks.
 
 The sample configuration has no production database or wallet credentials. Paid work is disabled by default. Use your own Cloudflare account, D1 database, host and credentials for a separate deployment. Never put wallet keys, worker recovery codes, real proofs or database exports in Git. The included map and third-party libraries retain their attribution in `public/`.
+
+## Lightning withdrawals
+
+In Earnings, scan a Lightning invoice or paste it. Review the amount and tap Withdraw. A fixed invoice may be smaller than the available balance. Unused earnings remain available. The camera decodes the QR on the device and stops after a scan.
+
+An invoice without an amount requires a whole-sat amount and a mint that supports amountless BOLT11 payments. Forge currently requires a fixed invoice. The app checks the mint's support and the quoted amount before spending.

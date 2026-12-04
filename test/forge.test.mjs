@@ -279,6 +279,34 @@ test('payout pays exactly, scopes balance to the worker and charges only the fee
   assert.throws(() => h.db.raw.prepare("INSERT INTO wallet_payouts(id,worker,amount,input_sum,input_count,fee_hold,payment_hash,invoice_hash,quote_hash,quote_enc,blanks_enc,expiry,state,created,updated) VALUES('p',?,10,12,2,2,'a','b','c','e','f',1,'new',1,1)").run(B), /payout not covered/);
 });
 
+test('partial and amountless withdrawals enforce the worker balance, mint capabilities and quoted amount',async()=>{
+  const h=harness();await fundIt(h);const worker=workerWith(h,20)
+  const pay=body=>call(h,'POST','/api/wallet/pay',{worker,body})
+  const bal=async()=>(await call(h,'GET','/api/wallet/balance',{worker})).data.available
+  const fixed=h.mint.invoice(7)
+  assert.equal((await pay({invoice:fixed,amount:6})).status,400)
+  assert.equal((await pay({invoice:fixed})).data.amount,7)
+  assert.equal(await bal(),13)
+  assert.equal((await pay({invoice:h.mint.invoice(14)})).status,409)
+  const invoice=lnInvoice({sats:null,nowMs:h.t})
+  for(const amount of [null,0,1.5,-2,'2'])assert.equal((await pay({invoice,amount})).status,400)
+  assert.equal((await pay({invoice,amount:14})).status,409)
+  h.mint.getInfo=async()=>({nuts:{5:{methods:[]}}})
+  assert.equal((await pay({invoice,amount:4})).status,422)
+  h.mint.getInfo=async()=>({nuts:{5:{methods:[{method:'bolt11',unit:'sat',options:{amountless:true}}]}}})
+  const quote=h.mint.createMeltQuoteBolt11.bind(h.mint);let observed
+  h.mint.createMeltQuoteBolt11=arg=>{observed=arg.options?.amountless?.amount_msat;return quote(arg)}
+  h.mint.invoices.set(invoice,5)
+  assert.equal((await pay({invoice,amount:4})).status,502)
+  assert.equal(await bal(),13)
+  h.mint.invoices.set(invoice,4)
+  assert.equal((await pay({invoice,amount:4})).data.amount,4)
+  assert.equal(observed,4000);assert.equal(await bal(),9)
+  assert.equal((await pay({invoice,amount:4})).status,409)
+  assert.equal((await pay({invoice:h.mint.invoice(9)})).data.amount,9)
+  assert.equal(await bal(),0);invariant(h)
+})
+
 test('input fees are paid from the fee pool and accounted exactly', async () => {
   const h = harness({ ppk: 100 });
   await fundIt(h);
