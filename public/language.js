@@ -171,6 +171,8 @@ Location ready. Review the photo before sending.|Ubicación lista. Revisa la fot
 Sending…|Enviando…
 Camera unavailable. Check the site’s camera permission.|No se pudo abrir la cámara. Revisa el permiso de cámara del sitio.
 Allow location for this site and browser in your phone settings.|Permite la ubicación para este sitio y el navegador en los ajustes del teléfono.
+Couldn’t get a fresh location. Move near a window or step outside, then try again.|No se pudo confirmar una ubicación reciente. Acércate a una ventana o sal al exterior e inténtalo de nuevo.
+This browser cannot use GPS.|Este navegador no permite usar el GPS.
 GPS timed out. Try again.|El GPS tardó demasiado. Inténtalo de nuevo.
 Could not get your location.|No se pudo obtener la ubicación.
 GPS is not accurate enough. Turn on Precise Location and try again.|El GPS no tiene suficiente precisión. Activa Ubicación precisa e inténtalo de nuevo.

@@ -54,11 +54,30 @@ function placementError(e){const msg=e?.message||'No se pudo guardar la colocaci
  if(/claim is no longer open|claim changed/i.test(msg))return 'Este encargo ya no está activo. Actualiza el estado antes de continuar.';
  return msg
 }
-export function locate(){return new Promise((resolve,reject)=>{if(!navigator.geolocation){reject(Error('Este navegador no permite usar el GPS.'));return}navigator.geolocation.getCurrentPosition(p=>{
- const {latitude:lat,longitude:lng,accuracy}=p.coords;
- if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(accuracy)||accuracy<=0||accuracy>100){reject(Error('El GPS no tiene suficiente precisión. Activa Ubicación precisa e inténtalo de nuevo.'));return}
- if(!Number.isFinite(p.timestamp)||Math.abs(Date.now()-p.timestamp)>30000){reject(Error('El GPS todavía no ofrece una ubicación reciente. Vuelve a tomar la foto.'));return}resolve({lat,lng,accuracy})
- },e=>reject(Error(e.code===1?'Permite la ubicación para este sitio y el navegador en los ajustes del teléfono.':e.code===3?'El GPS tardó demasiado. Inténtalo de nuevo.':'No se pudo obtener la ubicación.')),{maximumAge:0,enableHighAccuracy:true,timeout:16000})})}
+export function locate(geo=navigator.geolocation,waitMs=16000){return new Promise((resolve,reject)=>{
+ const stale='No se pudo confirmar una ubicación reciente. Acércate a una ventana o sal al exterior e inténtalo de nuevo.'
+ if(!geo){reject(Error('Este navegador no permite usar el GPS.'));return}
+ let last=stale,done=false,watching=false,watch
+ const options={maximumAge:0,enableHighAccuracy:true,timeout:waitMs}
+ const finish=(value,error)=>{if(done)return;done=true;clearTimeout(timer);if(watch!=null)geo.clearWatch(watch);if(error)reject(Error(error));else resolve(value)}
+ const timer=setTimeout(()=>finish(null,last),waitMs)
+ const failed=e=>{if(done)return;if(e?.code===1)finish(null,'Permite la ubicación para este sitio y el navegador en los ajustes del teléfono.');else if(!watching)follow()}
+ function follow(){
+  if(done||watching)return
+  if(typeof geo.watchPosition!=='function'){finish(null,last);return}
+  watching=true
+  try{watch=geo.watchPosition(check,failed,options);if(done&&watch!=null)geo.clearWatch(watch)}catch{finish(null,last)}
+ }
+ function check(p){
+  if(done)return
+  const {latitude:lat,longitude:lng,accuracy}=p?.coords||{}
+  if(!Number.isFinite(p?.timestamp)||Math.abs(Date.now()-p.timestamp)>30000)last=stale
+  else if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lng)||Math.abs(lng)>180||!Number.isFinite(accuracy)||accuracy<=0||accuracy>100)last='El GPS no tiene suficiente precisión. Activa Ubicación precisa e inténtalo de nuevo.'
+  else {finish({lat,lng,accuracy});return}
+  follow()
+ }
+ try{geo.getCurrentPosition(check,failed,options)}catch{finish(null,last)}
+})}
 const encode=c=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('No se pudo preparar la foto.')),'image/jpeg',0.76));
 // WebKit can insert EXIF when exporting even a newly drawn canvas. Remove
 // optional JPEG headers from the locally encoded frame before it leaves the phone.

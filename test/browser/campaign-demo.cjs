@@ -7,7 +7,7 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
  const b=await engine.launch({headless:true,executablePath:process.env[name.toUpperCase()+'_BIN']});try{
  const ctx=await b.newContext({locale:"es-VE",viewport:{width:375,height:667},isMobile:true});const page=await ctx.newPage(),origin='http://127.0.0.1:'+server.address().port;
  let submitted=0,kind='invalid',errors=[];page.on('pageerror',e=>errors.push(e.message));
- await ctx.addInitScript(()=>{Object.getPrototypeOf(navigator.geolocation).getCurrentPosition=ok=>ok({coords:{latitude:37.8,longitude:-122.4,accuracy:4},timestamp:Date.now()});Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices),'getUserMedia',{value:async()=>{const c=document.createElement('canvas');c.width=320;c.height=480;const g=c.getContext('2d');window.__cameraCount=(window.__cameraCount||0)+1;setInterval(()=>{g.fillStyle='#529b3c';g.fillRect(0,0,c.width,c.height);g.fillStyle='#eee';g.fillRect(20,40,150,230)},60);return c.captureStream(12)}})});
+ await ctx.addInitScript(()=>{const geo=Object.getPrototypeOf(navigator.geolocation),fix=()=>({coords:{latitude:37.8,longitude:-122.4,accuracy:4},timestamp:Date.now()});geo.getCurrentPosition=ok=>ok({...fix(),timestamp:Date.now()-95000});geo.watchPosition=ok=>setTimeout(()=>ok(fix()),200);geo.clearWatch=id=>clearTimeout(id);Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices),'getUserMedia',{value:async()=>{const c=document.createElement('canvas');c.width=320;c.height=480;const g=c.getContext('2d');window.__cameraCount=(window.__cameraCount||0)+1;setInterval(()=>{g.fillStyle='#529b3c';g.fillRect(0,0,c.width,c.height);g.fillStyle='#eee';g.fillRect(20,40,150,230)},60);return c.captureStream(12)}})});
 
  await page.route('**/api/**',async r=>{
   const path=new URL(r.request().url()).pathname,body=r.request().method()==='POST'?r.request().postDataJSON():null
@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
  })
  await page.goto(origin+'/#caracas-demo');await page.getByRole('button',{name:'Aceptar trabajo'}).waitFor()
  assert.ok(page.url().endsWith('#caracas-posters'));assert.equal(await page.locator('a[href="#caracas-demo"]').count(),0)
- await page.getByRole('button',{name:'Aceptar trabajo'}).click();await page.getByRole('alert').filter({hasText:'fuera del área'}).waitFor()
+ await page.getByRole('button',{name:'Aceptar trabajo'}).click();await page.getByRole('button',{name:'Comprobando ubicación…'}).waitFor();await page.getByRole('alert').filter({hasText:'fuera del área'}).waitFor()
  assert.equal(await page.getByRole('button',{name:'Abrir cámara'}).count(),0);kind='venue'
  await page.getByRole('button',{name:'Aceptar trabajo'}).click()
  await page.getByRole('button',{name:'Abrir cámara'}).waitFor();assert.equal(await page.locator('.poster-camera input[type=checkbox]').count(),0);await page.getByRole('button',{name:'Abrir cámara'}).click()

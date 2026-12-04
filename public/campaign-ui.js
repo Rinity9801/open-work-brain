@@ -124,7 +124,9 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   about.append(n('p',d.requester||'Leo L.','kicker'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: '+count+' afiches.'),n('p',approved+' de '+count+' aprobadas','state'));
   if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Los 50 cupos están ocupados.':d.seatsRemaining+' de 50 cupos disponibles para participantes.','state'));
   if(!ownerMode&&!venue&&((!d.claimed&&published&&d.seatsRemaining!==0&&d.placementsRemaining!==0)||(d.venueOpen&&(!d.claimed||d.placementsRemaining===0||used>=5)))){
-   about.append(btn('Aceptar trabajo',()=>safe(async()=>{
+   const accept=btn('Aceptar trabajo',()=>safe(async()=>{
+    accept.disabled=true;accept.textContent='Comprobando ubicación…'
+    try{
     const position=await locate();if(!visible())return
     const {insideVenezuela}=await import('./poster-geo.js')
     const local=insideVenezuela(position.lat,position.lng,position.accuracy)
@@ -132,7 +134,8 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
     if(!visible())return
     if(!local&&(result.venue!==true||result.paid!==true))throw Error('No hay una recompensa financiada en esta sede.')
     venue=result.venue===true?result:null;focusCamera=true;await load()
-   }),true))
+    }finally{accept.textContent='Aceptar trabajo';accept.disabled=false}
+   }),true);about.append(accept)
   }
   if(d.placementsRemaining===0&&!complete)about.append(n('p','Por ahora no quedan afiches financiados disponibles.','notice'));
   about.append(campaignVideo());
