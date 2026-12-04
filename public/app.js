@@ -9,12 +9,14 @@ const tabs=['You'];for(const t of tabs){const b=btn(t,()=>{location.hash=t.toLow
 function box(){const c=node('section',undefined,'card');V.append(c);return c}
 // League: standing card, podium, ranked list and a small celebration when you climb.
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,MEDAL=['🥇','🥈','🥉'];
-function avatar(r){const v=node('span',/^An? /.test(r.name)?r.icon:r.name[0].toUpperCase(),'avatar t-'+r.tier.toLowerCase()+(r.me?' mine':''));v.setAttribute('aria-hidden','true');return v}
+function avatar(r){const v=node('span',r.alias&&!r.me?r.alias.emoji:/^An? /.test(r.name)?r.icon:r.name[0].toUpperCase(),'avatar t-'+r.tier.toLowerCase()+(r.me?' mine':r.alias?' animal':''));v.setAttribute('aria-hidden','true');return v}
 function countUp(n,to,suffix){if(calm||to<=0){n.textContent=to.toLocaleString()+suffix;return}const t0=performance.now(),step=t=>{const k=Math.min(1,(t-t0)/900);n.textContent=Math.round(to*(1-Math.pow(1-k,3))).toLocaleString()+suffix;if(k<1&&n.isConnected)requestAnimationFrame(step)};requestAnimationFrame(step)}
 function fillTo(fill,share){requestAnimationFrame(()=>requestAnimationFrame(()=>{fill.style.width=Math.round(Math.max(0,Math.min(1,share))*100)+'%'}))}
 function timeLeft(ms){if(ms<=0)return 'Closing…';const s=Math.floor(ms/1000),d=Math.floor(s/86400),two=v=>String(v).padStart(2,'0');return (d?d+'d ':'')+two(Math.floor(s%86400/3600))+':'+two(Math.floor(s%3600/60))+':'+two(s%60)}
 function literal(tag,text){const e=node(tag,text);e.translate=false;return e}
-function displayName(tag,r){return /^(?:A |An )/.test(r.name)||r.name==='You'?node(tag,r.name):literal(tag,r.name)}
+// A nickname carries both languages; CSS shows the one that matches the page, so the language switch needs no reload.
+function nick(tag,a){const e=node(tag,undefined,'nick');e.translate=false;for(const k of ['en','es']){const s=node('span',a[k]);s.dataset.lang=k;e.append(s)}return e}
+function displayName(tag,r){if(r.alias&&!r.me)return nick(tag,r.alias);return /^(?:A |An )/.test(r.name)||r.name==='You'?node(tag,r.name):literal(tag,r.name)}
 function podium(rows){const p=node('div',undefined,'podium');for(const i of [1,0,2]){const r=rows[i];if(!r)continue;const spot=node('div',undefined,'spot place-'+Math.min(r.rank,3)+(r.me?' mine':''));spot.append(node('span',MEDAL[Math.min(r.rank,3)-1],'medal'),avatar(r),displayName('b',r),node('small',r.xp.toLocaleString()+' XP'),node('div',String(r.rank),'plinth'));p.append(spot)}return p}
 function rankList(rows){const list=node('ol',undefined,'ranklist');rows.forEach((r,i)=>{const li=node('li',undefined,'rankrow'+(r.me?' me':'')),who=node('span',undefined,'who');li.style.setProperty('--i',i);who.append(displayName('b',r),node('small',r.icon+' '+r.tier));li.append(node('span',String(r.rank),'pos'),avatar(r),who);if(r.me)li.append(node('span','YOU','you-chip'));li.append(node('span',r.xp.toLocaleString()+' XP','xp'));list.append(li)});return list}
 function leagueBoard(rows,empty){const w=node('div');if(!rows.length){w.append(node('p',empty,'empty'));return w}w.append(podium(rows.slice(0,3)));if(rows.length>3)w.append(rankList(rows.slice(3)));return w}
@@ -41,7 +43,7 @@ function you(me,afterTier=()=>{}){
  afterTier()
  const n=box(),lab=node('label','Name (3 to 20 letters, digits or _)'),field=node('input'),show=node('label'),tick=node('input');
  field.value=me.handle||'';field.maxLength=20;field.autocomplete='off';field.spellcheck=false;lab.append(field);tick.type='checkbox';tick.checked=me.showName;show.append(tick,' Show my name in Ranks');
- const shownAs=node('small');shownAs.append(node('span','Others see you as'),' “',me.showName?literal('span',me.shownAs):node('span',me.shownAs),'”.');
+ const shownAs=node('small');shownAs.append(node('span','Others see you as'),' “',me.showName?literal('span',me.shownAs):me.alias?nick('span',me.alias):node('span',me.shownAs),'”.');
  n.append(node('h2','Your name'),shownAs,lab,show,btn('Save name',async()=>{try{await api('session',{});await api('me',{handle:field.value.trim()||null,showName:tick.checked});await render('You');N.textContent='Saved.'}catch(e){N.textContent=e.message}},'secondary'));
  const k=box();k.append(node('h2','Skills'),node('small','You earn a skill after '+me.skills[0].need+' accepted pieces of work that need it.'));
  for(const x of me.skills){const r=node('div',undefined,'line skill'),l=node('span');l.append(node('b',x.name),node('small',x.what));r.append(l,node('span',x.earned?'✓ Earned':x.open?x.count+' / '+x.need:'Soon','tag'));k.append(r)}
@@ -68,7 +70,7 @@ async function guide(id){
  const w=box();w.append(node('h2','The week'),node('p','Each week starts Monday at 00:00 UTC, which is Sunday at 8 pm in Caracas. Everyone starts the week at 0 XP.'),node('p','The All time board adds up every week, so nothing you earn is lost.'));
  const f=box();f.append(node('h2','Fair play'),node('p','At most '+r.posterWeeklyCap+' XP a week counts from any one requester’s jobs, and '+r.marketWeeklyCap+' from all requesters together.'),node('p','Work on a job you posted yourself never counts.'),node('p','Each photo must be your own and new. Repeat photos are rejected.'),node('p','Tied workers share the same rank.'));
  const t=box();t.append(node('h2','Tiers'),node('small','Your tier comes from all-time XP, so it never goes down.'));for(const x of r.tiers)t.append(row(x.icon+' '+x.name,'','From '+x.at+' XP'));
- const n=box();n.append(node('h2','Your name'),node('p','On the board you appear as your tier, like “A Novice”.'),node('p','To show a name instead, sign in, open You, pick a name and turn on “Show my name in Ranks”.'),node('p','The board only shows names or tiers and XP, never your photos or where you were.'));
+ const n=box();n.append(node('h2','Your name'),node('p','On the board you appear as a nickname, like “Swift Fox 27”, until you show a name.'),node('p','To show a name instead, sign in, open You, pick a name and turn on “Show my name in Ranks”.'),node('p','The board only shows names or tiers and XP, never your photos or where you were.'));
  const k=box();k.append(node('h2','Streaks and skills'),node('p','🔥 Your streak counts the days in a row with approved work.'),node('p','You earn a skill after '+(me.skills[0]?.need??5)+' approved pieces of one kind of work. Your skills are listed in You.'));
  const go=node('div',undefined,'profile-links'),see=node('a','See the league','action'),work=node('a','Find work','action secondary');see.href='#league';work.href='/#home';go.append(see,work);V.append(go)
 }
@@ -91,6 +93,7 @@ async function render(t=tab){
     if(reviewSignIn&&!next.campaignMap){panel.replaceChildren();message.textContent='Use the Nostr account assigned to this campaign.';return}
     if(signInReturn())location.replace(signInReturn());
     else if(toEarnings)await render('Earnings');
+    else if(location.hash==='#league')await render('League');
     else if(location.hash==='#you')await render('You');
     else location.replace('#you');
    });

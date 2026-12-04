@@ -967,7 +967,7 @@ Tied workers share the same rank.|Quienes empatan comparten el mismo puesto.
 Tiers|Niveles
 Your tier comes from all-time XP, so it never goes down.|Tu nivel depende de tus XP históricos, así que nunca baja.
 From {n} XP|Desde {n} XP
-On the board you appear as your tier, like “A Novice”.|En la clasificación apareces con tu nivel, como “Principiante”.
+On the board you appear as a nickname, like “Swift Fox 27”, until you show a name.|En la clasificación apareces con un apodo, como “Zorro Veloz 27”, hasta que muestres tu nombre.
 To show a name instead, sign in, open You, pick a name and turn on “Show my name in Ranks”.|Para mostrar un nombre, inicia sesión, abre Tú, elige un nombre y activa “Mostrar mi nombre en la clasificación”.
 The board only shows names or tiers and XP, never your photos or where you were.|La clasificación solo muestra nombres o niveles y XP, nunca tus fotos ni dónde estuviste.
 Streaks and skills|Rachas y habilidades

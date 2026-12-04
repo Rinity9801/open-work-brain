@@ -31,6 +31,22 @@ export function tierOf(xp){
  return {name:t.name,icon:t.icon,at:t.at,next:next?{name:next.name,at:next.at}:null,toGo:next?next.at-xp:0,progress:next?Math.min(1,(xp-t.at)/(next.at-t.at)):1}
 }
 const anonymous=tier=>(/^[AEIOU]/.test(tier)?'An ':'A ')+tier
+// Nicknames: a worker who has not shown a name appears as a stable nickname, such as "Swift Fox 27"
+// ("Zorro Veloz 27" in Spanish), from a one-way hash of the worker id. It reveals nothing about the
+// worker, and stays the same every week. Every Spanish adjective here has one form for both genders.
+const ADJECTIVES=[['Swift','Veloz'],['Happy','Feliz'],['Bold','Audaz'],['Brave','Valiente'],['Cheerful','Alegre'],['Strong','Fuerte'],['Free','Libre'],['Bright','Brillante'],
+ ['Elegant','Elegante'],['Gentle','Gentil'],['Tenacious','Tenaz'],['Agile','Ágil'],['Young','Joven'],['Noble','Noble'],['Steady','Firme'],['Loyal','Leal'],
+ ['Clever','Sagaz'],['Kind','Amable'],['Blue','Azul'],['Green','Verde'],['Grey','Gris'],['Orange','Naranja'],['Violet','Violeta'],['Turquoise','Turquesa'],
+ ['Lively','Vivaz'],['Fierce','Feroz'],['Humble','Humilde'],['Patient','Paciente'],['Smart','Inteligente'],['Sweet','Dulce'],['Wild','Salvaje'],['Big','Grande']]
+const ANIMALS=[['🦊','Fox','Zorro'],['🦉','Owl','Búho'],['🐢','Turtle','Tortuga'],['🐬','Dolphin','Delfín'],['🦜','Macaw','Guacamaya'],['🐆','Jaguar','Jaguar'],['🦩','Flamingo','Flamenco'],['🐻','Bear','Oso'],
+ ['🐺','Wolf','Lobo'],['🦅','Eagle','Águila'],['🐇','Rabbit','Conejo'],['🐿️','Squirrel','Ardilla'],['🐒','Monkey','Mono'],['🦥','Sloth','Perezoso'],['🦌','Deer','Venado'],['🐋','Whale','Ballena'],
+ ['🦦','Otter','Nutria'],['🐧','Penguin','Pingüino'],['🦋','Butterfly','Mariposa'],['🐝','Bee','Abeja'],['🐙','Octopus','Pulpo'],['🦀','Crab','Cangrejo'],['🐸','Frog','Rana'],['🦎','Iguana','Iguana'],
+ ['🐊','Caiman','Caimán'],['🦇','Bat','Murciélago'],['🐎','Horse','Caballo'],['🦔','Hedgehog','Erizo'],['🐞','Ladybug','Mariquita'],['🦈','Shark','Tiburón'],['🐦','Troupial','Turpial'],['🐼','Panda','Panda']]
+export async function nickname(worker){
+ const [a,b,c,d]=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('openwork-nickname:'+worker)))
+ const adj=ADJECTIVES[a%ADJECTIVES.length],[emoji,en,es]=ANIMALS[b%ANIMALS.length],n=10+((c<<8|d)%90)
+ return {emoji,en:adj[0]+' '+en+' '+n,es:es+' '+adj[1]+' '+n}
+}
 
 // One row per worker with work: all-time XP and the XP of one week, both after the poster caps.
 async function standings(db,week){
@@ -47,9 +63,11 @@ function ranked(rows,key){
  list.forEach((r,i)=>{r.rank=i&&list[i-1][key]===r[key]?list[i-1].rank:i+1})
  return list
 }
-function publicRow(r,key,me){
+// A row shows its handle only when shown; otherwise its nickname (alias). name keeps the tier form for older clients.
+async function publicRow(r,key,me){
  const tier=tierOf(r.total),mine=r.worker===me
- return {rank:r.rank,name:mine?(r.handle||'You'):r.show_name&&r.handle?r.handle:anonymous(tier.name),tier:tier.name,icon:tier.icon,xp:r[key],...(mine?{me:true}:{})}
+ const shown=!!(r.show_name&&r.handle)
+ return {rank:r.rank,name:mine?(r.handle||'You'):shown?r.handle:anonymous(tier.name),...(shown?{}:{alias:await nickname(r.worker)}),tier:tier.name,icon:tier.icon,xp:r[key],...(mine?{me:true}:{})}
 }
 // Where the viewer stands: XP to pass the worker above (ranked nextRank), and to reach the top 3.
 // tied is true when another worker has the same XP, so a shared #1 is not shown as a lead.
@@ -77,7 +95,7 @@ async function me(db,id,now){
  const count=s=>bySource.find(x=>x.source===s)?.n||0,postedCount=(...s)=>posted.filter(x=>s.includes(x.state)).reduce((n,x)=>n+x.n,0)
  return {
   signedIn:!!id,handle:p?.handle||null,showName:!!p?.show_name,
-  shownAs:p?.show_name&&p.handle?p.handle:anonymous(tier.name),
+  shownAs:p?.show_name&&p.handle?p.handle:anonymous(tier.name),alias:id&&!(p?.show_name&&p.handle)?await nickname(id):null,
   tier,xp:{total,week:mine?.week_xp||0},
   rank:{week:standing(ranked(rows,'week_xp'),'week_xp',id),allTime:standing(ranked(rows,'total'),'total',id)},
   streak:streakOf(days.map(x=>x.day),today),
@@ -103,11 +121,11 @@ export async function league(req,env,c){
   const back=Number(url.searchParams.get('week')||0)
   if(!Number.isSafeInteger(back)||back<0||back>HISTORY_WEEKS)fail(400,'Choose a week from 0 (this week) to '+HISTORY_WEEKS+' weeks ago.')
   const week=weekOf(now)-back,list=ranked(await standings(db,week),'week_xp')
-  return json({week:{ago:back,...weekRange(week)},posterWeeklyCap:POSTER_WEEKLY_CAP,marketWeeklyCap:MARKET_WEEKLY_CAP,workers:list.length,rows:list.slice(0,BOARD).map(r=>publicRow(r,'week_xp',id)),me:standing(list,'week_xp',id)})
+  return json({week:{ago:back,...weekRange(week)},posterWeeklyCap:POSTER_WEEKLY_CAP,marketWeeklyCap:MARKET_WEEKLY_CAP,workers:list.length,rows:await Promise.all(list.slice(0,BOARD).map(r=>publicRow(r,'week_xp',id))),me:standing(list,'week_xp',id)})
  }
  if(p==='/api/ranks'&&req.method==='GET'){
   const list=ranked(await standings(db,weekOf(now)),'total')
-  return json(list.slice(0,BOARD).map(r=>publicRow(r,'total',id)))
+  return json(await Promise.all(list.slice(0,BOARD).map(r=>publicRow(r,'total',id))))
  }
  if(p==='/api/me'&&req.method==='GET')return json(await me(db,id,now))
  if(p==='/api/me'&&req.method==='POST'){

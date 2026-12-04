@@ -5,7 +5,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import worker from '../src/worker.js'
 import {marketWork} from '../src/market-work.js'
-import {tierOf,weekOf,POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP} from '../src/league.js'
+import {tierOf,weekOf,nickname,POSTER_WEEKLY_CAP,MARKET_WEEKLY_CAP} from '../src/league.js'
 
 const DAY=86400000,WEEK=7*DAY,origin='https://test.invalid'
 function fixture(){
@@ -65,8 +65,8 @@ test('League and You count only accepted work, hide names by default and cap XP 
  const league=await call('league',{who:a})
  assert.equal(league.status,200);assert.equal(league.o.posterWeeklyCap,POSTER_WEEKLY_CAP)
  assert.deepEqual(league.o.rows,[
-  {rank:1,name:'A Novice',tier:'Novice',icon:'✳',xp:POSTER_WEEKLY_CAP},
-  {rank:2,name:'You',tier:'Novice',icon:'✳',xp:aWeek,me:true}])
+  {rank:1,name:'A Novice',alias:await nickname(c.id),tier:'Novice',icon:'✳',xp:POSTER_WEEKLY_CAP},
+  {rank:2,name:'You',alias:await nickname(a.id),tier:'Novice',icon:'✳',xp:aWeek,me:true}])
  assert.deepEqual(league.o.me,{rank:2,xp:aWeek,of:2,toNext:POSTER_WEEKLY_CAP-aWeek+1,nextRank:1,tied:false,toTop3:0})
  assert.deepEqual((await call('league',{who:c})).o.me,{rank:1,xp:POSTER_WEEKLY_CAP,of:2,toNext:0,nextRank:null,tied:false,toTop3:0})
  // Last week's board has b, and never shows worker ids.
@@ -97,15 +97,23 @@ test('League and You count only accepted work, hide names by default and cap XP 
  assert.equal((await call('me',{who:c,body:{handle:'no spaces'}})).status,400)
  assert.equal((await call('me',{who:c,body:{handle:'Archivist'}})).status,409)
  const set=await call('me',{who:c,body:{handle:'maya_scans'}})
- assert.equal(set.status,200);assert.equal(set.o.handle,'maya_scans');assert.equal(set.o.shownAs,'A Novice')
+ assert.equal(set.status,200);assert.equal(set.o.handle,'maya_scans');assert.equal(set.o.shownAs,'A Novice');assert.deepEqual(set.o.alias,await nickname(c.id))
  assert.equal((await call('league',{who:a})).o.rows[0].name,'A Novice')
  assert.equal((await call('league',{who:c})).o.rows[0].name,'maya_scans')
  assert.equal((await call('me',{who:a,body:{handle:'MAYA_SCANS'}})).status,409)
  assert.equal((await call('me',{who:c,body:{showName:true}})).o.shownAs,'maya_scans')
- assert.equal((await call('league',{who:a})).o.rows[0].name,'maya_scans')
+ const named=(await call('league',{who:a})).o.rows[0];assert.equal(named.name,'maya_scans');assert.equal(named.alias,undefined)
+ assert.equal((await call('me',{who:c})).o.alias,null)
  // Clearing the handle hides the name again.
  const cleared=await call('me',{who:c,body:{handle:null,showName:false}})
- assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice')
+ assert.equal(cleared.o.handle,null);assert.equal((await call('ranks')).o[0].name,'A Novice');assert.deepEqual((await call('ranks')).o[0].alias,await nickname(c.id))
+})
+
+test('Nicknames are stable, bilingual and different for different workers',async()=>{
+ const ids=Array.from({length:200},()=>randomUUID()),names=await Promise.all(ids.map(nickname))
+ assert.deepEqual(await nickname(ids[0]),names[0])
+ for(const n of names){assert.match(n.en,/^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$/);assert.match(n.es,/^\S+ \S+ [1-9][0-9]$/);assert.equal(n.en.slice(-2),n.es.slice(-2));assert.ok(n.emoji)}
+ assert.ok(new Set(names.map(n=>n.en)).size>=198,'almost no repeats among 200 workers')
 })
 
 test('Poster placements and campaign credits count once per photo and stay under the poster cap',async()=>{

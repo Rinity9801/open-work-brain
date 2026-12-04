@@ -8,7 +8,7 @@ const tier={name:'Novice',icon:'✳',at:0,next:{name:'Archivist',at:1000},toGo:9
 const me={signedIn:true,handle:null,showName:false,shownAs:'A Novice',tier,xp:{total:100,week:100},rank:{week:null,allTime:null},streak:{days:2,today:true},work:{places:10,pages:0,answers:0,tasks:0,posters:0},posted:{drafts:0,live:0,completed:0},skills:[{name:'Photography',what:'Sharp photos.',count:10,need:5,earned:true,open:true}],rules:{posterWeeklyCap:300,marketWeeklyCap:900,tiers:[]}}
 const row=(rank,name,xp,mine)=>({rank,name,tier:'Novice',icon:'✳',xp,...(mine?{me:true}:{})})
 const week={ago:0,start:new Date(Date.now()-86400000).toISOString(),end:new Date(Date.now()+86400000).toISOString()}
-const five=[row(1,'A Novice',400),row(2,'maya_scans',300),row(3,'A Novice',200),row(4,'A Novice',150),row(5,'You',100,true)]
+const five=[{...row(1,'A Novice',400),alias:{emoji:'🦊',en:'Swift Fox 27',es:'Zorro Veloz 27'}},row(2,'maya_scans',300),row(3,'A Novice',200),row(4,'A Novice',150),row(5,'You',100,true)]
 const boards={
  // Ranked 5th of 5: the chase names #4 and the gap to the podium.
  fifth:{week,posterWeeklyCap:300,marketWeeklyCap:900,workers:5,rows:five,me:{rank:5,xp:100,of:5,toNext:51,nextRank:4,tied:false,toTop3:101}},
@@ -61,8 +61,12 @@ const server=http.createServer((req,res)=>{
  assert.equal(await pg.locator('.podium .spot').count(),3);assert.equal(await pg.locator('.ranklist .rankrow').count(),2)
  assert.equal(await pg.locator('.rankrow.me .you-chip').textContent(),'YOU');assert.equal(await pg.locator('.you-chip').count(),1)
  assert.equal(await pg.locator('.league-hero .chase').textContent(),'51 XP to pass #4 · 101 to the podium')
+ // A nickname replaces "A Novice", with its animal as the avatar, in the page's language.
+ assert.equal(await pg.getByText('Swift Fox 27',{exact:true}).isVisible(),true);assert.equal(await pg.getByText('Zorro Veloz 27',{exact:true}).isVisible(),false)
+ assert.equal(await pg.locator('.podium .place-1 .avatar').textContent(),'🦊')
  await pg.locator('#language-switch').click()
  await pg.getByText('Te faltan 51 XP para superar al puesto 4 · 101 para llegar al podio').waitFor()
+ assert.equal(await pg.getByText('Zorro Veloz 27',{exact:true}).isVisible(),true);assert.equal(await pg.getByText('Swift Fox 27',{exact:true}).isVisible(),false)
  await pg.getByText('Principiante',{exact:true}).first().waitFor()
  assert.equal(await pg.getByText('maya_scans',{exact:true}).count(),1)
  await pg.getByRole('button',{name:'Histórico'}).click()
@@ -90,5 +94,5 @@ const server=http.createServer((req,res)=>{
  await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
  await pg.getByLabel('Lightning invoice').waitFor();await pg.getByRole('button',{name:'Withdraw'}).waitFor()
  assert.equal(await pg.getByRole('button',{name:'Try again'}).count(),0);assert.equal(await pg.getByRole('heading',{name:'Your name'}).count(),0)
- assert.deepEqual(errors,[]);console.log('chromium: You opens at Earnings, Ranks shows the podium and chase, the guide shows the caps, and Earnings survives a failed /api/me.')
+ assert.deepEqual(errors,[]);console.log('chromium: You opens at Earnings, Ranks shows the podium and chase, nicknames follow the language, the guide shows the caps, and Earnings survives a failed /api/me.')
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1})

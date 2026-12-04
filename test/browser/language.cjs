@@ -28,6 +28,7 @@ const es='Coloca un afiche por la libertad de los presos políticos',en='Put up 
    await p.getByText('Compartir invitación',{exact:true}).click()
    await p.getByRole('button',{name:'Switch to English'}).click()
    await p.getByRole('heading',{name:en,exact:true}).waitFor()
+   assert.equal(await p.locator('header').getByRole('link',{name:'League',exact:true}).getAttribute('href'),'/league#league')
    await p.getByText(/^Funded posters: \d+\. Approved: \d+\.$/).waitFor()
    if(!live)await p.getByText('50 funded posters left',{exact:true}).waitFor()
    assert.equal(await p.getByText('Download QR code').isVisible(),true)
@@ -39,6 +40,7 @@ const es='Coloca un afiche por la libertad de los presos políticos',en='Put up 
    await p.getByRole('link',{name:/Create your own/}).click()
    await p.getByLabel('Task title',{exact:true}).fill('Keep my draft intact')
    await p.getByRole('button',{name:'Cambiar a español'}).click()
+   assert.equal(await p.locator('header').getByRole('link',{name:'Liga',exact:true}).getAttribute('href'),'/league#league')
    assert.equal(await p.getByLabel('Título de la tarea',{exact:true}).inputValue(),'Keep my draft intact')
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
    if(!live){

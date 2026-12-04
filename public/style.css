@@ -86,3 +86,5 @@ html:has(.profile-page) { background:var(--ow-canvas) }
   .profile-page article .action:active:not(:disabled) { filter:brightness(.92) }
 }
 .guide-link{display:block;margin-top:14px}
+html[lang=es] .nick [data-lang=en],html:not([lang=es]) .nick [data-lang=es]{display:none}
+.podium .spot b.nick{white-space:normal;line-height:1.2}.avatar.animal{font-size:25px}.place-1 .avatar.animal{font-size:32px}.rankrow .avatar.animal{font-size:20px}
