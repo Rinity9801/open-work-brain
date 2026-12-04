@@ -156,6 +156,28 @@ async function taskDetail(id,g,fromBoard){head('Task','',fromBoard?'#home':'#tas
 }
 let browsedJob;
 
+// Market uploads are served as downloads. Preview only the verified image/video formats
+// on the active card, using the MIME recorded at upload and the existing same-origin route.
+function previewUpload(frame,job){
+ const media=(job.media||[]).find(m=>m.type==='file'&&types.has(m.mime)&&/^(image|video)\//.test(m.mime)&&m.url==='/api/market/'+job.id+'/media');
+ if(!media)return;
+ const controller=new AbortController();
+ let objectURL;
+ (async()=>{
+  const res=await fetch(media.url,{signal:controller.signal,credentials:'same-origin'});
+  if(!res.ok)return;
+  const bytes=await res.blob();
+  if(controller.signal.aborted||!bytes.size||bytes.size>fileLimit)return;
+  const isVideo=media.mime.startsWith('video/'),node=el(isVideo?'video':'img');
+  if(isVideo){node.controls=true;node.playsInline=true;node.preload='metadata';node.setAttribute('aria-label',media.name)}
+  else node.alt=media.name;
+  node.onerror=()=>node.remove();
+  objectURL=URL.createObjectURL(bytes.slice(0,bytes.size,media.mime));
+  node.src=objectURL;frame.append(node);
+ })().catch(()=>{/* The decorative cover remains when the preview is unavailable. */});
+ return ()=>{controller.abort();if(objectURL)URL.revokeObjectURL(objectURL)};
+}
+
 function jobSlide(job,offset){
  const slide=el('article',undefined,'job-slide');
  const front=offset===0;
@@ -167,19 +189,27 @@ function jobSlide(job,offset){
  const row=el('div',undefined,'row');
  row.append(el('span',job.im&&!job.funded?'AWAITING FUNDING':'PREPAID JOB','kicker'),el('span',job.im?'US$1 per response':job.campaign?'US$1 per placement':sats(job.reward),'reward'));
  const jobText=job.campaign||job.im?el:original;
- face.append(row,jobText('h2',job.title),jobText('p',job.details,'deck-detail'));
+ const body=el('div',undefined,'job-body'),copy=el('div',undefined,'job-copy'),media=el('div',undefined,'job-media');
+ copy.append(jobText('p',job.details,'deck-detail'));
+ let dispose;
  if(job.campaign){
-  face.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of '+(job.seatCap||50)+' spots available':'Up to 50 workers','state'));
-  if(front)face.append(campaignVideo());
+  copy.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of '+(job.seatCap||50)+' spots available':'Up to 50 workers','state'));
  }
+ body.append(copy,media);
+ face.append(row,jobText('h2',job.title),body);
+ if(front&&job.campaign){
+  const group=campaignVideo();
+  media.append(group.querySelector('video'));face.append(group.querySelector('poster-strip'));
+ }else if(front){dispose=previewUpload(media,job)}
  slide.append(face);
- return {slide,offset};
+ return {slide,offset,dispose};
 }
 
 function jobCarousel(host,jobs){
  const carousel=el('section',undefined,'job-carousel');
  carousel.setAttribute('aria-label','Browse jobs');
  const stage=el('div',undefined,'job-stage');
+ if(jobs.some(job=>job.campaign))stage.classList.add('has-posters');
  const frame=el('div',undefined,'job-window');
  frame.append(stage);
  const view=actionLink('View job','#home');
@@ -216,7 +246,9 @@ function jobCarousel(host,jobs){
   }
  }
 
+ const releaseMedia=()=>{for(const item of slides)item.dispose?.()};
  function select(){
+  releaseMedia();
   const job=jobs[index];
   const offsets=jobs.length===1?[0]:[-1,0,1];
   slides=offsets.map(offset=>jobSlide(jobs[wrap(index+offset)],offset));
@@ -266,6 +298,7 @@ function jobCarousel(host,jobs){
   move(event.key==='ArrowLeft'?-1:1);
  });
  select();
+ return releaseMedia;
 }
 
 async function deck(g){
@@ -282,7 +315,7 @@ async function deck(g){
  let jobs=[],feed=null,loadError=false;
  function show(){
   if(!active(g))return;clear(slot);clear(links);
-  if(jobs.length)jobCarousel(slot,jobs);
+  if(jobs.length)stopPolling=jobCarousel(slot,jobs);
   else if(!loadError)slot.append(el('h2','No paid jobs available'));
   if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
   if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
