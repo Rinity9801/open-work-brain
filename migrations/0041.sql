@@ -8,7 +8,7 @@ CREATE TABLE planner_campaign_days(
 CREATE TRIGGER planner_campaign_capacity AFTER INSERT ON planner_campaigns BEGIN
  INSERT INTO planner_campaign_days(owner,day,created) VALUES(NEW.owner,unixepoch()/86400,1)
  ON CONFLICT(owner) DO UPDATE SET day=excluded.day,
- created=CASE WHEN day=excluded.day THEN created+1 ELSE 1 END;
+ created= CASE WHEN day=excluded.day THEN created+1 ELSE 1 END;
  SELECT CASE WHEN (SELECT created FROM planner_campaign_days WHERE owner=NEW.owner)>24
  THEN RAISE(ABORT,'planner_campaign_limit') END;
 END;
