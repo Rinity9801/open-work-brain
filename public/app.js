@@ -67,7 +67,9 @@ async function render(t=tab){
   if(auth.taskMap){
    const map=node('a','Task map','action secondary');
    map.href='/dashboard';
-   links.append(map);
+   const admin=node('a','Jobs admin','action secondary');
+   admin.href='/#admin';
+   links.append(map,admin);
   }
   V.append(links);
  }

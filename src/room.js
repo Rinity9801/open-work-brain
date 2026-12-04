@@ -3,6 +3,7 @@ import {lockedDeposit} from './market-pay.js'
 import {readPosterCapture} from './posters.js'
 import {locationResult} from '../public/venue.js'
 import {judgePoster} from './poster-vision.js'
+import {rewardSettlements} from './reward-settlements.js'
 const fail=(code,text)=>{throw Object.assign(Error(text),{status:code})}
 const q=(db,sql,...a)=>a.length?db.prepare(sql).bind(...a):db.prepare(sql)
 const ttl=15*60000
@@ -40,12 +41,11 @@ export async function roomWork(env,id,op,x,{judge=judgePoster,now=Date.now}={}){
  if(!saved&&!await q(db,'SELECT 1 FROM room_credits WHERE worker=?',id).first())fail(409,'Reservation expired or this photo has already earned a reward.')
  return {credited:true,earnedSats:status.unitSats}
 }
-// Allocate settled withdrawals oldest credit first across every earning source.
 export async function completedPosters(db){
- return (await q(db,`WITH ledger AS (SELECT id,worker,amount,SUM(amount) OVER(PARTITION BY worker ORDER BY coalesce(reviewed,stamp),rowid ROWS UNBOUNDED PRECEDING) AS through FROM submissions WHERE state='accepted'),
- settled AS (SELECT worker,sum(amount) AS paid FROM wallet_payouts WHERE state='paid' GROUP BY worker)
+ return (await q(db,`WITH ${rewardSettlements}
  SELECT k.capture AS id,k.at,l.amount AS sats,m.lat,m.lng,
- MAX(0,MIN(l.amount,COALESCE(s.paid,0)-(l.through-l.amount))) AS withdrawnSats,
- CASE WHEN coalesce(s.paid,0)>=l.through THEN 'paid' WHEN coalesce(s.paid,0)>l.through-l.amount THEN 'partial' ELSE 'credited' END AS status
- FROM campaign_credit k JOIN ledger l ON l.id='campaign:'||k.capture LEFT JOIN settled s ON s.worker=k.worker LEFT JOIN poster_map_cells m ON m.capture=k.capture ORDER BY k.at DESC,k.capture`).all()).results
+ l.withdrawn AS withdrawnSats,
+ CASE WHEN l.withdrawn=l.amount THEN 'paid' WHEN l.withdrawn>0 THEN 'partial' ELSE 'credited' END AS status
+ FROM campaign_credit k JOIN resolved_rewards l ON l.id='campaign:'||k.capture
+ LEFT JOIN poster_map_cells m ON m.capture=k.capture ORDER BY k.at DESC,k.capture`).all()).results
 }

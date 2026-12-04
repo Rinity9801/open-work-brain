@@ -255,6 +255,31 @@ Show audience QR|Mostrar el QR al público
 List|Lista
 Map|Mapa
 Poster campaign dashboard|Panel de la campaña de afiches
+Jobs admin|Administración de trabajos
+Use the Nostr account assigned to this campaign.|Usa la cuenta de Nostr asignada a esta campaña.
+This sign-in did not match the campaign reviewer or expired.|La sesión venció o la cuenta de Nostr no coincide con la del revisor de la campaña.
+Sign in with Nostr to open the admin dashboard.|Inicia sesión con Nostr para abrir el panel de administración.
+This Nostr account does not have admin access.|Esta cuenta de Nostr no tiene acceso de administración.
+Invalid job dashboard selection.|Selección inválida para el panel de trabajos.
+← All jobs|← Todos los trabajos
+All jobs|Todos los trabajos
+Marketplace job|Trabajo del mercado
+Poster job|Trabajo de afiches
+Video testimonials|Testimonios en video
+Prepaid rewards|Recompensas prepagadas
+Funded rewards|Recompensas financiadas
+Participants|Participantes
+Submitted|Enviados
+To review|Por revisar
+Open jobs|Trabajos abiertos
+Jobs in progress|Trabajos en curso
+Submissions to review|Envíos por revisar
+Completed jobs|Trabajos completados
+Awaiting funding|Pendiente de financiación
+Private drafts|Borradores privados
+Filter jobs|Filtrar trabajos
+No jobs in this view.|No hay trabajos en esta vista.
+Campaign reviewer dashboard|Panel del revisor de la campaña
 Open reviewer sign-in|Iniciar sesión como revisor
 Sign in as the campaign reviewer to open this dashboard.|Inicia sesión como revisor de la campaña para abrir este panel.
 Open campaign dashboard|Abrir panel de la campaña

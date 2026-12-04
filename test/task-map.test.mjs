@@ -4,10 +4,11 @@ import {DatabaseSync} from 'node:sqlite'
 import {createHash,randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import worker from '../src/worker.js'
+import {jobAdmin} from '../src/job-admin.js'
 import {marketWork} from '../src/market-work.js'
 
 function migrated(){const db=new DatabaseSync(':memory:');for(const f of fs.readdirSync(new URL('../migrations',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'));return db}
-function bind(db){return{async batch(q){db.exec('BEGIN');try{const out=[];for(const s of q)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}},prepare(sql){const stmt=db.prepare(sql);const b=(...vars)=>({bind:b,first:async k=>{const row=stmt.get(...vars);return k?(row?.[k]??null):row||null},all:async()=>({results:stmt.all(...vars)}),run:async()=>({meta:{changes:stmt.run(...vars.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x)).changes}})});return b()}}}
+function bind(db){return{async batch(q){db.exec('BEGIN');try{const out=[];for(const s of q)out.push(await (s.readOnly?s.all():s.run()));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}},prepare(sql){const stmt=db.prepare(sql);const b=(...vars)=>({bind:b,readOnly:/^\s*(WITH|SELECT)\b/i.test(sql),first:async k=>{const row=stmt.get(...vars);return k?(row?.[k]??null):row||null},all:async()=>({results:stmt.all(...vars)}),run:async()=>({meta:{changes:stmt.run(...vars.map(x=>x instanceof ArrayBuffer?new Uint8Array(x):x)).changes}})});return b()}}}
 import {schnorr} from '@noble/curves/secp256k1.js'
 import {bech32} from '@scure/base'
 import {taskMap} from '../src/task-map.js'
@@ -33,8 +34,10 @@ test('worldwide approvals require a distinct signed Nostr session and keep only 
  const sk=schnorr.utils.randomSecretKey(),pub=schnorr.getPublicKey(sk);env.WORLD_MAP_REVIEWER_NPUB=bech32.encode('npub',bech32.toWords(pub))
  const origin='https://test.invalid',call=(p,body,cookie='')=>worker.fetch(new Request(origin+'/api/'+p,{method:body?'POST':'GET',headers:{origin,cookie,'content-type':'application/json'},body:body?JSON.stringify(body):undefined}),env)
  assert.equal((await call('task-map')).status,401)
+ assert.equal((await call('admin/jobs')).status,401)
  const r=await call('session',{}),cookie=r.headers.get('set-cookie').split(';')[0]
  assert.equal((await call('task-map',null,cookie)).status,403)
+ assert.equal((await call('admin/jobs',null,cookie)).status,401)
  const e=await(await call('task-map/challenge',{},cookie)).json()
  assert.equal(e.tags[0][1],origin+'/api/task-map/login')
  e.pubkey=Buffer.from(pub).toString('hex');e.id=createHash('sha256').update(JSON.stringify([0,e.pubkey,e.created_at,e.kind,e.tags,e.content])).digest('hex')
@@ -56,6 +59,10 @@ test('worldwide approvals require a distinct signed Nostr session and keep only 
   assert.deepEqual(await(await call('nostr/status',null,cookie)).json(),{signedIn:true,taskMap:allowed})
   assert.equal((await call('league',null,cookie)).status,200)
   assert.equal((await call('task-map',null,cookie)).status,allowed?200:403)
+  const jobs=await call('admin/jobs',null,cookie)
+  assert.equal(jobs.status,allowed?200:403)
+  assert.equal(jobs.headers.get('cache-control'),'no-store')
+  if(allowed)assert.deepEqual((await jobs.json()).jobs,[])
  }
  const out=await res.json()
  // Sorted by value, so the order says nothing about when or where from each task came.
@@ -72,7 +79,7 @@ test('task map maps poster placements and Caracas captures to outcomes',async()=
  // A funded poster task, set up the way league.test.mjs funds one.
  d.exec("INSERT INTO wallet_keysets(id,unit,input_fee_ppk,keys,added) VALUES('fake-keys','sat',0,'{}',0)")
  const post=(owner,count)=>{const id=randomUUID()
-  d.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,state,created,request_key,poster) VALUES(?,?,'Task','Details',1,'draft',0,?,?)").run(id,owner.id,id,JSON.stringify({count}))
+  d.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,state,created,request_key,poster) VALUES(?,?,'Task','Details',1,'draft',0,?,?)").run(id,owner.id,id,count===null?null:JSON.stringify({count}))
   d.prepare("INSERT INTO market_deposits(task,amount,state,quote_enc,invoice,payment_hash,expiry,created) VALUES(?,1,'open','sealed',?,?,1,0)").run(id,id,id)
   d.prepare("UPDATE market_deposits SET state='minting',outputs_enc='test' WHERE task=?").run(id)
   d.prepare("INSERT INTO wallet_proofs(y,keyset,amount,enc,origin) VALUES(?,'fake-keys',1,'test',?)").run(randomUUID().replaceAll('-','').padEnd(66,'0'),'market:'+id)
@@ -84,7 +91,9 @@ test('task map maps poster placements and Caracas captures to outcomes',async()=
   d.prepare('INSERT INTO market_placements(id,attempt,digest,lat,lng,accuracy,taken,uploaded,permitted,jpeg) VALUES(?,?,?,?,?,5,?,?,1,?)').run(randomUUID(),a.id,createHash('sha256').update(randomUUID()).digest('hex'),lat,lng,t,t,new Uint8Array(32))}
 
  const owner=person(),w=person(),idle=person()
- const task=post(owner,2),open=post(owner,1)
+ const task=post(owner,2),open=post(owner,1),general=post(owner,null),draft=randomUUID()
+ d.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,state,created,request_key) VALUES(?,?,'Unpublished title','Private information',1,'draft',0,?)").run(draft,owner.id,draft)
+ d.exec('INSERT INTO impression_price(id,unit,quoted) VALUES(1,1000,1)')
  assert.equal((await work(task,'claim',w)).status,200)
  assert.equal((await work(open,'claim',idle)).status,200)
  place(task,10.5,-66.85);place(task,10.5,-66.84)
@@ -105,4 +114,20 @@ test('task map maps poster placements and Caracas captures to outcomes',async()=
  assert.deepEqual(await mapOf(env),{points:captures})
  assert.equal((await work(task,'review',owner,{submission:v.o.submission.id,decision:'accept'})).status,200)
  assert.deepEqual(await mapOf(env),{points:[...captures,[10.5,-66.85,'approved'],[10.5,-66.84,'approved']]})
+
+ const adminEnv={...env,CAMPAIGN_ENABLED:'1'}
+ const report=search=>jobAdmin(adminEnv,new URLSearchParams(search),(status,error)=>{throw Object.assign(Error(error),{status})})
+ const {summary,jobs}=await report('')
+ assert.deepEqual({...summary},{jobs:5,open:1,inProgress:1,completed:1,drafts:1,awaitingFunding:2,toReview:2,fundedSats:3,creditedSats:1,withdrawnSats:0,filteredCount:5})
+ assert.ok(!JSON.stringify(jobs).includes('Unpublished title'))
+ assert.equal(jobs.find(job=>job.id===general).kind,'marketplace')
+ const {job}=await report({job:task})
+ assert.equal(job.kind,'poster_job')
+ assert.equal(job.approved,1)
+ assert.equal(job.creditedSats,1)
+ assert.equal(job.fundedSlots,1)
+ assert.equal((await report({filter:'completed'})).jobs[0].id,task)
+ assert.equal((await report({filter:'awaiting_funding'})).jobs.length,2)
+ await assert.rejects(report({job:draft}),{status:404})
+ await assert.rejects(report({filter:'invalid'}),{status:400})
 })

@@ -193,3 +193,42 @@ poster-strip{display:block;position:relative;padding:.6rem 0}poster-strip[hidden
   .campaign-tools { grid-template-columns:max-content minmax(0,260px) auto;align-items:center;gap:12px }
   .campaign-tools span { justify-self:end }
 }
+
+.job-admin { margin-top:14px;gap:14px }
+.job-admin .campaign-metric strong { font-size:clamp(1.25rem,4.5vw,1.9rem) }
+.job-admin-tools { padding:10px 0 }
+.job-admin-tools select {
+  appearance:none;height:44px;padding-right:32px;cursor:pointer;
+  background-color:#fff;background-size:5px 5px;background-repeat:no-repeat;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:right 16px center,right 11px center;
+}
+.job-admin-tools :is(select:focus-visible,.action:focus-visible) { outline:3px solid #749d36;outline-offset:3px }
+.job-admin-tools .action { min-height:44px }
+.job-admin-row {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px;
+  padding:clamp(12px,3vw,19px);border:1px solid var(--line);border-radius:16px;background:#fffdf8;
+}
+.job-admin-row h2,.job-admin-detail h2 { font-size:clamp(1.2rem,3.5vw,1.65rem);overflow-wrap:anywhere }
+.job-admin-title { display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:4px }
+.job-admin-stage {
+  display:inline-block;max-width:8.5rem;padding:5px 8px;border-radius:8px;
+  background:#eaf0e4;color:var(--ink);font-weight:680;font-size:.8125rem;text-align:center;
+}
+.job-admin-counts {
+  grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;margin:0;padding:9px 0 0;border-top:1px solid var(--line);
+}
+.job-admin-counts div { display:flex;gap:9px;align-items:baseline }
+.job-admin-counts dt { color:var(--muted);font-size:.8125rem }
+.job-admin-counts dd { margin:0;font-weight:700;font-variant-numeric:tabular-nums }
+.job-admin-detail h2 { margin-top:9px }
+.job-admin .back { justify-self:start }
+.job-admin :is(.job-admin-money,.jobs-overview) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+@media(max-width:569px) {
+  .job-admin-money > :last-child { grid-column:1 / -1 }
+}
+@media(min-width:570px) {
+  .job-admin :is(.job-admin-money,.jobs-overview) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .job-admin-counts { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}

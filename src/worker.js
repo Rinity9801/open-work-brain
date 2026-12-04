@@ -11,6 +11,7 @@ import {funding} from './funding.js'
 import {league} from './league.js'
 import {reviewerKey,reviewerLogin} from './reviewer.js'
 import {taskMap} from './task-map.js'
+import {jobAdmin} from './job-admin.js'
 const json=(o,status=200,headers={})=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const hash=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof x==='string'?new TextEncoder().encode(x):x)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -52,6 +53,13 @@ export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env
  if(p==='/api/review/activate-campaign-limit'&&method==='POST'){
   if(env.CAMPAIGN_ENABLED!=='1'||!env.REVIEW_TOKEN||req.headers.get('authorization')!=='Bearer '+env.REVIEW_TOKEN)fail(403,'Private operation.')
   try{return json(await activateWalletLimit(env))}catch(e){if(e.status)throw e;fail(503,'Activation failed: '+String(e.message).slice(0,180))}
+ }
+ if(p==='/api/admin/jobs'){
+  if(method!=='GET')fail(405,'Unsupported request.')
+  const auth=await identity(env,await user(req,db))
+  if(!auth.signedIn)fail(401,'Sign in with Nostr to open the admin dashboard.')
+  if(!auth.taskMap)fail(403,'This Nostr account does not have admin access.')
+  return json(await jobAdmin(env,url.searchParams,fail))
  }
  if(p==='/api/caracas'||p.startsWith('/api/caracas/')){
   if(env.CAMPAIGN_ENABLED!=='1')fail(404,'Not open.')
