@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#193d31">
+<title>OpenWork · Task map</title>
+<link rel="stylesheet" href="/market.css">
+<link rel="stylesheet" href="/task-map.css">
+</head>
+<body class="task-map-page">
+<div class="shell">
+<header><a href="/market" class="brand" aria-label="OpenWork home"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#e1fa80"/><g stroke="#193d31" stroke-linecap="square" stroke-width="3"><path d="M18 8v20M8 18h20M11 11l14 14m0-14L11 25"/></g></svg><span>OpenWork</span></a><div class="header-actions"><button id="language-switch" type="button" translate="no">Español</button><a class="post-link" href="/market">Task board</a></div></header>
+<main id="content" tabindex="-1">
+ <div class="intro">
+  <h1>Task map</h1>
+  <p>Where people completed work across Venezuela. Darker areas had more tasks.</p>
+ </div>
+ <form id="access" class="card access">
+  <div class="field">
+   <label for="token">Reviewer token</label>
+   <input id="token" type="password" autocomplete="off" required>
+  </div>
+  <div class="actions">
+   <button class="action" type="submit">Load tasks</button>
+   <button class="action secondary" type="button" id="sample">Show sample data</button>
+  </div>
+  <p id="status" class="hint" role="status"></p>
+ </form>
+ <section class="map-layout">
+  <div class="map-frame">
+   <canvas id="map" tabindex="0" aria-label="Map of tasks in Venezuela. Drag or use arrow keys to move, scroll or + and − to zoom."></canvas>
+   <div class="map-buttons">
+    <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
+    <button type="button" data-zoom="-1" aria-label="Zoom out">−</button>
+   </div>
+   <output id="tip" class="map-tip" hidden></output>
+  </div>
+  <aside class="card map-side">
+   <div class="actions view-buttons">
+    <button type="button" class="action secondary" data-view="venezuela">Venezuela</button>
+    <button type="button" class="action secondary" data-view="caracas">Caracas</button>
+   </div>
+   <fieldset class="mode">
+    <legend>Color</legend>
+    <label class="consent-line"><input type="radio" name="mode" value="density" checked> Density</label>
+    <label class="consent-line"><input type="radio" name="mode" value="outcome"> By outcome</label>
+   </fieldset>
+   <div id="legend" class="legend"></div>
+   <dl id="totals" class="totals"></dl>
+  </aside>
+ </section>
+ <p class="map-caption"><a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank" translate="no">© OpenStreetMap contributors</a> · <span>States and highways: Natural Earth</span> · <a href="/poster-map-sources.txt" target="_blank">Map data</a> · <span>Locations are rounded to about 1 km. Density is recalculated at every zoom.</span></p>
+</main>
+<footer><span class="footmark" aria-hidden="true">✳</span> OpenWork <span class="foot-end"><a href="/market">Back to the task board</a></span></footer>
+</div>
+<script type="module" src="/task-map.js"></script>
+</body>
+</html>

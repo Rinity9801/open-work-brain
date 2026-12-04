@@ -317,6 +317,32 @@ OpenWork · Local jobs|OpenWork · Trabajos locales
 OpenWork home|Inicio de OpenWork
 Post a Task|Publicar tarea
 More ways to work|Más formas de trabajar
+Task map|Mapa de tareas
+OpenWork · Task map|OpenWork · Mapa de tareas
+Task board|Tablero de tareas
+Back to the task board|Volver al tablero de tareas
+Where people completed work across Venezuela. Darker areas had more tasks.|Dónde se completaron trabajos en Venezuela. Las zonas más oscuras tuvieron más tareas.
+Reviewer token|Clave de revisor
+Load tasks|Cargar tareas
+Show sample data|Ver datos de ejemplo
+Map of tasks in Venezuela. Drag or use arrow keys to move, scroll or + and − to zoom.|Mapa de tareas en Venezuela. Arrastra o usa las flechas para moverte; usa la rueda o + y − para acercar o alejar.
+Density|Densidad
+By outcome|Por resultado
+Fewer tasks|Menos tareas
+More|Más
+Pending|Pendiente
+Rejected|Rechazada
+In view|En pantalla
+1 task · Approved: {n} · Pending: {n} · Rejected: {n}|1 tarea · Aprobadas: {n} · Pendientes: {n} · Rechazadas: {n}
+{n} tasks · Approved: {n} · Pending: {n} · Rejected: {n}|{n} tareas · Aprobadas: {n} · Pendientes: {n} · Rechazadas: {n}
+Loading…|Cargando…
+Token not accepted.|Clave no aceptada.
+{n} tasks loaded.|{n} tareas cargadas.
+No tasks with a location yet.|Aún no hay tareas con ubicación.
+Could not load tasks. Try again.|No se pudieron cargar las tareas. Inténtalo de nuevo.
+Showing generated sample data, not real tasks.|Mostrando datos de ejemplo generados, no tareas reales.
+States and highways: Natural Earth|Estados y carreteras: Natural Earth
+Locations are rounded to about 1 km. Density is recalculated at every zoom.|Las ubicaciones se redondean a aproximadamente 1 km. La densidad se recalcula en cada nivel de zoom.
 FREEDOM TO EARN|LIBERTAD PARA GANAR
 Swipe right to accept or left to pass.|Desliza a la derecha para aceptar o a la izquierda para pasar.
 PREPAID JOB|TRABAJO PREPAGADO
