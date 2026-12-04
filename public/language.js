@@ -540,6 +540,11 @@ Featured|Destacado
 More templates|Más plantillas
 Custom|Personalizada
 Continue your draft|Continúa tu borrador
+Put up posters|Colocar afiches
+Post a video|Publicar un video
+Check a place|Revisar un lugar
+Photograph a product|Fotografiar un producto
+Create your own|Crear la tuya
 📣 Put up posters|📣 Colocar afiches
 ▶ Post a video|▶ Publicar un video
 ⌂ Check a place|⌂ Revisar un lugar
