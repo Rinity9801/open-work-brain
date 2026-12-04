@@ -70,7 +70,7 @@ function postPick(g){
  for(const [kind,d] of Object.entries(drafts))if(Object.hasOwn(KINDS,kind)&&(d.title||'').trim())list.append(choose('Continue your draft','“'+d.title.trim()+'” · '+KINDS[kind].name,'#post/'+kind));
  list.append(el('span','Featured','pick-label'),pick('poster',true),el('span','More templates','pick-label'),pick('video'),pick('place'),pick('product'),el('span','Custom','pick-label'),pick('custom'));
  const warning=notice(),mine=el('div',undefined,'card-list');root.append(list,warning,mine);
- api('market').then(m=>{if(!active(g))return;warning.textContent=m.paidOpen===true?'':'Public checkout is not open yet. You can prepare a draft here.';if(!m.mine?.length)return;mine.append(el('h2','Your posts','subhead'));for(const t of m.mine){const c=card();c.append(original('h3',t.title),el('p',sats(t.reward)+' · '+stateLabel(t.state),'hint'),a(t.state==='draft'?'Resume checkout':'View task',t.state==='draft'?'#pay/'+encodeURIComponent(t.id):openTask(t.id),'small-link'));mine.append(c)}}).catch(()=>{if(active(g))warning.textContent='Your posts are unavailable right now. Your draft stays here.'})
+ api('market').then(m=>{if(!active(g))return;warning.textContent=m.paidOpen===true?'':'Public checkout is not open yet. You can prepare a draft here.';if(!m.mine?.length)return;mine.append(el('h2','Your posts','subhead'));for(const t of m.mine){const c=card(),summary=el('p',undefined,'hint');summary.append(sats(t.reward)+' · ',el('span',stateLabel(t.state)));c.append(original('h3',t.title),summary,a(t.state==='draft'?'Resume checkout':'View task',t.state==='draft'?'#pay/'+encodeURIComponent(t.id):openTask(t.id),'small-link'));mine.append(c)}}).catch(()=>{if(active(g))warning.textContent='Your posts are unavailable right now. Your draft stays here.'})
 }
 function postForm(g,kind){const k=postKind(kind);head(k.icon+' '+k.name,k.video?'Upload a short video that shows what you need, give it a title and set one reward. It goes live after payment.':k.poster?'Upload your poster, choose where it goes and set one reward for all placements. It goes live after payment.':'Describe the work and set one reward. Your task goes live after payment.','#post','All kinds of work');const form=el('form',undefined,'form');
 const title=field(form,'title','Task title','text',{required:true,maxLength:120,placeholder:k.titleHint||'Photograph a community noticeboard'}).n;
@@ -83,28 +83,30 @@ const addMedia=()=>{file=field(form,'file',k.video?'Your video (MP4 or WebM)':k.
 if(k.video){addMedia();addDetails()}else{addDetails();addMedia()}
 const savedFile=el('small','', 'hint');file.wrap.append(savedFile);
 const getPoster=k.poster||k.posterOption?posterEditor(form,draft.poster,!!k.poster,poster=>{if(poster)draft.poster=poster;else delete draft.poster;delete draft.key;draftSave();showPay()}):()=>null;
-const reward=field(form,'reward','Reward in sats','number',{required:true,min:'1',max:'4000',step:'1',inputMode:'numeric',placeholder:'100'}).n;
+const reward=field(form,'reward','Reward in sats','number',{required:true,min:'1',step:'1',inputMode:'numeric',placeholder:'100'}).n;
 const pay=el('div',undefined,'pay-summary');form.append(pay);
-function showPay(){const n=Number(reward.value),ok=Number.isInteger(n)&&n>=1&&n<=4000,count=draft.poster?.count;clear(pay);const line=el('div',undefined,'row');line.append(el('b',ok?'The worker gets '+sats(n):'Reward: 1 to 4,000 whole sats'),el('span',ok?sats(n):'–','reward'));
+function validReward(){return /^\d+$/.test(reward.value)&&Number.isSafeInteger(Number(reward.value))&&Number(reward.value)>0}
+function rewardHint(){return /^\d+$/.test(reward.value)&&!Number.isSafeInteger(Number(reward.value))?'This amount is too large to record exactly.':'Enter a positive whole number of sats.'}
+function showPay(){const n=Number(reward.value),ok=validReward(),count=draft.poster?.count;clear(pay);const line=el('div',undefined,'row');line.append(el('b',ok?'The worker gets '+sats(n):rewardHint()),el('span',ok?sats(n):'–','reward'));
  pay.append(line,el('p',(ok&&Number.isInteger(count)&&count>0?'One worker puts up all '+count+' posters for the whole reward: about '+sats(Math.floor(n/count))+' a poster. ':'')+'No fee: you pay only the worker, and the reward is released when you accept the work.','hint'))}
 const fields={title,details,mustShow,reward,link};for(const key of schema)fields[key].value=typeof draft[key]==='string'?draft[key]:'';showPay();
 function describeFile(){savedFile.textContent=selectedFile?'Selected file · '+selectedFile.name:draft.fileName?'Reattach '+draft.fileName+' before continuing.':''}
 describeFile();file.n.onchange=()=>{error.textContent='';selectedFile=file.n.files[0]||null;draft.fileName=selectedFile?.name||'';delete draft.key;draftSave();describeFile()};
 const remove=button('Remove file',()=>{selectedFile=null;file.n.value='';draft.fileName='';delete draft.key;draftSave();describeFile();remove.hidden=true},true);remove.hidden=!draft.fileName;file.wrap.append(remove);file.n.addEventListener('change',()=>remove.hidden=!draft.fileName);
-form.addEventListener('input',()=>{for(const key of schema)draft[key]=fields[key].value;delete draft.key;draftSave();showPay()});
-const warning=notice(),error=notice('',true),send=el('button','Continue to payment','action');send.type='submit';const storage=el('small','Workers can see the published task and its supporting material. Use this browser to review the work. Clearing site data can remove your access.','hint');
+form.addEventListener('input',()=>{error.textContent='';for(const key of schema)draft[key]=fields[key].value;delete draft.key;draftSave();showPay()});
+const warning=notice(),error=notice('',true),send=el('button','Checking checkout…','action');send.type='submit';send.disabled=true;const storage=el('small','Workers can see the published task and its supporting material. Use this browser to review the work. Clearing site data can remove your access.','hint');
 form.append(storage,warning,error,send);root.append(form);let open=null,busy=false;
-async function getMarket(){try{const m=await api('market');if(!active(g))return;open=m.paidOpen===true;warning.textContent=open?'':'Public checkout is not open yet. You can prepare and keep your draft here.';send.textContent=open?'Continue to payment':'Save draft'}catch(e){if(active(g))warning.textContent='Checkout status is unavailable. Your draft stays here.'}}
+async function getMarket(){try{const m=await api('market');if(!active(g))return;open=m.paidOpen===true;warning.textContent=open?'':'Public checkout is not open yet. You can prepare and keep your draft here.';send.textContent=open?'Continue to payment':'Save draft'}catch(e){if(active(g)){open=null;warning.textContent='Checkout status is unavailable. Your draft stays here.';send.textContent='Try again'}}finally{if(active(g))send.disabled=false}}
 getMarket();
 // What the result must show is part of the task text, so workers see it with the details.
 const fullDetails=()=>{const d=details.value.trim()||(k.video?VIDEO_BRIEF:''),m=mustShow.value.trim();return m?d+'\n\nThe result must show: '+m:d};
-form.onsubmit=async ev=>{ev.preventDefault();if(busy)return;error.textContent='';if(!form.reportValidity())return;if(link.value&&!external(link.value)){error.textContent='Use an HTTPS link without a username or password.';return}
+form.onsubmit=async ev=>{ev.preventDefault();if(busy)return;error.textContent='';if(!form.reportValidity())return;if(!validReward()){error.textContent=rewardHint();reward.focus();return}if(link.value&&!external(link.value)){error.textContent='Use an HTTPS link without a username or password.';return}
 if(k.video&&!link.value.trim()&&!(selectedFile?.type||'').startsWith('video/')){error.textContent='Attach your video or paste a link to it.';return}
 if(fullDetails().length>4000){error.textContent='Shorten the details: together with what the result must show, keep them under 4,000 characters.';return}
 let poster;try{poster=getPoster();if(poster&&!link.value.trim()&&!((selectedFile?.type||'').startsWith('image/')||selectedFile?.type==='application/pdf'))throw Error('Attach the printable poster or provide its HTTPS link.')}catch(e){error.textContent=errMsg(e);return}
 if(draft.fileName&&!selectedFile){error.textContent='Reattach your supporting file or remove it to continue.';return}
 if(selectedFile&&(!types.has(selectedFile.type)||selectedFile.size>fileLimit||!selectedFile.size)){error.textContent='Choose a supported file between 1 byte and 1 MiB, or share an HTTPS link.';return}
-if(open!==true){if(open===null)await getMarket();if(open!==true){warning.textContent='Draft saved in this tab. Public checkout is not open yet.';return}}
+if(open!==true){send.disabled=true;await getMarket();if(active(g)&&open===false)warning.textContent='Draft saved in this tab. Public checkout is not open yet.';return}
 busy=true;send.disabled=true;send.textContent='Preparing checkout…';try{await session();if(!active(g))return;draft.key||=crypto.randomUUID();draftSave();const payload={requestKey:draft.key,title:title.value.trim(),details:fullDetails(),reward:Number(reward.value)};if(poster)payload.poster=poster;if(link.value)payload.link=link.value.trim();if(selectedFile){const raw=new Uint8Array(await selectedFile.arrayBuffer());let bin='';for(let i=0;i<raw.length;i+=4096)bin+=String.fromCharCode(...raw.subarray(i,i+4096));payload.file={name:selectedFile.name,mime:selectedFile.type,data:btoa(bin)}}
 const r=await api('market',payload);if(!idOK(r.id))throw Error('Could not confirm the saved task. Check Your posts.');if(!active(g))return;selectedFile=null;delete drafts[kind];draft={};draftSave();routeTo('pay/'+r.id)}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;send.disabled=false;send.textContent='Continue to payment'}}
 }
@@ -128,7 +130,7 @@ async function checkout(id,g){
    const box=el('textarea',undefined,'invoice-field');box.readOnly=true;box.value=invoice;box.hidden=true;box.setAttribute('aria-label','Lightning invoice');const copy=button('Copy invoice',()=>copyBill(copy,box),true);actions.append(actionLink('Open wallet','lightning:'+invoice),copy,button('Check payment',()=>update(false),true));panel.append(box);
    try{const {renderQR}=await import('/market-qr.js');if(active(g))await renderQR(canvas,invoice)}catch{canvas.hidden=true;error.textContent='QR code could not display. Use Open wallet or Copy invoice.'}
   }
-  status.textContent='Awaiting payment'+(expiry?' · Invoice expires at '+new Date(expiry*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')+'.';schedule()
+  status.replaceChildren(el('span','Awaiting payment.'));if(expiry){const when=new Date(expiry*1000),time=el('time',when.toLocaleTimeString(document.documentElement.lang,{hour:'numeric',minute:'2-digit'}));time.dateTime=when.toISOString();status.append(' ',el('span','Invoice expires at'),' ',time)}schedule()
  }
  async function update(start){
   if(working||!active(g)||finished)return;working=true;clearTimeout(timer);error.textContent='';

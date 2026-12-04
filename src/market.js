@@ -9,7 +9,7 @@ const project=r=>({id:r.id,title:r.title,details:r.details,reward:r.reward,state
 export function validateDraft(x,fail){
  const line=(s,min,max)=>typeof s==='string'&&s.trim().length>=min&&s.trim().length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s)
  if(!uuid.test(x.requestKey)||!line(x.title,1,120)||!line(x.details,1,4000))fail(400,'Add a title (up to 120 characters) and task details (up to 4,000).')
- if(!Number.isSafeInteger(x.reward)||x.reward<1||x.reward>4000)fail(400,'Enter a reward from 1 to 4,000 whole sats.')
+ if(!Number.isSafeInteger(x.reward)||x.reward<1)fail(400,'Enter a positive whole number of sats.')
  let link=null,file=null
  if(x.link){try{const u=new URL(x.link);if(u.protocol!=='https:'||!u.hostname||u.username||u.password||u.href.length>2000)throw Error();link=u.href}catch{fail(400,'Use a full HTTPS link without a login or password.')}}
  if(x.file){const f=x.file;if(!line(f.name,1,150)||/[\\/\r\n]/.test(f.name)||typeof f.data!=='string'||f.data.length>1398104||!f.data.length||f.data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.data))fail(400,'Choose a file up to 1 MiB, or paste an HTTPS link.')
@@ -22,13 +22,7 @@ export function validateDraft(x,fail){
  }
  return {title:x.title.trim(),details:x.details.trim(),reward:x.reward,key:x.requestKey,link,file,poster:posterConfig(x.poster,file,link,fail)}
 }
-async function rate(req,env,c,kind,limit){
- const now=Date.now(),ip=req.headers.get('cf-connecting-ip')||'unknown',period=3600000,epoch=Math.floor(now/period)
- const key=await c.hash(env.REVIEW_TOKEN+'|market|'+kind+'|'+ip+'|'+epoch)
- const hit=await env.DB.prepare('INSERT INTO market_rate(bucket,n,until_ms) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET n=n+1 WHERE n<? RETURNING n').bind(key,(epoch+1)*period,limit).first()
- if(!hit)c.fail(429,'Too many requests. Please try again later.')
-}
-export async function market(req,env,c){
+export async function market(req,env,c,paymentServices={}){
  const {id,body,json,fail}=c,db=env.DB, url=new URL(req.url),method=req.method
  const open=req.headers.get('x-ow-work-enabled')==='yes'
  const match=url.pathname.match(/^\/api\/market(?:\/([0-9a-f-]{36})(?:\/(checkout|sync|media|claim|submit|review|work|placement|proof)(?:\/([0-9a-f-]{36}))?)?)?$/)
@@ -38,7 +32,7 @@ export async function market(req,env,c){
  if(!key&&method==='GET'){
   await expireMarketClaims(db)
   const [list,mine,assigned]=await Promise.all([db.prepare("SELECT "+fields+" FROM market_tasks WHERE state='published' ORDER BY published DESC,id LIMIT 100").all(),id?db.prepare('SELECT '+fields+' FROM market_tasks WHERE owner=? ORDER BY created DESC LIMIT 50').bind(id).all():{results:[]},id?db.prepare("SELECT "+fields+" FROM market_tasks WHERE id IN (SELECT task FROM market_attempts WHERE worker=? AND state IN ('claimed','submitted','accepted')) ORDER BY created DESC LIMIT 100").bind(id).all():{results:[]}])
-  return json({paidOpen:open,maxReward:4000,tasks:list.results.map(project),mine:mine.results.map(project),assigned:assigned.results.map(project)})
+  return json({paidOpen:open,tasks:list.results.map(project),mine:mine.results.map(project),assigned:assigned.results.map(project)})
  }
  if(method==='POST'&&!open)fail(503,'Paid work is not open in this browser yet.')
  if(!key&&method==='POST'){
@@ -46,7 +40,6 @@ export async function market(req,env,c){
   const x=validateDraft(await body(req,1415000),fail)
   const dupe=()=>db.prepare('SELECT id FROM market_tasks WHERE owner=? AND request_key=?').bind(id,x.key).first('id')
   const saved=await dupe();if(saved)return json({id:saved})
-  await rate(req,env,c,'draft',24)
   const task=crypto.randomUUID()
   try{await db.prepare("INSERT INTO market_tasks(id,owner,title,details,reward,created,request_key,link,filename,mime,attachment,poster) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(task,id,x.title,x.details,x.reward,Date.now(),x.key,x.link,x.file?.name??null,x.file?.mime??null,x.file?.bytes??null,x.poster?JSON.stringify(x.poster):null).run()}catch(e){const already=await dupe();if(already)return json({id:already});throw e}
   return json({id:task},201)
@@ -64,10 +57,7 @@ export async function market(req,env,c){
  if(['claim','submit','review','work','placement'].includes(action))return marketWork(req,env,c,key,action)
  if(!['checkout','sync'].includes(action)||method!=='POST')fail(405,'Unsupported request.')
  if(row.owner!==id)fail(404,'Task not found.')
- if(action==='checkout'&&!await db.prepare('SELECT 1 AS n FROM market_deposits WHERE task=?').bind(key).first())await rate(req,env,c,'invoice',12)
- try{return json(await requesterDeposit(env,key,row.reward,{create:action==='checkout'}))}catch(e){
- if(/market lifetime cap|market .*cap|outstanding .*cap|outstanding .*limit/i.test(String(e)+' '+e.cause))fail(409,'There is not enough room in the pilot budget for this invoice. No payment is due.')
- throw e}
+ return json(await requesterDeposit(env,key,row.reward,{...paymentServices,create:action==='checkout'}))
 }
 export async function syncMarketplace(env){
  const db=env.DB,now=Date.now()

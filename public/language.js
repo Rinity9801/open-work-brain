@@ -623,7 +623,22 @@ A photo of the banner up at the entrance|Una foto de la pancarta colgada en la e
 Up to 1 MiB, about 10 to 20 seconds from a phone. For a longer video, paste a link to it below instead.|Máximo 1 MiB, unos 10 a 20 segundos grabados con el teléfono. Para un video más largo, pega abajo su enlace.
 An image or PDF of the printable poster, up to 1 MiB. For a larger file, add its HTTPS link below.|Una imagen o PDF del afiche para imprimir, máximo 1 MiB. Para un archivo más grande, agrega abajo su enlace HTTPS.
 The worker gets {n} sats|La persona recibe {n} sats
-Reward: 1 to 4,000 whole sats|Recompensa: de 1 a 4.000 sats enteros
+Enter a positive whole number of sats.|Ingresa una cantidad entera de sats mayor que cero.
+This amount is too large to record exactly.|Esta cantidad es demasiado grande para registrarla con exactitud.
+Your Lightning provider currently accepts invoices up to {n} sats.|Tu proveedor de Lightning acepta actualmente facturas de hasta {n} sats.
+Your Lightning provider currently requires at least {n} sats.|Tu proveedor de Lightning exige actualmente un mínimo de {n} sats.
+Lightning invoices are temporarily unavailable. Your task is saved.|Las facturas Lightning no están disponibles por el momento. Tu tarea está guardada.
+Checking checkout…|Comprobando la disponibilidad del pago…
+Preparing checkout…|Preparando el pago…
+Checkout status is unavailable. Your draft stays here.|No se pudo comprobar la disponibilidad del pago. Tu borrador sigue aquí.
+Draft saved in this tab. Public checkout is not open yet.|El borrador está guardado en esta pestaña. El pago público aún no está disponible.
+Awaiting payment.|Pendiente de pago.
+Invoice expires at|La factura vence a las
+{n} sats reward|Recompensa de {n} sats
+Payment status is unavailable. Do not pay again until it is confirmed.|No se pudo comprobar el estado del pago. Espera la confirmación antes de volver a pagar.
+Do not pay this invoice. Check its status if you already paid.|No pagues esta factura. Si ya pagaste, comprueba su estado.
+The wallet did not return a usable Lightning invoice.|La billetera no devolvió una factura Lightning válida.
+QR code could not display. Use Open wallet or Copy invoice.|No se pudo mostrar el código QR. Usa Abrir billetera o Copiar factura.
 No fee: you pay only the worker, and the reward is released when you accept the work.|Sin comisión: pagas solo a la persona, y la recompensa se libera cuando aceptas el trabajo.
 One worker puts up all {n} posters for the whole reward: about {n} sats a poster. No fee: you pay only the worker, and the reward is released when you accept the work.|Una sola persona coloca los {n} afiches por la recompensa completa: unos {n} sats por afiche. Sin comisión: pagas solo a la persona, y la recompensa se libera cuando aceptas el trabajo.
 Attach your video or paste a link to it.|Adjunta tu video o pega su enlace.
@@ -643,7 +658,10 @@ export function translate(text,lang){
  if(result==null){
   for(const [pattern,pair] of templates){const m=pattern.exec(key);if(m){let n=1;result=pair[i].replace(/\{n\}/g,()=>m[n++]);break}}
  }
- return result==null?text:text.replace(key,()=>result)
+ if(result==null&&!/^\d[\d.,]* sats(?: ·)?$/.test(key))return text
+ const translated=result==null?text:text.replace(key,()=>result)
+ // A satoshi is indivisible. Preserve the digits and localize an existing thousands separator.
+ return translated.replace(/\b(\d{1,3}(?:[.,]\d{3})+)(?= sats\b)/g,amount=>amount.replace(/[.,]/g,lang==='es'?'.':','))
 }
 export function setupLanguage(){
  const b=document.querySelector('#language-switch');if(!b)return

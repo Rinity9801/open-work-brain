@@ -405,3 +405,29 @@ test('an empty fee pool refuses payouts instead of using mission budgets', async
   assert.equal(h.mint.calls.filter(x => x === 'melt').length, 0);
   assert.equal(g(h, "SELECT count(*) FROM wallet_proofs WHERE state!='unspent'"), 0);
 });
+
+test('larger requester-prepaid earnings can be withdrawn in full in three existing Lightning withdrawals',async()=>{
+ const {Fake}=await import('./helpers/cashu.mjs'),{dbFixture}=await import('./helpers/campaign-ledger.mjs'),{market}=await import('../src/market.js');
+ const issuing=new Fake(),{d,db}=await dbFixture(issuing),h=harness({feeReserve:2,lnFee:1});
+ h.db={...db,raw:d};h.env={...h.env,DB:h.db,WALLET_KEY:'f3'.repeat(32)};
+ Object.assign(h.mint,{ks:issuing.ks,id:issuing.k.id,keys:issuing.k.keys});issuing.now=h.now();
+ const service={walletFactory:()=>issuing,now:h.now},api=(worker,path,x)=>{
+  const req=new Request(ORIGIN+'/api/market'+path,{method:x?'POST':'GET',headers:{origin:ORIGIN,'x-ow-work-enabled':'yes'}});
+  return market(req,h.env,{id:worker,json:o=>o,fail,body:async()=>x},service);
+ };
+ const task=await api('a','',{title:'Test job',details:'Test brief',reward:24567,requestKey:crypto.randomUUID()});
+ const path='/'+task.id;
+ assert.equal((await api('a',path+'/checkout',{})).status,'unpaid');issuing.quotes.get('q1').state='PAID';
+ assert.deepEqual(await api('a',path+'/sync',{}),{status:'funded'});await api('b',path+'/claim',{});
+ const work=await api('b',path+'/submit',{text:'Complete'});await api('a',path+'/review',{decision:'accept',submission:work.submission.id});
+ const cap=g(h,'SELECT sats FROM lifetime_committed');let remaining=24567;
+ for(const ns of [10000,10000,4567]){
+  assert.equal(g(h,"SELECT sats FROM wallet_available WHERE worker='b'"),remaining);
+  const invoice=h.mint.invoice(ns),r=await call(h,'POST','/api/wallet/pay',{worker:'b',body:{invoice}});
+  assert.equal(r.data.state,'paid',JSON.stringify(r));remaining-=ns;
+  assert.equal(g(h,"SELECT sats FROM wallet_available WHERE worker='b'"),remaining);
+ }
+ assert.equal(g(h,"SELECT sum(amount) FROM wallet_payouts WHERE state='paid'"),24567);
+ assert.equal(g(h,"SELECT sum(fee_hold-change) FROM wallet_payouts WHERE state='paid'"),3);
+ assert.equal(g(h,'SELECT sats FROM lifetime_committed')-cap,g(h,'SELECT sum(fee_hold) FROM wallet_payouts'));
+});

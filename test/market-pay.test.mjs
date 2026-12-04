@@ -5,11 +5,11 @@ import fs from 'node:fs'
 import {Fake,invoice} from './helpers/cashu.mjs'
 import {requesterDeposit} from '../src/market-pay.js'
 import {unseal} from '../src/funding.js'
-function suite(){
+function suite(amount=13){
  const d=new DatabaseSync(':memory:')
  for(const f of fs.readdirSync(new URL('../migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())d.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'))
  const db={prepare(sql){const s=d.prepare(sql);const b=(...v)=>({bind:b,first:async()=>s.get(...v),run:()=>s.run(...v)});return b()},async batch(items){d.exec('BEGIN');try{const result=[];for(const i of items)result.push(i.run());d.exec('COMMIT');return result}catch(e){d.exec('ROLLBACK');throw e}}}
- const w=new Fake(),env={DB:db,WALLET_KEY:'a1'.repeat(32)},id=crypto.randomUUID(),amount=13
+ const w=new Fake(),env={DB:db,WALLET_KEY:'a1'.repeat(32)},id=crypto.randomUUID()
  d.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').run('owner','test1',w.now)
  d.prepare('INSERT INTO market_tasks(id,owner,title,details,reward,created,request_key) VALUES(?,?,?,?,?,?,?)').run(id,'owner','Test','Test request',amount,w.now,crypto.randomUUID())
  const go=(create=false)=>requesterDeposit(env,id,amount,{create,walletFactory:()=>w,now:()=>w.now})
@@ -21,7 +21,7 @@ test('private requester checkout reuses one invoice, publishes only against veri
  const [a,b]=await Promise.all([go(true),go(true)]);assert.equal(a.invoice,b.invoice);assert.equal(a.status,'unpaid');assert.equal(published(),0)
  const q=[...w.quotes.values()].find(x=>x.request===a.invoice);q.state='PAID';assert.deepEqual(await go(),{status:'funded'});assert.equal(published(),1);assert.equal(w.issues,1)
  assert.deepEqual(await go(true),{status:'funded'});assert.equal(w.issues,1)
- assert.equal(d.prepare('SELECT sats FROM lifetime_committed').get().sats,amount);assert.equal(d.prepare('SELECT count(*) n FROM wallet_payouts').get().n,0);
+ assert.equal(d.prepare('SELECT sats FROM lifetime_committed').get().sats,0);assert.equal(d.prepare('SELECT count(*) n FROM wallet_payouts').get().n,0);
  const p=d.prepare('SELECT sum(amount) total, min(enc) cipher FROM wallet_proofs').get();assert.equal(p.total,amount);assert.match(p.cipher,/^v1\./)
 })
 test('a lost issuance response restores only the same encrypted outputs and can finish after invoice expiry',async()=>{
@@ -46,12 +46,21 @@ test('two concurrent settlement polls import a single set of proofs and publish 
  const both=await Promise.all([go(),go()]);assert.ok(both.every(x=>['funded','confirming'].includes(x.status)));assert.ok(both.some(x=>x.status==='funded'))
  assert.equal(w.issues,1);assert.equal(published(),1);assert.equal(d.prepare('SELECT sum(amount) n FROM wallet_proofs').get().n,amount)
 })
-test('cap or reward mismatch never leaves a payable invoice in local storage',async()=>{
- const {d,go}=suite();d.exec("INSERT INTO network_fee_reserves(payment,sats) VALUES('cap-test',9995)")
- await assert.rejects(go(true),/cap/)
- assert.equal(d.prepare('SELECT COUNT(*) n FROM market_deposits').get().n,0)
+test('a saved large draft can get one invoice, settle and publish at a full operator cap',async()=>{
+ const {d,w,go,published,amount}=suite(24567);d.exec("INSERT INTO network_fee_reserves(payment,sats) VALUES('cap-test',10000)")
+ const a=await go(true);assert.equal(a.status,'unpaid');assert.deepEqual(await go(true),a);assert.equal(published(),0);
+ w.quotes.get('q1').state='PAID';assert.deepEqual(await go(),{status:'funded'});assert.deepEqual(await go(true),{status:'funded'});
+ assert.equal(published(),1);assert.equal(d.prepare('SELECT sum(amount) n FROM wallet_proofs').get().n,amount);
+ assert.equal(d.prepare('SELECT sats FROM lifetime_committed').get().sats,10000);
+ assert.equal(d.prepare('SELECT count(*) n FROM wallet_payouts').get().n,0);
 })
-
+test('provider limits are checked before creating a quote and cannot strand an existing invoice',async()=>{
+ const {d,w,go,published}=suite();
+ w.getMintInfo=()=>({isSupported:()=>({disabled:false,params:[{method:'bolt11',unit:'sat',max_amount:12}]})});
+ await assert.rejects(go(true),e=>e.status===422&&e.message.includes('12 sats'));assert.equal(w.n,0);assert.equal(published(),0);
+ w.getMintInfo=Fake.prototype.getMintInfo;await go(true);w.quotes.get('q1').state='PAID';
+ w.getMintInfo=()=>({isSupported:()=>({disabled:true,params:[]}),maxArrayLength:1000});assert.deepEqual(await go(),{status:'funded'});assert.equal(published(),1);
+})
 test('live Forge may omit expiry on status lookup; invoice and saved expiry stay bound',async()=>{
  const {w,go,published}=suite();const original=await go(true);w.override={expiry:null};
  assert.deepEqual(await go(),original);assert.equal(published(),0);

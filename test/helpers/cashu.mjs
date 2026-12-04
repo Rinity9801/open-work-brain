@@ -9,6 +9,7 @@ export function invoice(sats,time,salt){
 }
 export class Fake{
  constructor(){this.n=0;this.quotes=new Map();this.saved=new Map();this.issues=0;this.now=Date.now();this.ks=createNewMintKeys(16,undefined,{versionByte:0,unit:'sat'});const id=this.ks.keysetId,keys=serializeMintKeys(this.ks.pubKeys);this.k={id,keys,toMintKeyset:()=>({id,unit:'sat',input_fee_ppk:0}),toMintKeys:()=>({id,keys})};this.mint={restore:async({outputs})=>({outputs,signatures:outputs.map(o=>this.saved.get(o.B_))})}}
+ getMintInfo(){return {isSupported:()=>({disabled:false,params:[{method:"bolt11",unit:"sat",min_amount:1,max_amount:10000000}]}),maxArrayLength:1000}}
  async loadMint(){}
  async createLockedMintQuote(amount,pubkey){const quote='q'+ ++this.n,q={amount,unit:'sat',pubkey,quote,state:'UNPAID',expiry:Math.floor(this.now/1000)+3600,request:invoice(amount+(this.badEncoded?1:0),this.now,this.n)};this.quotes.set(quote,q);return {...q}}
  async checkMintQuoteBolt11(q){return {...this.quotes.get(q),...this.override}}

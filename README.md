@@ -16,7 +16,7 @@ OpenWork is our entry into [AI Hack for Freedom IV](https://www.aihackforfreedom
 
 ## How it works
 
-1. **Post and fund a job.** Describe what you need, where it can be done and what a successful submission should show. Set a reward and prepay the Lightning invoice to publish the job.
+1. **Post and fund a job.** Describe what you need, where it can be done and what a successful submission should show. Set a reward in whole sats and prepay the Lightning invoice to publish the job. If you leave checkout, reopen the saved draft under **Post a task → Your posts**. Other requesters’ unpaid invoices do not use your budget.
 2. **Do the work.** Browse the board on your phone, open a job to see its reward and instructions, then submit the requested photo or video. Location-based jobs ask for your location when they need to verify a submission.
 3. **Collect your earnings.** Approved work adds sats to your balance. Sign in with Nostr, open **You → Earnings**, scan or paste a Lightning invoice from your wallet and withdraw. You can leave part of your balance for later.
 

@@ -1,6 +1,7 @@
 // One requester invoice per task. This path cannot create an operator top-up or pay an invoice.
 import {Wallet, OutputData, getPubKeyFromPrivKey, hasValidDleq} from '@cashu/cashu-ts'
 import {forgeMint} from './forge-transport.js'
+import {checkRequesterChange,normalizeRequesterProofs} from './requester-change.js'
 import {parseInvoice} from './forge.js'
 import {seal,unseal,proofSeal,yOf} from './funding.js'
 
@@ -15,6 +16,16 @@ async function keysForTask(secret,id){
  const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,encoder.encode('open-work-brain:requester:nut20:v1:'+id)))
  return {privkey:hex(bytes),pubkey:hex(getPubKeyFromPrivKey(bytes))}
 }
+// Apply the connected mint’s advertised NUT-04 range only to a new invoice.
+// A settled or payable quote is still eligible for recovery if the mint changes its limits later.
+function checkRequesterMethod(w,amount){
+ const {disabled,params}=w.getMintInfo().isSupported(4);
+ const method=params.find(m=>m.method==='bolt11'&&m.unit==='sat');
+ const refuse=(status,message)=>{throw Object.assign(Error(message),{status})};
+ if(disabled||!method)refuse(503,'Lightning invoices are temporarily unavailable. Your task is saved.');
+ if(method.max_amount!=null&&amount>numeric(method.max_amount))refuse(422,'Your Lightning provider currently accepts invoices up to '+numeric(method.max_amount)+' sats.');
+ if(method.min_amount!=null&&amount<numeric(method.min_amount))refuse(422,'Your Lightning provider currently requires at least '+numeric(method.min_amount)+' sats.');
+}
 function checkQuote(q,amount,lock,created,savedExpiry){
  must(typeof q?.quote==='string'&&q.quote.length>0&&q.quote.length<1024&&q.unit==='sat'&&numeric(q.amount)===amount&&q.pubkey===lock.pubkey,'Requester quote mismatch')
  const invoice=parseInvoice(q.request,created,Math.max(amount,10000))
@@ -24,10 +35,6 @@ function checkQuote(q,amount,lock,created,savedExpiry){
  const cutoff=q.expiry??savedExpiry??boltExpiry
  must(invoice.sats===amount&&Number.isSafeInteger(cutoff)&&cutoff>0,'Requester invoice mismatch')
  return {invoice:invoice.invoice,hash:invoice.paymentHash,expiry:Math.min(boltExpiry,cutoff)}
-}
-function unpack(amount,id){
- const os=[];for(let unit=1,left=amount;left;unit*=2,left=Math.floor(left/2))if(left%2)os.push(OutputData.createSingleRandomData(unit,id))
- return os
 }
 async function recover(w,outputs){
  const r=await w.mint.restore({outputs:outputs.map(o=>o.blindedMessage)})
@@ -43,7 +50,7 @@ async function recover(w,outputs){
 // The caller authorizes the poster (or is a scheduled job) and reads id/reward from the task row.
 // create=false never creates an invoice, even when there is no stored quote. Never return a quote id.
 export async function requesterDeposit(env,id,amount,{create=false,walletFactory=()=>new Wallet(forgeMint(),{unit:'sat'}),now=Date.now}={}){
- must(/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id)&&Number.isSafeInteger(amount)&&amount>0&&amount<=10000,'Invalid requester deposit')
+ must(/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id)&&Number.isSafeInteger(amount)&&amount>0,'Invalid requester deposit')
  return lockedDeposit(env,id,amount,{create,walletFactory,now})
 }
 
@@ -64,6 +71,10 @@ export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new 
  const w=walletFactory();await w.loadMint()
  const lock=await keysForTask(env.WALLET_KEY,id)
  if(!row){
+  if(!split){
+   checkRequesterMethod(w,amount)
+   try{checkRequesterChange(amount,w)}catch{throw Object.assign(Error('Lightning invoices are temporarily unavailable. Your task is saved.'),{status:503})}
+  }
   const created=now(),q=await w.createLockedMintQuote(amount,lock.pubkey)
   const i=checkQuote(q,amount,lock,created)
   must(q.state==='UNPAID'&&i.expiry*1000>created+30000,'Invalid new requester quote')
@@ -91,7 +102,7 @@ export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new 
    must(meta.unit==='sat'&&keys?.id===k.id,'Invalid requester keyset')
    // Mix change for repeated small withdrawals. A single binary split of the entire
    // campaign would strand most funds in notes too large for the early workers.
-   const coins=split?groupsFor(amount,unitSats).map(([n])=>OutputData.createSingleRandomData(n,k.id)):unpack(amount,k.id)
+   const coins=split?groupsFor(amount,unitSats).map(([n])=>OutputData.createSingleRandomData(n,k.id)):checkRequesterChange(amount,w).map(n=>OutputData.createSingleRandomData(n,k.id))
    const outputs=coins.map(o=>OutputData.serialize(o))
    await db.batch([
     db.prepare('INSERT OR IGNORE INTO wallet_keysets(id,unit,input_fee_ppk,keys,added) VALUES(?,?,?,?,?)').bind(k.id,'sat',numeric(meta.input_fee_ppk||0),JSON.stringify(keys.keys),now()),
@@ -124,6 +135,11 @@ export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new 
   expected.delete(p.secret)
  }
  must(expected.size===0&&proofs.reduce((s,p)=>s+numeric(p.amount),0)===amount,'Requester proof total mismatch')
+ if(!split){
+  proofs=await normalizeRequesterProofs(env,id,w,proofs)
+  if(!proofs)return {status:'confirming'}
+  must(proofs.reduce((s,p)=>s+numeric(p.amount),0)===amount,'Requester change total mismatch')
+ }
  const ys=proofs.map(yOf),states=await w.checkProofsStates(proofs)
  must(new Set(ys).size===ys.length&&states.length===ys.length&&new Set(states.filter(s=>s.state==='UNSPENT'&&ys.includes(s.Y)).map(s=>s.Y)).size===ys.length,'Requester proof not confirmed spendable')
  const labels=new Map()

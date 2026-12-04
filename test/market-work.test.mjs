@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import fs from 'node:fs'
+import {requesterDenoms} from '../src/requester-change.js'
 import {marketWork,expireMarketClaims} from '../src/market-work.js'
 function fixture(){
  const d=new DatabaseSync(':memory:')
@@ -22,11 +23,9 @@ function fixture(){
  function fund(id){
   const amount=d.prepare('SELECT amount FROM market_deposits WHERE task=?').get(id).amount
   d.prepare("UPDATE market_deposits SET state='minting',outputs_enc='test' WHERE task=?").run(id)
-  let n=1
-  while(n<=amount){
-   if(n&amount)d.prepare("INSERT INTO wallet_proofs(y,keyset,amount,enc,origin) VALUES(?,'fake-keys',?,'test',?)").run(crypto.randomUUID().replaceAll('-','').padEnd(66,'0'),n,'market:'+id)
-   n*=2
-  }
+  const insert=d.prepare("INSERT INTO wallet_proofs(y,keyset,amount,enc,origin) VALUES(?,'fake-keys',?,'test',?)")
+  if(amount>=16384)assert.throws(()=>insert.run(crypto.randomUUID().replaceAll('-','').padEnd(66,'0'),16384,'market:'+id),/withdrawal denomination/)
+  for(const n of requesterDenoms(amount,1000))insert.run(crypto.randomUUID().replaceAll('-','').padEnd(66,'0'),n,'market:'+id)
   d.prepare("UPDATE market_deposits SET state='funded' WHERE task=?").run(id)
  }
  async function call(task,action,id,data){
@@ -39,7 +38,7 @@ function fixture(){
 test('Prepaid market work: one worker, private evidence, owner-only review and one withdrawable credit',async()=>{
  const {d,db,owner,a,b,draft,deposit,fund,call,cap}=fixture(),id=draft()
  assert.equal((await call(id,'work',a)).status,404);deposit(id)
- assert.equal(cap(),127);assert.equal((await call(id,'claim',a)).status,404);fund(id);assert.equal(cap(),127)
+ assert.equal(cap(),0);assert.equal((await call(id,'claim',a)).status,404);fund(id);assert.equal(cap(),0)
  assert.equal((await call(id,'claim',owner)).status,403)
  const races=await Promise.all([call(id,'claim',a),call(id,'claim',b)])
  assert.deepEqual(races.map(x=>x.status).sort(),[200,409])
@@ -56,7 +55,7 @@ test('Prepaid market work: one worker, private evidence, owner-only review and o
  const body={submission:answer.submission.id,decision:'accept'}
  for(const outsider of [winner,other])assert.equal((await call(id,'review',outsider,body)).status,403)
  const accepted=await Promise.all([call(id,'review',owner,body),call(id,'review',owner,body)])
- assert.ok(accepted.every(v=>v.o.state==='completed'));assert.equal(cap(),127)
+ assert.ok(accepted.every(v=>v.o.state==='completed'));assert.equal(cap(),0)
  assert.equal((await call(id,'review',owner,{...body,decision:'reject'})).status,409)
  assert.equal(d.prepare('SELECT sats FROM wallet_available WHERE worker=?').get(winner).sats,127)
  assert.equal(d.prepare('SELECT sats FROM wallet_available WHERE worker=?').get(other).sats,0)
@@ -71,13 +70,13 @@ test('Declining reopens the task and leaves the prepaid amount reserved until an
  const x=(await call(id,'submit',a,{text:'first receipt'})).o.submission.id
  assert.equal((await call(id,'review',owner,{submission:x,decision:'reject'})).o.state,'published')
  assert.equal((await call(id,'work',a)).o.submission.state,'declined')
- assert.equal(cap(),127);assert.equal(d.prepare('SELECT sats FROM wallet_available WHERE worker=?').get(a).sats,0)
+ assert.equal(cap(),0);assert.equal(d.prepare('SELECT sats FROM wallet_available WHERE worker=?').get(a).sats,0)
  await call(id,'claim',b);const y=(await call(id,'submit',b,{text:'second receipt'})).o.submission.id
  assert.equal((await call(id,'review',owner,{submission:x,decision:'accept'})).status,409)
  assert.equal((await call(id,'review',owner,{submission:y,decision:'accept'})).o.state,'completed')
  assert.equal((await call(id,'work',a)).o.submission.text,'first receipt')
  assert.equal(d.prepare('SELECT sats FROM wallet_available WHERE worker=?').get(b).sats,127)
- assert.equal(cap(),127)
+ assert.equal(cap(),0)
 })
 test('An abandoned claim expires and its original worker cannot submit on the new claim',async()=>{
  const {db,a,b,draft,deposit,fund,call}=fixture(),id=draft()
@@ -85,14 +84,30 @@ test('An abandoned claim expires and its original worker cannot submit on the ne
  assert.equal((await call(id,'work',a)).o.state,'published');assert.equal((await call(id,'claim',b)).o.mine,true)
  assert.equal((await call(id,'submit',a,{text:'late'})).status,409)
 })
-test('Wallet and requester commitments share one cap, outstanding checkouts have a smaller ceiling',async()=>{
- const {d,draft,deposit,fund,cap}=fixture()
- const x=draft(4000);deposit(x,4000);assert.equal(cap(),4000)
- const y=draft(1);assert.throws(()=>deposit(y,1),/outstanding invoice cap/);assert.equal(cap(),4000)
- fund(x);deposit(y,1);assert.equal(cap(),4001)
- d.exec("INSERT INTO network_fee_reserves VALUES('fee',5998)")
- const z=draft(2);assert.throws(()=>deposit(z,2),/market lifetime cap/)
- assert.throws(()=>d.exec("INSERT INTO network_fee_reserves VALUES('too much',2)"),/lifetime fee cap/)
- assert.equal(d.prepare('SELECT count(*) n FROM market_deposits WHERE task=?').get(z).n,0)
- assert.throws(()=>d.prepare('DELETE FROM market_reward_holds WHERE task=?').run(x),/immutable reward hold/)
+test('New requester invoices and earned principal leave the operator cap intact even when it is full',async()=>{
+ const {d,owner,a,draft,deposit,fund,call,cap}=fixture()
+ d.exec("INSERT INTO network_fee_reserves VALUES('fee',10000)")
+ for(const reward of [4000,4001,10000,10001,96000,Number.MAX_SAFE_INTEGER]){
+  const task=draft(reward);deposit(task,reward)
+  assert.equal(cap(),10000)
+ }
+ for(const reward of [0,-1,0.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>draft(reward))
+ const id=draft(25001);deposit(id,25001)
+ assert.throws(()=>d.prepare("UPDATE market_tasks SET state='published' WHERE id=?").run(id),/unpaid task/)
+ assert.throws(()=>d.prepare("DELETE FROM market_reward_holds WHERE task=?").run(id),/immutable reward hold/)
+ assert.throws(()=>d.prepare("DELETE FROM market_deposits WHERE task=?").run(id),/permanent task deposit/)
+ fund(id);await call(id,'claim',a)
+ const sub=(await call(id,'submit',a,{text:'large deliverable'})).o.submission.id
+ assert.equal((await call(id,'review',owner,{submission:sub,decision:'accept'})).o.state,'completed')
+ assert.equal((await call(id,'review',owner,{submission:sub,decision:'accept'})).o.state,'completed')
+ assert.equal(d.prepare('SELECT sats FROM wallet_available WHERE worker=?').get(a).sats,25001)
+ assert.equal(cap(),10000)
+ // Neither a market-looking mission name nor an existing worker's credit can exempt other principal.
+ d.exec("INSERT INTO missions VALUES('posted:fake',1,'Fake','No funding',25001,25001);UPDATE missions SET budget=10 WHERE id='place'")
+ const submit=(s,m,n)=>d.prepare("INSERT INTO submissions(id,worker,mission,amount,stamp,body,hash) VALUES(?,?,?,?,0,'{}',?)").run(s,a,m,n,s)
+ assert.throws(()=>submit('unbacked','posted:fake',25001),/lifetime reward cap|private marketplace credit/)
+ assert.throws(()=>submit('wrong-attempt','posted:'+id,25001),/lifetime reward cap|private marketplace credit|unfunded/)
+ assert.throws(()=>submit('operator','place',10),/lifetime reward cap/)
+ assert.throws(()=>d.exec("INSERT INTO network_fee_reserves VALUES('too much',1)"),/lifetime fee cap/)
+ assert.equal(cap(),10000)
 })

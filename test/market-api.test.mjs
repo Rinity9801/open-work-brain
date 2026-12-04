@@ -7,8 +7,9 @@ import {validateDraft} from '../src/market.js'
 const fail=(status,text)=>{throw Object.assign(Error(text),{status})}
 const x={requestKey:crypto.randomUUID(),title:'Check the turnout',details:'Describe the public venue.',reward:70,link:'https://example.org/info',file:{mime:'text/plain',name:'instructions.txt',data:btoa('View the noticeboard.')}}
 test('Task accepts supported file and safe link; rejects mismatched media, non-HTTPS links and invalid prices',()=>{
+ for(const reward of [4001,10001,10000000])assert.equal(validateDraft({...x,reward},fail).reward,reward)
  assert.equal(validateDraft(x,fail).file.mime,'text/plain')
- for(const z of [{reward:0},{reward:1.5},{reward:4001},{link:'http://example.org'},{link:'https://user:pass@example.org'},{file:{...x.file,mime:'image/png'}},{file:{...x.file,name:'../hello.txt'}}])assert.throws(()=>validateDraft({...x,...z},fail))
+ for(const z of [{reward:0},{reward:1.5},{reward:Number.MAX_SAFE_INTEGER+1},{link:'http://example.org'},{link:'https://user:pass@example.org'},{file:{...x.file,mime:'image/png'}},{file:{...x.file,name:'../hello.txt'}}])assert.throws(()=>validateDraft({...x,...z},fail))
 })
 test('Task and file are private before a verified payment; returning owner recovers one draft',async()=>{
  const d=new DatabaseSync(':memory:');for(const f of fs.readdirSync(new URL('../migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())d.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'))
@@ -19,5 +20,6 @@ test('Task and file are private before a verified payment; returning owner recov
  const created=await call('market',x,owner);assert.equal(created.status,201);const {id}=await created.json();assert.equal((await(await call('market',x,owner)).json()).id,id)
  const task='market/'+id;assert.equal((await call(task,null,other)).status,404);assert.equal((await call(task+'/media',null,other)).status,404)
  assert.equal((await(await call(task+'/media',null,owner)).text()),'View the noticeboard.');assert.equal((await(await call('market',null,owner)).json()).mine.length,1)
- const publicList=await(await call('market')).json();assert.equal(publicList.tasks.length,0);assert.deepEqual(publicList.assigned,[]);assert.deepEqual(publicList.mine,[])
+ const publicList=await(await call('market')).json();assert.equal(publicList.tasks.length,0);assert.deepEqual(publicList.assigned,[]);assert.deepEqual(publicList.mine,[]);assert(!('maxReward' in publicList))
+ for(let n=0;n<26;n++)assert.equal((await call('market',{...x,file:undefined,requestKey:crypto.randomUUID(),reward:16000+n},owner)).status,201)
 })
