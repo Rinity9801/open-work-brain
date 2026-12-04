@@ -18,7 +18,8 @@ test('invite permits its same-origin sign-in POST and script',async()=>{
 
 test('fresh visitor gets landing and single-player and cannot inject the paid-work flag',async()=>{
  const origin='https://brain.openwork.works',env={BRAIN:{fetch:r=>Response.json([new URL(r.url).pathname,r.headers.get('x-ow-work-enabled')])}};
- for(const [path,dest] of [['/','/market'],['/single-player','/'],['/api/market','/api/market']])assert.deepEqual(await(await front.fetch(new Request(origin+path,{headers:{'x-ow-work-enabled':'yes'}}),env)).json(),[dest,'no'])
+ for(const [path,dest] of [['/','/market'],['/league','/'],['/api/market','/api/market']])assert.deepEqual(await(await front.fetch(new Request(origin+path,{headers:{'x-ow-work-enabled':'yes'}}),env)).json(),[dest,'no'])
+ assert.equal((await hit('/single-player')).headers.get('location'),'/league');assert.equal((await hit('/api/submit',{method:'POST'},{OPEN_FOR_WORK:'yes'})).status,410);
  assert.equal((await hit('/api/wallet/fund',{method:'POST'},{OPEN_FOR_WORK:'yes'})).status,404);
  assert.equal((await hit('/api/review/queue',{},{OPEN_FOR_WORK:'yes'})).status,404);
 })

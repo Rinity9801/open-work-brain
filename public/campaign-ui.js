@@ -32,7 +32,7 @@ function demoReceipt(result){
  const mode=result?.status,credited=result?.credited===true&&integer(result.earnedSats)
  const unavailable=result?.reason==='The review service did not return a usable result.'
  panel.append(n('p','Ubicación de la sede confirmada.','kicker'),n('h2',credited?'Recompensa acreditada':unavailable?'Revisión temporalmente no disponible':{pass:'Prueba verificada',review:'Foto sin verificar',reject:'La foto no cumple la consigna'}[mode]||'Resultado sin confirmar'))
- if(credited)panel.append(n('p',money(result.earnedSats)+' acreditados.'),link('Abrir ganancias para retirar','/single-player#earnings','action'))
+ if(credited)panel.append(n('p',money(result.earnedSats)+' acreditados.'),link('Abrir ganancias para retirar','/league#earnings','action'))
  else {
   const guidance={
    'The message qualifies. Include the poster edges and the wall around it.':'El mensaje cumple la consigna. Incluye los bordes del afiche y la pared que lo rodea.',
@@ -168,7 +168,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(bill)await showBill(body,bill,g)
   }else{
    if(justSent){const received=justSent;justSent=false;const latest=d.mine?.find(r=>r.id===received.id);const done=received.demo===true?demoReceipt(received):n('p',latest?.status==='pass'?'Verificación visual superada. Falta la aprobación del solicitante.':latest?.status==='approved'?'Colocación aprobada.':latest?.status==='rejected'?'La foto no cumple la consigna. Revisa la indicación y vuelve a tomarla.':latest?.status==='review'?'La IA no pudo verificar la foto. No se ha acreditado ningún pago.':'Consulta el estado de la comprobación en Mis colocaciones.','notice');done.setAttribute('role','status');done.tabIndex=-1;body.prepend(done);done.focus()}reviews(body,d.mine,false);
-   if(Array.isArray(d.mine)&&d.mine.some(r=>r.status==='approved'))body.append(link('Ver mis ganancias','/single-player#earnings','action secondary'));
+   if(Array.isArray(d.mine)&&d.mine.some(r=>r.status==='approved'))body.append(link('Ver mis ganancias','/league#earnings','action secondary'));
    if(!venue&&d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
    else if(!venue&&published&&!d.claimed){/* Claim control is at the top. */}
    else if(venue||(published&&d.claimed&&approved<count&&used<5&&d.placementsRemaining!==0)){

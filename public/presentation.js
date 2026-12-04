@@ -13,7 +13,7 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
  const safe=fn=>async()=>{if(!active()||busy)return;busy=true;msg.textContent='';try{await fn()}catch(e){if(active())msg.textContent=e.message}finally{busy=false}}
  const refresh=()=>button('Refresh',safe(load))
  const roomUrl=new URL('/#room',location.origin).href
- const earnings=()=>a('Open Earnings to withdraw','/single-player#earnings')
+ const earnings=()=>a('Open Earnings to withdraw','/league#earnings')
  function camera(){body.replaceChildren(el('p','Choose any one of the three posters. Include its message and the wall.'));dispose();dispose=placementCamera(body,{task:{poster:{count:1}},work:{},api:route==='venue-test'?((path,data)=>api(path==='caracas/room-photo'?'private-venue/photo':path,data)):api,session,alive:active,endpoint:'caracas/room-photo',ai:true,reload:async r=>{if(!active())return;if(r.credited){dispose();body.replaceChildren(el('h2','US$1 credited'),el('p',r.earnedSats+' sats are available in Earnings.'),earnings(),...(route==='venue-test'?[refresh()]:[]))}else{camera();msg.textContent=r.reason||'The poster could not be verified. Try a clearer photo.'}}});return body.querySelector('.poster-camera button')}
  async function load(){
   if(route==='venue-test'){

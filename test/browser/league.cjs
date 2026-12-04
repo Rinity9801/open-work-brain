@@ -26,14 +26,14 @@ const server=http.createServer((req,res)=>{
   if(p==='/api/me'&&meFails){res.statusCode=500;return res.end(JSON.stringify({error:'League unavailable.'}))}
   return res.end(JSON.stringify(out))
  }
- const f=path.join(dir,p==='/single-player'?'index.html':p.slice(1));if(!f.startsWith(dir+'/')||!fs.existsSync(f)){res.writeHead(404);return res.end()}
+ const f=path.join(dir,p==='/league'?'index.html':p.slice(1));if(!f.startsWith(dir+'/')||!fs.existsSync(f)){res.writeHead(404);return res.end()}
  res.setHeader('content-type',({'.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.html':'text/html'})[path.extname(f)]||'text/plain');fs.createReadStream(f).pipe(res)
 })
 ;(async()=>{await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN,headless:true});try{
  const ctx=await browser.newContext({viewport:{width:375,height:667},isMobile:true}),pg=await ctx.newPage(),errors=[];pg.on('pageerror',e=>errors.push(e.message))
  const url='http://127.0.0.1:'+server.address().port
- // (1) /single-player#earnings opens You at the Earnings card: tier card first, then balance and the withdraw form, in view.
- await pg.goto(url+'/single-player#earnings')
+ // (1) /league#earnings opens You at the Earnings card: tier card first, then balance and the withdraw form, in view.
+ await pg.goto(url+'/league#earnings')
  await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
  assert.equal(await pg.locator('#heading').textContent(),'You')
  assert.equal(await pg.locator('nav [aria-current=page]').textContent(),'You')
@@ -44,21 +44,21 @@ const server=http.createServer((req,res)=>{
  const box=await pg.locator('#earnings').evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,h:innerHeight,scrolled:scrollY}})
  assert.ok(box.scrolled>0&&box.top>=0&&box.top<box.h/2,'Earnings card scrolled into view: '+JSON.stringify(box))
  // (2) Ranks: podium of 3, the other 2 in the list, YOU on the viewer's row and the chase text.
- await pg.getByRole('button',{name:'Ranks',exact:true}).click()
+ await pg.getByRole('button',{name:'League',exact:true}).click()
  await pg.locator('.podium .spot').nth(2).waitFor()
  assert.equal(await pg.locator('.podium .spot').count(),3);assert.equal(await pg.locator('.ranklist .rankrow').count(),2)
  assert.equal(await pg.locator('.rankrow.me .you-chip').textContent(),'YOU');assert.equal(await pg.locator('.you-chip').count(),1)
  assert.equal(await pg.locator('.league-hero .chase').textContent(),'51 XP to pass #4 · 101 to the podium')
  // Beyond the rows sent, the chase uses the server's nextRank.
  board='far';await pg.getByRole('button',{name:'You',exact:true}).click();await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
- await pg.getByRole('button',{name:'Ranks',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
+ await pg.getByRole('button',{name:'League',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
  assert.equal(await pg.locator('.league-hero .chase').textContent(),'6 XP to pass #79 · 181 to the podium')
  // A shared #1 is a tie, not a lead.
  board='tied';await pg.getByRole('button',{name:'You',exact:true}).click();await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
- await pg.getByRole('button',{name:'Ranks',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
+ await pg.getByRole('button',{name:'League',exact:true}).click();await pg.locator('.league-hero .chase').waitFor()
  assert.equal(await pg.locator('.league-hero .chase').textContent(),'You’re tied for #1. One more task takes the crown!')
  // (3) /api/me failing still leaves the balance and the withdraw form on You.
- meFails=true;await pg.goto('about:blank');await pg.goto(url+'/single-player#earnings')
+ meFails=true;await pg.goto('about:blank');await pg.goto(url+'/league#earnings')
  await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
  await pg.getByLabel('Lightning invoice').waitFor();await pg.getByRole('button',{name:'Withdraw'}).waitFor()
  assert.equal(await pg.getByRole('button',{name:'Try again'}).count(),0);assert.equal(await pg.getByRole('heading',{name:'Your name'}).count(),0)

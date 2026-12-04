@@ -1,5 +1,6 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `{n} of {n} participant spots available.|{n} de {n} cupos disponibles para participantes.
+const pairs = `League|Liga
+{n} of {n} participant spots available.|{n} de {n} cupos disponibles para participantes.
 {n} of {n} spots available|{n} de {n} cupos disponibles
 All spots are taken|Todos los cupos están ocupados
 All participant spots are taken.|Todos los cupos están ocupados.
