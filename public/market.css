@@ -680,3 +680,12 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 .testimonial-reviews .action{width:auto;margin:0;min-height:44px;padding:9px 13px;border-radius:10px;line-height:1.3}
 .testimonial-reviews .action:disabled{opacity:.6;cursor:wait}
 .testimonial-reviews [hidden]{display:none}
+
+.tr-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:#e8eee2;border:1px solid var(--line);border-radius:14px}
+.tr-tabs .action{min-width:0;background:transparent;color:var(--muted)}
+.tr-tabs .action[aria-selected=true]{background:var(--pine);color:white}
+.tr-credit{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:5px 12px;padding:12px;margin:0;border-radius:10px;background:#eff5e9}
+.tr-credit dt,.tr-stamp{color:var(--muted);font-size:.88rem}
+.tr-credit dd{margin:0;overflow-wrap:anywhere;font-weight:650;text-align:end;font-variant-numeric:tabular-nums}
+.tr-stamp{display:flex;gap:5px;flex-wrap:wrap}
+@media(max-width:420px){.tr-credit{grid-template-columns:minmax(0,1fr);gap:2px}.tr-credit dd{text-align:start}.tr-credit dt:not(:first-child){margin-top:5px}}

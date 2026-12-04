@@ -21,6 +21,8 @@ test('private testimonial queue, playback and one-time credit honor personal Nos
  login('reviewer_login','legacy',assigned)
  const call=(id,path,data,headers={})=>impressions(new Request('https://test/api/impressions/'+path,{method:data?'POST':'GET',body:data,headers:data?{'content-length':String(data.length),...headers}:headers}),env,{id,json:x=>x,fail:(n,m)=>{throw Error(n+' '+m)},body:r=>r.json()})
  const decide=(worker,id,state='accepted')=>call(worker,'review',JSON.stringify({id,state}))
+ assert.deepEqual(await call('b','approved'),{approved:[]})
+ await assert.rejects(call('b','approved','{}'),/405/)
  await assert.rejects(call('a','submit',Buffer.alloc(150)),/415/);assert.equal(store.size,0)
  await assert.rejects(call('b','submit',bytes),/403/)
  await call('a','submit',bytes)
@@ -29,6 +31,8 @@ test('private testimonial queue, playback and one-time credit honor personal Nos
  assert.equal(canReview,true);assert.ok(Number.isInteger(at));assert.deepEqual(Object.keys(q.queue[0]).sort(),['answer','at','canReview','id'])
  assert.deepEqual((await call('legacy','review')).queue,q.queue)
  assert.deepEqual((await call(null,'')).queue,[]);assert.deepEqual((await call('a','')).queue,[])
+ for(const id of [null,'a'])await assert.rejects(call(id,'approved'),/401/)
+ assert.ok(!('approved' in await call('b','')))
  await assert.rejects(call(null,'review'),/401/);await assert.rejects(decide('a',ref),/401/)
  await assert.rejects(call(null,'video?id='+ref),/404/);await assert.rejects(call('a','video?id='+ref),/404/)
  // Switching accounts in a previously trusted browser immediately drops its old campaign access.
@@ -39,9 +43,10 @@ test('private testimonial queue, playback and one-time credit honor personal Nos
  for(const blocked of ['legacy','admin']){
   assert.deepEqual((await call(blocked,'')).queue,[])
   await assert.rejects(call(blocked,'video?id='+ref),/404/)
+  await assert.rejects(call(blocked,'approved'),/403/)
   await assert.rejects(decide(blocked,ref),/403/)
  }
- login('nostr_login','b',assigned,1);await assert.rejects(call('b','review'),/401/);login('nostr_login','b',assigned)
+ login('nostr_login','b',assigned,1);await assert.rejects(call('b','review'),/401/);await assert.rejects(call('b','approved'),/401/);login('nostr_login','b',assigned)
  const v=await call('b','video?id='+ref);assert.deepEqual(Buffer.from(await v.arrayBuffer()),bytes);assert.match(v.headers.get('cache-control'),/private.*no-store/)
  const r=await call('b','video?id='+ref,null,{range:'bytes=0-31'});assert.equal(r.status,206);assert.equal((await r.arrayBuffer()).byteLength,32)
  await assert.rejects(decide('b','no-such-video'),/404/);await assert.rejects(decide('b',ref,'pending'),/400/)
@@ -63,4 +68,70 @@ test('private testimonial queue, playback and one-time credit honor personal Nos
  assert.equal((await call(null,'')).remaining,4)
  assert.equal(d.prepare("SELECT count(*) n FROM submissions WHERE mission='leo:impressions'").get().n,1)
  await assert.rejects(call('third','video?id='+ref),/404/)
+ // Read-only DB makes any accidental credit or decision write in history or replay fail.
+ d.exec("INSERT INTO worker_profiles VALUES('a','PrivateName',0,1); DELETE FROM nostr_login WHERE worker='legacy'; PRAGMA query_only=ON")
+ const history=await call('b','approved')
+ assert.equal(history.approved.length,1)
+ const [record]=history.approved,{reviewed}=d.prepare('SELECT reviewed FROM submissions WHERE id=?').get('impression:'+ref)
+ assert.deepEqual(record,{id:ref,submittedAt:at,creditedAt:reviewed,creditedSats:1925,workerHandle:null,workerAlias:record.workerAlias})
+ assert.match(record.workerAlias,/^[0-9A-F]{8}$/)
+ assert.deepEqual(await call('legacy','approved'),history)
+ const replay=await call('legacy','video?id='+ref,null,{range:'bytes=0-31'})
+ assert.equal(replay.status,206);assert.deepEqual(Buffer.from(await replay.arrayBuffer()),bytes.subarray(0,32))
+ assert.deepEqual(await call('b','approved'),history)
+})
+
+test('approved videos use the matched historical earnings, respect handle visibility and keep unmatched videos playable',async t=>{
+ const w=new Fake(),{db,d}=await dbFixture(w);t.after(()=>d.close())
+ const npub='npub1yxd53jkacz02yxfskkcmuwpscnfgzxx4mfpem6fs96a0jze8dfasgx3ylt'
+ const env={DB:db,CARACAS_REVIEWER_NPUB:npub,WALLET_KEY:'f3'.repeat(32),CAMPAIGN_ENABLED:'1'}
+ const opts={create:true,unitSats:1925,now:()=>w.now,walletFactory:()=>w,fetcher:exchange(w.now)}
+ await activateWalletLimit(env,opts);d.exec('INSERT INTO impression_price VALUES(1,1925,1)')
+ await lockedDeposit(env,'leo-impressions-v1',9625,opts);w.quotes.get('q1').state='PAID';await lockedDeposit(env,'leo-impressions-v1',9625,opts)
+ d.prepare("INSERT INTO nostr_login(worker,pubkey,until_ms,deadline) VALUES('b',?,?,0)").run(reviewerKey(npub),Date.now()+120000)
+ const add=(id,worker,answer,at,state)=>{
+  d.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)').run(worker,worker)
+  d.prepare('INSERT INTO impression_answers(id,worker,answer,at) VALUES(?,?,?,?)').run(id,worker,answer,at)
+  if(state!=='pending')d.prepare('UPDATE impression_answers SET state=? WHERE id=?').run(state,id)
+ }
+ add('video1','private-worker-1','video:v1',3000,'accepted')
+ add('video2','private-worker-2','video:v1',1000,'accepted')
+ add('legacy','private-worker-3','Written feedback.',4000,'accepted')
+ add('waiting','private-worker-4','video:v1',5000,'pending')
+ add('rejected','private-worker-5','video:v1',6000,'declined')
+ d.exec(`INSERT INTO worker_profiles VALUES('private-worker-1','PrivateName',0,1),('private-worker-2','PublicName',1,1);
+  UPDATE submissions SET reviewed=4000 WHERE id='impression:video1';
+  UPDATE submissions SET reviewed=6000 WHERE id='impression:video2';
+  UPDATE impression_price SET unit=3333`)
+ const call=path=>impressions(new Request('https://test/api/impressions/'+path),env,
+  {id:'b',json:x=>x,fail:(n,m)=>{throw Error(n+' '+m)}})
+ const history=async()=>(await call('approved')).approved
+ const rows=await history()
+ assert.deepEqual(rows.map(r=>[r.id,r.submittedAt,r.creditedAt,r.workerHandle,r.creditedSats]),
+  [['video2',1000,6000,'PublicName',1925],['video1',3000,4000,null,1925]])
+ assert.match(rows[0].workerAlias,/^[A-F0-9]{8}$/)
+ assert.notEqual(rows[0].workerAlias,rows[1].workerAlias)
+ assert.doesNotMatch(JSON.stringify(rows),/private-worker|PrivateName/)
+ d.exec("UPDATE worker_profiles SET show_name=0 WHERE handle='PublicName'")
+ const [hidden]=await history()
+ assert.equal(hidden.workerHandle,null);assert.equal(hidden.workerAlias,rows[0].workerAlias)
+ const bytes=fs.readFileSync(new URL('./fixtures/first-impression.mp4',import.meta.url))
+ env.IMPRESSION_VIDEOS={head:async key=>key==='video2'?{size:bytes.length,httpMetadata:{contentType:'video/mp4'}}:null,get:async()=>({body:bytes})}
+ // Model damaged historical associations only within this throwaway fixture.
+ // Roll back each case, including any change to the guard normally preventing it.
+ for(const damage of [
+  "UPDATE submissions SET id='missing' WHERE id='impression:video2'",
+  "DROP TRIGGER immutable_reward; UPDATE submissions SET worker='private-worker-1' WHERE id='impression:video2'",
+  "DROP TRIGGER immutable_reward; UPDATE submissions SET mission='place' WHERE id='impression:video2'",
+  "DROP TRIGGER terminal_reward; UPDATE submissions SET state='pending' WHERE id='impression:video2'",
+ ]){
+  d.exec('SAVEPOINT damage;'+damage)
+  try{
+   const all=await history()
+   assert.deepEqual(all.map(r=>r.id),['video1','video2'])
+   assert.deepEqual(all[1],{id:'video2',submittedAt:1000,creditedAt:null,creditedSats:null,workerHandle:null,workerAlias:null})
+   const replay=await call('video?id='+all[1].id)
+   assert.equal(replay.status,200);assert.deepEqual(Buffer.from(await replay.arrayBuffer()),bytes)
+  }finally{d.exec('ROLLBACK TO damage; RELEASE damage')}
+ }
 })

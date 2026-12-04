@@ -3,6 +3,20 @@ import {uploadTracking} from './impression-tracking.js'
 import {storeVideo,playVideo} from './impression-video.js'
 import {lockedDeposit} from './market-pay.js'
 import {signedKey,campaignReviewer} from './reviewer.js'
+async function testimonialAlias(worker){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('openwork:testimonial-worker:v1:'+worker))
+ return Array.from(new Uint8Array(digest,0,4),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase()
+}
+async function approvedVideos(db){
+ // Keep the video if its earnings record cannot be verified. Never substitute the current quote.
+ const {results}=await db.prepare(`SELECT a.id,a.at AS submittedAt,s.reviewed AS creditedAt,s.amount AS creditedSats,
+  s.worker,CASE WHEN p.show_name=1 THEN p.handle END AS workerHandle
+  FROM impression_answers a LEFT JOIN submissions s ON s.id='impression:'||a.id
+   AND s.worker=a.worker AND s.mission='leo:impressions' AND s.state='accepted'
+  LEFT JOIN worker_profiles p ON p.worker=s.worker
+  WHERE a.state='accepted' AND a.answer='video:v1' ORDER BY s.reviewed DESC,a.at DESC,a.id`).all()
+ return Promise.all(results.map(async ({worker,...record})=>({...record,workerAlias:worker?await testimonialAlias(worker):null})))
+}
 export async function syncImpressions(env){
  const p=await env.DB.prepare('SELECT unit FROM impression_price WHERE id=1').first()
  if(p)return lockedDeposit(env,'leo-impressions-v1',5*p.unit,{create:true,unitSats:p.unit})
@@ -12,6 +26,11 @@ export async function impressions(req,env,{id,json,fail,body,wait}){
  const activeKey=env.CARACAS_REVIEWER_NPUB?await signedKey(env,id):null
  const reviewer=await campaignReviewer(env,id,activeKey)
  if(op==='review'&&['GET','POST'].includes(req.method)&&!reviewer)fail(activeKey?403:401,'Sign in as the testimonial reviewer.')
+ if(op==='approved'){
+  if(req.method!=='GET')fail(405,'Use GET.')
+  if(!reviewer)fail(activeKey?403:401,'Sign in as the testimonial reviewer.')
+  return json({approved:await approvedVideos(db)})
+ }
  if(req.method==='GET'&&op==='video'){
   const ref=new URL(req.url).searchParams.get('id')
   if(!reviewer||!ref||!await db.prepare("SELECT 1 FROM impression_answers WHERE id=? AND answer='video:v1'").bind(ref).first())fail(404,'Video unavailable.')

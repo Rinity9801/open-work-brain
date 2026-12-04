@@ -3,6 +3,15 @@ const pairs = `Map of completed posters in Venezuela. Drag or use arrow keys to 
 Review testimonials|Revisar testimonios
 Review testimonials · OpenWork|Revisar testimonios · OpenWork
 Video testimonials|Testimonios en vídeo
+Testimonial status|Estado de los testimonios
+Loading approved videos…|Cargando los videos aprobados…
+1 approved video|1 video aprobado
+{n} approved videos|{n} videos aprobados
+No approved videos yet. Videos you approve will appear here with their reward details.|Aún no hay videos aprobados. Aquí aparecerán los que apruebes junto con los datos de su recompensa.
+Credited worker|Persona que recibió la recompensa
+Credited amount|Monto acreditado
+Credit details are unavailable for this video.|Los datos de la recompensa de este video no están disponibles.
+Could not load approved videos.|No se pudieron cargar los videos aprobados.
 Loading testimonials…|Cargando testimonios…
 1 submission to review|1 envío por revisar
 {n} submissions to review|{n} envíos por revisar
@@ -937,6 +946,8 @@ No invoice yet.|Aún no hay factura.
 Awaiting funding confirmation.|Esperando la confirmación del prepago.
 {n} sats × 25 + {n} sats for fees = {n} sats.|{n} sats × 25 + {n} sats para comisiones = {n} sats.
 Pay in wallet|Pagar con la billetera`.split('\n').map(line=>line.split('|'))
+// Short tab labels agree with the collection they refer to in Spanish.
+const localLabels=new Map([['tr-pending',['Pending','Pendientes']],['tr-approved',['Approved','Aprobados']]])
 const exact=new Map(), templates=[]
 for(const pair of pairs){
  for(const [i,source] of pair.entries()){
@@ -968,7 +979,7 @@ export function setupLanguage(){
  const clocks={}
  const attrs=['aria-label','placeholder','alt','title']
  function visit(node){
-  if(node.nodeType===3){if(node.parentElement&&!node.parentElement.closest(skip)){const next=translate(node.data,lang);if(next!==node.data)node.data=next}return}
+  if(node.nodeType===3){if(node.parentElement&&!node.parentElement.closest(skip)){const next=localLabels.get(node.parentElement.dataset.copyKey)?.[lang==='es'?1:0]??translate(node.data,lang);if(next!==node.data)node.data=next}return}
   if(node.nodeType!==1||node.closest(skip))return
   if(node.tagName==='TIME'&&node.hasAttribute('data-local-minute')){
    clocks[lang]??=new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})

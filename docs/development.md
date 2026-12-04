@@ -30,7 +30,7 @@ Workers withdraw by scanning or pasting a Lightning invoice. A fixed-amount invo
 
 ## Review video testimonials
 
-Leo can open [Review testimonials](https://brain.openwork.works/#testimonial-reviews) directly or find it under **You** after signing in with Primal. Each pending submission has a private video player. **Approve and credit** adds the prepaid reward to the worker’s Earnings once. **Decline** asks for confirmation and releases the spot. Both decisions keep the video private. Publication requires separate permission from the worker.
+Leo can open [Review testimonials](https://brain.openwork.works/#testimonial-reviews) directly or find it under **You** after signing in with Primal. Each pending submission has a private video player. **Approve and credit** adds the prepaid reward to the worker’s Earnings once. **Decline** asks for confirmation and releases the spot. Open **Approved** to replay an approved video and see which worker received the credit and how many sats went into their Earnings. Workers who keep their name private appear under an anonymous label. Replaying a video leaves the credit unchanged. Both decisions keep the video private. Publication requires separate permission from the worker.
 
 ## Testimonial activity
 

@@ -20,6 +20,7 @@ export async function seedTestimonialReview(env,d,mint,options){
   const who='local-testimonial-'+i
   d.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)').run(who,who)
   d.prepare("INSERT INTO impression_answers(id,worker,answer,at) VALUES(?,?,'video:v1',?)").run(id,who,Date.now()+i)
+  if(i===0)d.prepare('INSERT INTO worker_profiles(worker,handle,show_name,updated) VALUES(?,?,1,1)').run(who,'Mar_Azul')
   objects.set(id,bytes)
  }
  env.IMPRESSION_VIDEOS={
@@ -32,6 +33,7 @@ export async function checkOtherTestimonialRole(ctx,page,origin){
  assert.equal(await page.locator('.profile-links a[href="/#testimonial-reviews"]').count(),0)
  const r=await ctx.request.get(origin+endpoint)
  assert.equal(r.status(),403);assert.equal('queue' in await r.json(),false)
+ const history=await ctx.request.get(origin+'/api/impressions/approved');assert.equal(history.status(),403);assert.equal('approved' in await history.json(),false)
  assert.equal((await ctx.request.get(origin+publicClip(ids[0]),{headers:{range:'bytes=0-31'}})).status(),404)
 }
 
@@ -90,6 +92,29 @@ export async function testTestimonialReview({browser,engine,device,locale,origin
   await p.locator('main .tr-empty').waitFor()
   assert.equal(state(declined),'declined');assert.equal(balance(second),otherBefore);assert.deepEqual(ledger(declined),[])
   await shot('completed')
+  // Once both decisions have been recorded, browse history using the real reviewer cookie.
+  // A history view or video replay must never enqueue another financial write.
+  const mutations=[]
+  const watch=req=>{if(!['GET','HEAD'].includes(req.method()))mutations.push(req.method()+' '+new URL(req.url()).pathname)}
+  p.on('request',watch)
+  const approvedTab=p.locator('#tr-tab-approved')
+  await approvedTab.click()
+  const clip=p.locator('main video');await clip.waitFor()
+  assert.equal(await clip.count(),1,'only the approved video is replayable in history')
+  assert.equal(await clip.getAttribute('src'),publicClip(approved))
+  assert.match(await p.locator('main').innerText(),/Mar_Azul/)
+  assert.match(await p.locator('main').innerText(),/1[.,\s]?925\s+sats/i)
+  assert.equal(await p.getByRole('button',{name:/Approve and credit|Aprobar y acreditar|^Decline$|^Rechazar$/i}).count(),0)
+  await clip.evaluate(v=>v.play())
+  await p.waitForFunction(()=>{const v=document.querySelector('main video');return v&&v.currentTime>0.05&&v.videoWidth>0})
+  const rerange=await ctx.request.get(origin+publicClip(approved),{headers:{range:'bytes=8-31'}})
+  assert.equal(rerange.status(),206);assert.deepEqual(await rerange.body(),bytes.subarray(8,32))
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  await shot('approved')
+  p.off('request',watch);assert.deepEqual(mutations,[])
+  assert.deepEqual(ledger(approved),credit);assert.equal(balance(first),before+unit)
+  assert.deepEqual(ledger(declined),[]);assert.equal(balance(second),otherBefore)
+
   await p.locator('main a[href="/league#you"]').click()
   await p.locator('.profile-links a[href="/#testimonial-reviews"]').click();await p.locator('main .tr-empty').waitFor()
   assert.equal(signatures,1);assert.deepEqual(errors,[])

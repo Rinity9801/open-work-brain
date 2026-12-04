@@ -645,32 +645,64 @@ async function testimonialReviews(g){
  const page=el('div',null,'testimonial-reviews'),header=el('header',null,'tr-heading')
  const title=el('h1','Review testimonials'),message=el('p',null,'tr-message')
  message.setAttribute('role','status');message.tabIndex=-1
- const body=el('section',null,'tr-body')
+ const tabs=el('div',null,'tr-tabs'),panels={},tabButtons={},gate=el('section',null,'tr-body')
+ tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Testimonial status')
+ tabs.hidden=gate.hidden=true
+ let view='pending',request=0,saving=false
+ for(const [key,label] of [['pending','Pending'],['approved','Approved']]){
+  const panel=el('section',null,'tr-body'),tab=button(label,()=>select(key))
+  tab.id='tr-tab-'+key;tab.dataset.copyKey='tr-'+key;panel.id='tr-panel-'+key
+  tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id)
+  tab.setAttribute('aria-selected',String(view===key));tab.tabIndex=view===key?0:-1
+  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);panel.hidden=view!==key
+  tab.onkeydown=e=>{
+   const other=key==='pending'?'approved':'pending'
+   const next={ArrowLeft:other,ArrowRight:other,Home:'pending',End:'approved'}[e.key]
+   if(next){e.preventDefault();tabButtons[next].focus()}
+  }
+  panels[key]=panel;tabButtons[key]=tab;tabs.append(tab)
+ }
  header.append(el('p','Task 2 · Leo L.','impression-byline'),title)
- page.append(a('Back to profile','/league#you','back'),header,message,body);root.replaceChildren(page)
- let busy=false
+ page.append(a('Back to profile','/league#you','back'),header,message,tabs,gate,...Object.values(panels));root.replaceChildren(page)
+ function select(next){
+  if(!current()||saving||view===next)return
+  panels[view].replaceChildren();view=next
+  for(const [key,tab] of Object.entries(tabButtons)){
+   panels[key].hidden=key!==view;tab.setAttribute('aria-selected',String(key===view));tab.tabIndex=key===view?0:-1
+  }
+  load()
+ }
  function gated(status){
   const denied=status===403,actions=el('div',null,'tr-actions')
+  tabs.hidden=true
+  for(const panel of Object.values(panels)){panel.replaceChildren();panel.hidden=true}
   actions.append(a(denied?'Sign in with another account':'Sign in with Nostr',signIn,'action'))
-  body.replaceChildren(el('h2','Reviewer access'),el('p','Use the Nostr account assigned to this campaign.'),actions)
+  gate.replaceChildren(el('h2','Reviewer access'),el('p','Use the Nostr account assigned to this campaign.'),actions);gate.hidden=false
+ }
+ function toolbar(heading){const top=el('div',null,'tr-toolbar');top.append(el('h2',heading),button('Refresh',()=>load(),true));return top}
+ function videoRow(id,at,when){
+  const row=el('li',null,'tr-item'),label=el('div',null,'tr-label')
+  label.append(el('h3','Video testimonial'))
+  const date=new Date(at)
+  if(Number.isFinite(at)&&Number.isFinite(date.getTime())){
+   const t=el('time',date.toLocaleString());t.dateTime=date.toISOString();t.dataset.localMinute=''
+   if(when){const stamp=el('span',null,'tr-stamp');stamp.append(el('span',when),document.createTextNode(' '),t);label.append(stamp)}else label.append(t)
+  }
+  const url='/api/impressions/video?id='+encodeURIComponent(id),v=el('video'),fallback=el('p',null,'tr-playback')
+  v.controls=true;v.playsInline=true;v.preload='none';v.src=url;v.setAttribute('aria-label','Play testimonial')
+  const original=a('Open original video',url,'small-link');original.target='_blank';original.rel='noreferrer'
+  fallback.append(el('span','Can’t play this video here?'),document.createTextNode(' '),original);fallback.hidden=true
+  v.addEventListener('error',()=>{fallback.hidden=false});row.append(label,v,fallback)
+  return row
  }
  function queue(data){
   if(data?.reviewer!==true||!Array.isArray(data.queue)||!data.queue.every(x=>x?.answer==='video:v1'&&idOK(x.id)&&typeof x.canReview==='boolean'))throw Error('Queue unavailable')
-  const top=el('div',null,'tr-toolbar'),count=el('h2',data.queue.length===1?'1 submission to review':data.queue.length+' submissions to review')
-  top.append(count,button('Refresh',()=>load(),true));body.replaceChildren(top)
+  const body=panels.pending
+  body.replaceChildren(toolbar(data.queue.length===1?'1 submission to review':data.queue.length+' submissions to review'))
   if(!data.queue.length){body.append(el('p','You’re all caught up. New videos will appear here.','tr-empty'));return}
   const list=el('ol',null,'tr-list')
   for(const item of data.queue){
-   const row=el('li',null,'tr-item'),label=el('div',null,'tr-label')
-   label.append(el('h3','Video testimonial'))
-   const date=new Date(item.at)
-   if(Number.isFinite(item.at)&&Number.isFinite(date.getTime())){const t=el('time',date.toLocaleString());t.dateTime=date.toISOString();t.dataset.localMinute='';label.append(t)}
-   row.append(label)
-    const url='/api/impressions/video?id='+encodeURIComponent(item.id),v=el('video'),fallback=el('p',null,'tr-playback')
-    v.controls=true;v.playsInline=true;v.preload='none';v.src=url;v.setAttribute('aria-label','Play testimonial')
-    const original=a('Open original video',url,'small-link');original.target='_blank';original.rel='noreferrer'
-    fallback.append(el('span','Can’t play this video here?'),document.createTextNode(' '),original);fallback.hidden=true
-    v.addEventListener('error',()=>{fallback.hidden=false});row.append(v,fallback)
+   const row=videoRow(item.id,item.at)
    if(!item.canReview){row.append(el('p','You can’t review your own submission.','hint'));list.append(row);continue}
    const choices=el('div',null,'tr-actions'),confirmation=el('div',null,'tr-confirm')
    const approve=button('Approve and credit',()=>decide(item.id,'accepted'))
@@ -684,16 +716,41 @@ async function testimonialReviews(g){
   }
   body.append(list)
  }
- function lock(value){for(const b of body.querySelectorAll('button'))b.disabled=value;body.setAttribute('aria-busy',String(value))}
- async function load(note=''){
-  if(!current()||busy)return;busy=true
-  message.textContent=note;body.replaceChildren(el('p','Loading testimonials…','hint'));lock(true)
-  try{const result=await api('impressions/review');if(current())queue(result)}
-  catch(e){if(current()){if(e.status===401||e.status===403)gated(e.status);else body.replaceChildren(el('p','Could not load the review queue.'),button('Try again',()=>load(note),true))}}
-  finally{busy=false;if(current())lock(false)}
+ function approved(data){
+  if(!Array.isArray(data?.approved)||!data.approved.every(x=>idOK(x?.id)))throw Error('History unavailable')
+  const body=panels.approved,n=data.approved.length
+  body.replaceChildren(toolbar(n===1?'1 approved video':n+' approved videos'))
+  if(!n){body.append(el('p','No approved videos yet. Videos you approve will appear here with their reward details.','tr-empty'));return}
+  const list=el('ol',null,'tr-list')
+  for(const item of data.approved){
+   const row=videoRow(item.id,item.creditedAt,'Reward credited')
+   if(Number.isSafeInteger(item.creditedSats)&&item.creditedSats>0&&(item.workerHandle||item.workerAlias)){
+    const credit=el('dl',null,'tr-credit'),handle=item.workerHandle||'#'+item.workerAlias
+    credit.append(el('dt','Credited worker'),original('dd',handle,'tr-credit-worker'),el('dt','Credited amount'),el('dd',sats(item.creditedSats),'tr-credit-amount'))
+    row.append(credit)
+   }else row.append(el('p','Credit details are unavailable for this video.','hint'))
+   list.append(row)
+  }
+  body.append(list)
  }
+ async function load(note=''){
+  if(!current()||saving)return
+  const seq=++request,body=panels[view],history=view==='approved',latest=()=>current()&&seq===request
+  message.textContent=note;body.replaceChildren(el('p',history?'Loading approved videos…':'Loading testimonials…','hint'));body.setAttribute('aria-busy','true')
+  try{
+   const result=await api(history?'impressions/approved':'impressions/review');if(!latest())return
+   if(history)approved(result);else queue(result)
+   tabs.hidden=false
+  }catch(e){
+   if(!latest())return
+   if(e.status===401||e.status===403)gated(e.status)
+   else body.replaceChildren(el('p',history?'Could not load approved videos.':'Could not load the review queue.'),button('Try again',()=>load(note),true))
+  }finally{if(latest())body.setAttribute('aria-busy','false')}
+  return latest()
+ }
+ function lock(value){for(const b of page.querySelectorAll('button'))b.disabled=value;panels.pending.setAttribute('aria-busy',String(value))}
  async function decide(id,state){
-  if(!current()||busy)return;busy=true;lock(true);message.textContent='Saving decision…'
+  if(!current()||saving||view!=='pending')return;saving=true;lock(true);message.textContent='Saving decision…'
   let unknown=false
   try{
    const data=await api('impressions/review',{id,state});if(!current())return
@@ -703,7 +760,13 @@ async function testimonialReviews(g){
    if(!current())return
    if(e.status===401||e.status===403){gated(e.status);message.textContent='Unable to save this decision.'}
    else{unknown=true;message.textContent=e.status===409?'This submission has already been reviewed.':'Could not confirm your decision. Check the refreshed queue before trying again.'}
-  }finally{busy=false;if(current()){lock(false);if(unknown)await load(message.textContent);if(current())message.focus({preventScroll:true})}}
+  }finally{
+   saving=false
+   if(current()){
+    lock(false)
+    if(!unknown||await load(message.textContent))message.focus({preventScroll:true})
+   }
+  }
  }
  await load()
 }
