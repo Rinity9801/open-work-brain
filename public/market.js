@@ -134,7 +134,7 @@ async function checkout(id,g){
  }
  try{const d=await api('market/'+id);if(!active(g))return;task=d.task;if(!task)throw Error('Task unavailable.');if(['published','claimed','submitted','completed'].includes(task.state)){clear(panel);panel.append(el('h2','Payment received'),original('p',task.title),actionLink('View task',openTask(id)),shareTask(id));return}document.addEventListener('visibilitychange',wake);await update(true)}catch(e){if(active(g))errorRetry(panel,e)}
 }
-async function taskDetail(id,g){head('Task','', '#tasks','Openwork tasks');const panel=el('div',undefined,'stack');root.append(panel);panel.append(el('p','Loading task…','busy'));
+async function taskDetail(id,g,fromBoard){head('Task','',fromBoard?'#home':'#tasks',fromBoard?'Jobs':'Openwork tasks');const panel=el('div',undefined,'stack');root.append(panel);panel.append(el('p','Loading task…','busy'));
  try{const [{task:t},w]=await Promise.all([api('market/'+id),api('market/'+id+'/work')]);if(!active(g))return;if(!t)throw Error('Task unavailable.');clear(panel);root.querySelector('h1').setAttribute('translate','no');root.querySelector('h1').textContent=t.title;document.title=t.title+' · OpenWork';const c=card();const r=el('div',undefined,'row');r.append(el('span',stateLabel(w.state||t.state),'state'),el('span',sats(t.reward)+' reward','reward'));c.append(r,original('p',t.details,'detail'));const media=mediaView(t);if(media&&!t.poster)c.append(media);panel.append(c);if(t.poster)panel.append(posterBrief(t));if(w.role==='requester'&&w.state!=='draft')panel.append(shareTask(t.id));if(t.poster&&(w.mine||w.role==='requester')&&(w.placements?.length||w.state==='claimed'||w.state==='submitted'))panel.append(proofList(t,w));
  const actionArea=card(),error=notice('',true);actionArea.classList.add('task-actions');panel.append(actionArea,error);let busy=false;
  function act(label,route,getBody,secondary=false){const b=button(label,async()=>{if(busy)return;error.textContent='';busy=true;b.disabled=true;try{const payload=getBody();if(payload===null)return;await session();await api('market/'+id+'/'+route,payload);if(active(g))await render()}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;b.disabled=false}},secondary);return b}
@@ -153,47 +153,136 @@ async function taskDetail(id,g){head('Task','', '#tasks','Openwork tasks');const
  if(w.state==='claimed'||w.state==='submitted')panel.append(button('Refresh status',()=>render(),true))
  }catch(e){if(active(g))errorRetry(panel,e)}
 }
-const passed=new Set();
-function swipe(node,onChoice){
- let start;node.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0||e.target.closest('a,button,video'))return;start={id:e.pointerId,x:e.clientX,y:e.clientY};node.setPointerCapture(e.pointerId)});
- node.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;if(Math.abs(y)>26&&Math.abs(y)>Math.abs(x)){end();return}if(Math.abs(x)>8)node.style.setProperty('--dx',Math.max(-60,Math.min(60,x*.35))+'px')});
- function end(){start=null;node.style.removeProperty('--dx')}
- node.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;end();if(Math.abs(x)>=55&&Math.abs(x)>1.5*Math.abs(y))onChoice(x>0)});
- for(const event of ['pointercancel','lostpointercapture'])node.addEventListener(event,end)
+let browsedJob;
+
+function jobSlide(job,offset){
+ const slide=el('article',undefined,'job-slide');
+ const front=offset===0;
+ if(!front){
+  slide.setAttribute('aria-hidden','true');
+  slide.classList.add('job-side');
+ }
+ const face=el('div',undefined,'job-face');
+ const row=el('div',undefined,'row');
+ row.append(el('span',job.im&&!job.funded?'AWAITING FUNDING':'PREPAID JOB','kicker'),el('span',job.im?'US$1 per response':job.campaign?'US$1 per placement':sats(job.reward),'reward'));
+ const jobText=job.campaign||job.im?el:original;
+ face.append(row,jobText('h2',job.title),jobText('p',job.details,'deck-detail'));
+ if(job.campaign){
+  face.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of '+(job.seatCap||50)+' spots available':'Up to 50 workers','state'));
+  if(front)face.append(campaignVideo());
+ }
+ slide.append(face);
+ return {slide,offset};
 }
+
+function jobCarousel(host,jobs){
+ const carousel=el('section',undefined,'job-carousel');
+ carousel.setAttribute('aria-label','Browse jobs');
+ const stage=el('div',undefined,'job-stage');
+ const frame=el('div',undefined,'job-window');
+ frame.append(stage);
+ const view=actionLink('View job','#home');
+ view.classList.add('job-view');
+ const browse=el('div',undefined,'job-browse');
+ const position=el('span',undefined,'job-position');
+ const announcement=el('p',undefined,'job-announcement');
+ announcement.setAttribute('role','status');
+ let index=Math.max(0,jobs.findIndex(job=>job.id===browsedJob));
+ let turning=false;
+ let slides=[];
+ const wrap=value=>(value+jobs.length)%jobs.length;
+ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+ const previous=button('Previous',()=>move(-1),true);
+ const next=button('Next',()=>move(1),true);
+ for(const [control,glyph,prepend] of [[previous,'‹',true],[next,'›',false]]){
+  const chevron=el('span',glyph,'job-chevron');
+  chevron.setAttribute('aria-hidden','true');
+  if(prepend)control.prepend(chevron);
+  else control.append(chevron);
+ }
+ browse.append(previous,position,next);
+ browse.hidden=jobs.length<2;
+ carousel.append(frame,view,browse,announcement);
+ host.append(carousel);
+
+ function paint(progress){
+  for(const {slide,offset} of slides){
+   const relative=offset-progress;
+   const distance=Math.abs(relative);
+   slide.style.setProperty('--relative',relative);
+   slide.style.setProperty('--distance',distance);
+   slide.style.zIndex=Math.round(100-distance*10);
+  }
+ }
+
+ function select(){
+  const job=jobs[index];
+  const offsets=jobs.length===1?[0]:[-1,0,1];
+  slides=offsets.map(offset=>jobSlide(jobs[wrap(index+offset)],offset));
+  paint(0);
+  stage.replaceChildren(...slides.map(({slide})=>slide));
+  position.textContent=`${index+1} of ${jobs.length}`;
+  view.href=job.im?'#first-impressions':job.campaign?'#caracas-posters':openTask(job.id)+'/jobs';
+ }
+
+ function move(direction){
+  if(turning)return;
+  function finish(){
+   turning=false;
+   view.removeAttribute('aria-disabled');
+   index=wrap(index+direction);
+   browsedJob=jobs[index].id;
+   select();
+   const job=jobs[index],jobText=job.campaign||job.im?el:original;
+   announcement.replaceChildren(el('span',position.textContent),document.createTextNode('. '),jobText('span',job.title));
+  }
+  if(reducedMotion.matches){finish();return}
+  turning=true;
+  view.setAttribute('aria-disabled','true');
+  const entering=jobSlide(jobs[wrap(index+direction*2)],direction*2);
+  slides.push(entering);
+  paint(0);
+  stage.append(entering.slide);
+  let start;
+  function animate(timestamp){
+   if(!stage.isConnected)return;
+   start??=timestamp;
+   const time=Math.min(1,(timestamp-start)/300);
+   if(time===1||reducedMotion.matches){finish();return}
+   paint(direction*time*time*(3-2*time));
+   requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+ }
+
+ view.addEventListener('click',event=>{
+  if(turning){event.preventDefault();return}
+  browsedJob=jobs[index].id;
+ });
+ browse.addEventListener('keydown',event=>{
+  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+  event.preventDefault();
+  move(event.key==='ArrowLeft'?-1:1);
+ });
+ select();
+}
+
 async function deck(g){
  document.title='OpenWork · Local jobs';clear(root);
- const intro=el('div',undefined,'deck-intro');intro.append(el('h1','Local jobs'));root.append(intro);
+ const intro=el('div',undefined,'deck-intro');
+ const tagline=el('div',undefined,'deck-tagline');
+ const mark=el('span','FTE','deck-monogram');
+ mark.setAttribute('aria-hidden','true');
+ mark.setAttribute('translate','no');
+ tagline.append(mark,el('span','Freedom To Earn'));
+ intro.append(tagline,el('h1','Local jobs'));
+ root.append(intro);
  const slot=el('div'),links=el('div',undefined,'deck-links');root.append(slot,links);
- let jobs=[],skips=passed,busy=false,feed=null,loadError=false;
- function show(focus=false){
+ let jobs=[],feed=null,loadError=false;
+ function show(){
   if(!active(g))return;clear(slot);clear(links);
-  const [job,next]=jobs.filter(t=>!skips.has(t.id));
-  if(job){
-   const c=card();c.classList.add('swipe-card');
-   const row=el('div',undefined,'row');row.append(el('span',job.im&&!job.funded?'AWAITING FUNDING':'PREPAID JOB','kicker'),el('span',job.im?'US$1 per response':job.campaign?'US$1 per placement':sats(job.reward),'reward'));c.append(row);
-   const jobText=(job.campaign||job.im)?el:original;const title=jobText('h2',job.title);title.tabIndex=-1;c.append(title,jobText('p',job.details,'deck-detail'));
-   if(job.campaign){c.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of '+(job.seatCap||50)+' spots available':'Up to 50 workers','state'),campaignVideo())}
-   c.append(a('Details and attachments',job.im?'#first-impressions':job.campaign?'#caracas-posters':openTask(job.id),'small-link'));
-   const stack=el('div',undefined,'job-stack'),cue=el('div',undefined,'swipe-cue');
-   cue.append(el('span','← Swipe to pass'),el('span',job.im||job.campaign?'Swipe to view →':'Swipe to accept →'));
-   if(next){stack.classList.add('has-next');const back=el('div',undefined,'job-peek');back.setAttribute('aria-hidden','true');back.append(el('strong','Up next'),(next.im||next.campaign?el:original)('span',next.title));stack.append(back)}
-   stack.append(c);const status=notice(),actions=el('div',undefined,'deck-actions');slot.append(cue,stack,actions,status);
-   const pass=button('← Pass',()=>choice(false),true),accept=button(job.im||job.campaign&&(job.claimed||job.seatsRemaining===0)?'View job →':'Accept →',()=>choice(true));actions.append(pass,accept);
-   async function choice(take){
-    if(busy||!active(g)||!c.isConnected)return;
-    if(!take){skips.add(job.id);show(true);return}
-    if(job.im){routeTo('first-impressions');return}
-    if(job.campaign){routeTo('caracas-posters');return}
-    busy=true;pass.disabled=accept.disabled=true;status.textContent='Claiming this job…';
-    try{await session();await api('market/'+job.id+'/claim',{});if(active(g))routeTo('task/'+job.id)}
-    catch(e){if(active(g)){status.textContent=errMsg(e);links.prepend(button('Refresh jobs',()=>render(),true))}}
-    finally{busy=false;pass.disabled=accept.disabled=false}
-   }
-   swipe(c,choice);if(focus)title.focus({preventScroll:true});
-  }else if(!jobs.length){slot.append(el('h2','No paid jobs available'))}else{
-   const c=card();const title=el('h2','You’ve seen every card');title.tabIndex=-1;c.append(title,el('p','Passing leaves a job available to other workers.'),button('Show passed jobs',()=>{skips.clear();show(true)},true));slot.append(c);if(focus)title.focus({preventScroll:true})
-  }
+  if(jobs.length)jobCarousel(slot,jobs);
+  else if(!loadError)slot.append(el('h2','No paid jobs available'));
   if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
   if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
  }
@@ -229,5 +318,5 @@ async function impressionPage(g,funding){
  }catch(e){if(active(g))errorRetry(box,e)}
 }
 
-function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id]=location.hash.replace(/^#/,'').split('/');if(route==='venue-test'){const key=id;if(key)history.replaceState(null,'',location.pathname+location.search+'#venue-test');presentation(root,'venue-test',{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn,key})}else if(route==='first-impressions'||route==='fund-first-impressions')impressionPage(g,route==='fund-first-impressions');else if(['room','room-screen','poster-dashboard'].includes(route))presentation(root,route,{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn});else if(route==='work')deck(g);else if(route==='tasks')tasks(g);else if(route==='post')post(g,id);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,{...options,key:null})}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id)history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g);else {if(['practice-job','demo'].includes(route))history.replaceState(null,'',location.pathname+location.search+'#home');deck(g)}root.focus({preventScroll:true});window.scrollTo(0,0)}
+function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id,source]=location.hash.replace(/^#/,'').split('/');if(route==='venue-test'){const key=id;if(key)history.replaceState(null,'',location.pathname+location.search+'#venue-test');presentation(root,'venue-test',{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn,key})}else if(route==='first-impressions'||route==='fund-first-impressions')impressionPage(g,route==='fund-first-impressions');else if(['room','room-screen','poster-dashboard'].includes(route))presentation(root,route,{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn});else if(route==='work')deck(g);else if(route==='tasks')tasks(g);else if(route==='post')post(g,id);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,{...options,key:null})}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id)history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g,source==='jobs');else {if(['practice-job','demo'].includes(route))history.replaceState(null,'',location.pathname+location.search+'#home');deck(g)}root.focus({preventScroll:true});window.scrollTo(0,0)}
 setupLanguage();refreshAccount().catch(()=>{});window.addEventListener('hashchange',render);window.addEventListener('pageshow',e=>{if(e.persisted){refreshAccount().catch(()=>{});render()}});window.addEventListener('pagehide',()=>stopPolling());render();

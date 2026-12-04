@@ -20,11 +20,11 @@ const es='Coloca un afiche por la libertad de los presos políticos',en='Put up 
    p.on('pageerror',e=>errors.push(e.message));await p.route('**/api/**',r=>{if(r.request().method()!=='GET'){writes.push(r.request().method());return r.abort()}return r.continue()})
    await p.goto(base+'/join/venezuela');await p.getByRole('heading',{name:es,exact:true}).waitFor()
    assert.equal(await p.locator('a[href="#caracas-demo"]').count(),0);assert.equal(await p.getByRole('link',{name:'Descargar ejemplo (opcional)'}).getAttribute('href'),'/afiche-libertad.jpg');
-   await p.getByText('50 de 150 afiches financiados.',{exact:true}).waitFor()
+   await p.getByText('Afiches financiados: 50. Aprobados: 0.',{exact:true}).waitFor()
    await p.getByText('Compartir invitación',{exact:true}).click()
    await p.getByRole('button',{name:'Switch to English'}).click()
    await p.getByRole('heading',{name:en,exact:true}).waitFor()
-   await p.getByText('50 of 150 posters funded.',{exact:true}).waitFor()
+   await p.getByText('Funded posters: 50. Approved: 0.',{exact:true}).waitFor()
    assert.equal(await p.getByText('Download QR code').isVisible(),true)
    await p.reload();await p.getByRole('heading',{name:en,exact:true}).waitFor()
    await p.getByText('← Jobs',{exact:true}).click()

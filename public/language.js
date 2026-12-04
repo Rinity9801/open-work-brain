@@ -222,11 +222,10 @@ Record a video|Grabar un video
 Submit video|Enviar video
 Or choose an MP4 or MOV (up to 32 MiB)|O elige un MP4 o MOV (hasta 32 MiB)
 Five paid video spots. Tell us how you completed the job and got paid from your phone.|Cinco cupos para videos pagados. Cuenta cómo completaste la tarea y cobraste desde tu teléfono.
-Swipe a job card, or use the buttons below.|Desliza una tarjeta o usa los botones de abajo.
-← Swipe to pass|← Desliza para pasar
-Swipe to view →|Desliza para ver →
-Swipe to accept →|Desliza para aceptar →
-Up next|A continuación
+Browse jobs|Explorar trabajos
+Previous|Anterior
+Next|Siguiente
+{n} of {n}|{n} de {n}
 No posters have been put up yet.|Aún no se han colocado afiches.
 1 poster has already been put up.|Ya se colocó 1 afiche.
 {n} posters have already been put up.|Ya se colocaron {n} afiches.
@@ -362,8 +361,7 @@ Could not load tasks. Try again.|No se pudieron cargar las tareas. Inténtalo de
 Showing generated sample data, not real tasks.|Mostrando datos de ejemplo generados, no tareas reales.
 States and highways: Natural Earth|Estados y carreteras: Natural Earth
 Locations are rounded to about 1 km. Density is recalculated at every zoom.|Las ubicaciones se redondean a aproximadamente 1 km. La densidad se recalcula en cada nivel de zoom.
-FREEDOM TO EARN|LIBERTAD PARA GANAR
-Swipe right to accept or left to pass.|Desliza a la derecha para aceptar o a la izquierda para pasar.
+Freedom To Earn|Libertad para ganar
 PREPAID JOB|TRABAJO PREPAGADO
 US$1 per placement|US$1 por colocación
 Put up a poster calling for the release of political prisoners|Coloca un afiche por la libertad de los presos políticos
@@ -373,20 +371,11 @@ Up to 5 posters per person in Venezuela. Printed or handmade, in English or Span
 All 50 spots are taken|Los 50 cupos están ocupados
 Your spot is reserved|Tu cupo está reservado
 Up to 50 workers|Hasta 50 participantes
-Details and attachments|Detalles y archivos
-← Pass|← Pasar
-Accept →|Aceptar →
-View job →|Ver trabajo →
 See live jobs|Ver trabajos disponibles
 Loading jobs…|Cargando trabajos…
 Loading the task board…|Cargando el tablero…
-Claiming this job…|Reservando este trabajo…
-Refresh jobs|Actualizar trabajos
 Live jobs couldn’t load.|No se pudieron cargar los trabajos.
 Retry live jobs|Volver a cargar los trabajos
-You’ve seen every card|Ya viste todos los trabajos
-Passing leaves a job available to other workers.|Si pasas, otra persona podrá aceptar el trabajo.
-Show passed jobs|Volver a ver los trabajos
 CARACAS · PRACTICE|CARACAS · PRÁCTICA
 Put up a poster in Caracas|Coloca un afiche en Caracas
 500 demo sats|500 sats de prueba

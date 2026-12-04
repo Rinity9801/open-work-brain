@@ -14,7 +14,7 @@ const { chromium,webkit }=require(process.env.PLAYWRIGHT_CORE||'playwright-core'
  const duration=await vid.evaluate(v=>v.duration);assert(duration>92&&duration<94);await vid.evaluate(v=>{v.pause();v.currentTime=75})
  await p.waitForFunction(()=>{const v=document.querySelector('video');return !v.seeking&&v.currentTime>=74.95}).catch(()=>{throw Error(name+' seek did not finish')})
  await p.getByText('Compartir invitación').click();await p.waitForFunction(()=>document.querySelector('img[src="/caracas-invite.png"]').naturalWidth>0)
- await p.goto(base+'/#home');await p.locator('.swipe-card video.campaign-video').waitFor()
+ await p.goto(base+'/#home');await p.locator('.job-slide video.campaign-video').waitFor()
  assert.deepEqual(writes,[]);console.log(name+': verified invite, share QR, homepage card, video playback and seeking; no live slot claimed.')
  }finally{await b.close()}
 }})().catch(e=>{console.error(e.message);process.exitCode=1})
