@@ -142,11 +142,18 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
   about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?d.fundedCount+' de '+count+' afiches financiados.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
 
-  if(ownerMode&&d.nostrReview&&!d.reviewer){about.append(btn('Firmar con Primal',()=>safe(async()=>{
+  if(ownerMode&&d.nostrReview&&!d.reviewer){
    const {connect}=await import('./vendor/primal/primal.js'),{renderQR}=await import('./market-qr.js')
-   const {uri,signer}=connect();const panel=card(),qr=n('canvas');panel.append(n('p','Abre Primal en este teléfono o escanea el QR con Primal. Aprueba la firma de OpenWork y vuelve aquí.'),link('Abrir Primal',uri.replace(/^nostrconnect:/,'primalconnect:'),'action'),qr);about.append(panel)
-   let remote,timeout;try{await renderQR(qr,uri);remote=await signer;if(!visible())return;await session();const challenge=await api('caracas/reviewer-challenge',{});const event=await Promise.race([remote.signEvent(challenge),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Firma vencida. Inténtalo de nuevo.')),115000)})]);if(!visible())return;await api('caracas/reviewer-login',{event});await load()}finally{clearTimeout(timeout);panel.remove();if(remote)await remote.close()}
-  }),true));return}
+   if(!visible()||g!==version)return
+   const {uri,start}=connect(),open=link('Abrir Primal y firmar',uri.replace(/^nostrconnect:/,'primalconnect:'),'action')
+   const panel=card(),qr=n('canvas'),hint=n('p','Aprueba la conexión y la firma en Primal. Luego vuelve a esta página.'),more=n('details'),copy=btn('Copiar enlace de conexión',async()=>{try{await navigator.clipboard.writeText(uri);hint.textContent='Enlace copiado.'}catch{const field=n('textarea');field.readOnly=true;field.value=uri;more.append(field);field.select()}})
+   let started=false
+   function listen(){if(started)return;started=true;void safe(async()=>{let remote,timeout;try{remote=await start();if(!visible())return;await session();const challenge=await api('caracas/reviewer-challenge',{});const event=await Promise.race([remote.signEvent(challenge),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Firma vencida.')),115000)})]);if(!visible())return;await api('caracas/reviewer-login',{event});await load()}catch(e){if(visible()){await load();alert.textContent='No se completó la firma. Vuelve a abrir Primal.'}}finally{clearTimeout(timeout);if(remote)await remote.close()}})}
+   open.addEventListener('click',listen)
+   more.append(n('summary','¿No se abrió Primal?'),n('p','Abre esta página en Safari o Chrome. Desde una computadora también puedes escanear este QR con Primal.'),qr,copy)
+   more.addEventListener('toggle',()=>{if(more.open)listen()})
+   panel.append(open,hint,more);body.replaceChildren(panel);await renderQR(qr,uri);return
+  }
   if(ownerMode&&d.nostrReview&&d.reviewer&&!owner){if(!d.reviews?.length)body.append(n('p','No hay afiches pendientes de revisión.'));reviews(body,d.reviews,true);body.append(btn('Actualizar estado',refresh));return}
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
   if(published)share(about);
