@@ -206,6 +206,14 @@ function jobSlide(job,offset,titleSizer){
  if(front&&job.campaign){
   const group=campaignVideo();
   media.append(group.querySelector('video'));face.append(group.querySelector('poster-strip'));
+ }else if(front&&job.im){
+  const image=el('img'),caption=el('span','AI example','example-caption')
+  image.className='testimonial-cover'
+  image.alt='A woman holds up her phone to record a selfie video.'
+  image.decoding='async'
+  image.addEventListener('error',()=>{image.remove();caption.remove()},{once:true})
+  image.src='/testimonial-selfie.webp'
+  media.append(image,caption)
  }else if(front){dispose=previewUpload(media,job)}
  slide.append(face);
  return {slide,offset,dispose};

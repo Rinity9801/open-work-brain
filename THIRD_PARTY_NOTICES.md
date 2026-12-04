@@ -16,7 +16,7 @@ Installed npm dependencies retain their respective licenses. Versions and packag
 
 ## Campaign media and user submissions
 
-The campaign brief, video, example posters and participant submissions belong to their respective rights holders. Permission to show an image in a job or public gallery does not grant permission to redistribute it under MIT. The screenshot in the README uses sample job listings.
+The campaign brief, video, example posters and participant submissions belong to their respective rights holders. Permission to show an image in a job or public gallery does not grant permission to redistribute it under MIT. The screenshot in the README uses sample job listings. The selfie image on the video testimonial card is an AI-generated illustration of a fictional contributor.
 
 ## Archived app
 

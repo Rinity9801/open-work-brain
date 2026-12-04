@@ -430,6 +430,9 @@ Task completed|Tarea completada
 Your reward was credited.|Se acreditó tu recompensa.
 Public checkout is not open yet. You can prepare and keep your draft here.|El pago público aún no está disponible. Puedes guardar aquí el borrador.
 Put up a poster calling for the release of political prisoners · OpenWork|Coloca un afiche por la libertad de los presos políticos · OpenWork
+US$1 per response|US$1 por respuesta
+AI example|Ejemplo IA
+A woman holds up her phone to record a selfie video.|Una mujer sostiene su teléfono para grabarse en video.
 Freedom to earn.|Libertad para ganar dinero.
 Work for freedom.|Trabaja por la libertad.
 An open-source job marketplace|Trabajos locales · Código abierto

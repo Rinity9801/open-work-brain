@@ -28,6 +28,7 @@ async function check(engineName,engine){
     if(id==='gallery'){await gate;return route.fulfill({json:{approved:8,photos:gallery}})}
     return route.fulfill({json:{state:'published',placementsRemaining:242,seatsRemaining:29,seatCap:51}});
    }
+   if(resource==='impressions')return route.fulfill({json:{funded:true,remaining:5,reward:1925}});
    if(resource==='nostr')return route.fulfill({json:{signedIn:false}});
    if(resource!=='market')return route.fulfill({status:404,json:{}});
    if(!id)return route.fulfill({json:{tasks:jobs,paidOpen:true,mine:[],assigned:[]}});
@@ -83,6 +84,17 @@ async function check(engineName,engine){
   await toggle.click();await fullTitle(posterTitle[lang==='es'?'en':'es']);
   await toggle.click();await fullTitle(posterTitle[lang]);stable(initial,await measured());
   await snap('campaign');
+  await page.locator('.job-browse button').last().click();
+  const example=frame.locator('img.testimonial-cover');
+  await example.waitFor();await example.evaluate(img=>img.decode());
+  assert(await example.evaluate(img=>img.naturalHeight>img.naturalWidth&&getComputedStyle(img).objectFit==='cover'));
+  assert.equal(await frame.locator('.example-caption').textContent(),lang==='es'?'Ejemplo IA':'AI example');
+  assert.equal(await slide.locator('.reward').textContent(),lang==='es'?'US$1 por respuesta':'US$1 per response');
+  stable(initial,await measured());
+  const [imgRect,mediaRect]=await Promise.all([example.boundingBox(),frame.boundingBox()]);
+  assert(fits({x:imgRect.x,y:imgRect.y,w:imgRect.width,h:imgRect.height},{x:mediaRect.x,y:mediaRect.y,w:mediaRect.width,h:mediaRect.height}),'testimonial crop fits its media frame');
+  await snap('testimonial');
+
   for(let i=0;i<jobs.length;i++){
    await page.locator('.job-browse button').last().click();
    await fullTitle(jobs[i].title);
