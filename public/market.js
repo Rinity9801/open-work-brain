@@ -56,7 +56,15 @@ function postKind(kind){const k=KINDS[kind];if(draft.kind!==kind){selectedFile=n
 function post(g,kind){for(const x of Object.keys(drafts))if(!Object.hasOwn(KINDS,x)){drafts.custom??={...drafts[x],kind:'custom'};delete drafts[x]}if(Object.hasOwn(KINDS,kind))postForm(g,kind);else postPick(g)}
 function postPick(g){
  head('What do you need done?','Pick a template or write your own. You pay only the workers, up front, with no fee. You review the work before its reward is released.');
- const list=el('div',undefined,'choices'),pick=(k,primary)=>choose(KINDS[k].icon+' '+KINDS[k].name,KINDS[k].what,'#post/'+k,primary);
+ const list=el('div',undefined,'choices template-choices');
+ const pick=(kind,primary=false)=>{
+  const template=KINDS[kind];
+  const link=choose(template.name,template.what,'#post/'+kind,primary);
+  const icon=el('span',template.icon,'template-icon');
+  icon.setAttribute('aria-hidden','true');
+  link.prepend(icon);
+  return link;
+ };
  for(const [kind,d] of Object.entries(drafts))if(Object.hasOwn(KINDS,kind)&&(d.title||'').trim())list.append(choose('Continue your draft','“'+d.title.trim()+'” · '+KINDS[kind].name,'#post/'+kind));
  list.append(el('span','Featured','pick-label'),pick('poster',true),el('span','More templates','pick-label'),pick('video'),pick('place'),pick('product'),el('span','Custom','pick-label'),pick('custom'));
  const warning=notice(),mine=el('div',undefined,'card-list');root.append(list,warning,mine);
@@ -128,7 +136,7 @@ async function checkout(id,g){
 }
 async function taskDetail(id,g){head('Task','', '#tasks','Openwork tasks');const panel=el('div',undefined,'stack');root.append(panel);panel.append(el('p','Loading task…','busy'));
  try{const [{task:t},w]=await Promise.all([api('market/'+id),api('market/'+id+'/work')]);if(!active(g))return;if(!t)throw Error('Task unavailable.');clear(panel);root.querySelector('h1').setAttribute('translate','no');root.querySelector('h1').textContent=t.title;document.title=t.title+' · OpenWork';const c=card();const r=el('div',undefined,'row');r.append(el('span',stateLabel(w.state||t.state),'state'),el('span',sats(t.reward)+' reward','reward'));c.append(r,original('p',t.details,'detail'));const media=mediaView(t);if(media&&!t.poster)c.append(media);panel.append(c);if(t.poster)panel.append(posterBrief(t));if(w.role==='requester'&&w.state!=='draft')panel.append(shareTask(t.id));if(t.poster&&(w.mine||w.role==='requester')&&(w.placements?.length||w.state==='claimed'||w.state==='submitted'))panel.append(proofList(t,w));
- const actionArea=card(),error=notice('',true);panel.append(actionArea,error);let busy=false;
+ const actionArea=card(),error=notice('',true);actionArea.classList.add('task-actions');panel.append(actionArea,error);let busy=false;
  function act(label,route,getBody,secondary=false){const b=button(label,async()=>{if(busy)return;error.textContent='';busy=true;b.disabled=true;try{const payload=getBody();if(payload===null)return;await session();await api('market/'+id+'/'+route,payload);if(active(g))await render()}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;b.disabled=false}},secondary);return b}
  if(w.role==='requester'){
    if(w.state==='draft'){actionArea.append(el('h2','Awaiting prepayment'),el('p','Your task is private until payment is confirmed.','hint'),actionLink('Open checkout','#pay/'+id))}
@@ -155,7 +163,7 @@ function swipe(node,onChoice){
 }
 async function deck(g){
  document.title='OpenWork · Local jobs';clear(root);
- const intro=el('div',undefined,'deck-intro');intro.append(el('span','FREEDOM TO EARN','kicker'),el('h1','Local jobs'),el('p','Swipe a job card, or use the buttons below.'));root.append(intro);
+ const intro=el('div',undefined,'deck-intro');intro.append(el('h1','Local jobs'));root.append(intro);
  const slot=el('div'),links=el('div',undefined,'deck-links');root.append(slot,links);
  let jobs=[],skips=passed,busy=false,feed=null,loadError=false;
  function show(focus=false){

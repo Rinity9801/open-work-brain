@@ -10,3 +10,11 @@
 @media(max-height:560px){.ow-header{padding-block:9px}}
 
 @media(max-width:560px){.ow-header{flex-wrap:wrap}.ow-header .header-actions{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}}
+
+/* Colors carried from the Task map into the job board and account pages. */
+:root {
+  --ow-canvas: #dce4da;
+  --ow-paper: #f6f6ec;
+  --ow-night: #132f2d;
+  --ow-lime: #e1fa80;
+}

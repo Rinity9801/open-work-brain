@@ -38,3 +38,100 @@ poster-strip{display:block;position:relative;padding:.6rem 0}poster-strip[hidden
 .header-actions{column-gap:clamp(10px,2.4vw,18px)}.header-actions a{white-space:nowrap}.league-link{color:white}
 @media(max-width:460px){header{padding-inline:12px;gap:7px}.brand{gap:5px;font-size:18px}.brand svg{width:27px}.header-actions{gap:9px}.header-actions a,#language-switch{font-size:.875rem}#language-switch{padding-inline:7px}}
 @media(max-width:360px){.brand span{display:none}}
+
+/* Job board and posting views share the Task map's palette and controls. */
+.market-page { background:var(--ow-canvas) }
+.market-page .shell { max-width:740px; background:var(--ow-paper) }
+.market-page #content { padding:clamp(16px,4vw,32px) }
+.market-page h1 { font-size:clamp(2.1rem,6.8vw,3.65rem); line-height:1.02 }
+.market-page .intro { margin:5px 0 20px }
+.market-page .intro p { max-width:56ch; line-height:1.5 }
+.market-page .back { min-height:44px; margin:0 0 8px }
+.market-page .card { border-color:#cbd8c9; border-radius:20px; padding:clamp(14px,3vw,22px) }
+.market-page .action { min-height:50px; border-radius:13px }
+.market-page .action:active:not(:disabled) { filter:brightness(.92) }
+.market-page .action.secondary { background:#eef3e6; border-color:#c8d6c5 }
+.market-page .state { font-variant-numeric:tabular-nums }
+.market-page .reward { font-variant-numeric:tabular-nums; white-space:normal; text-align:center }
+.market-page .small-link { display:inline-flex; align-items:center; min-height:44px }
+.market-page .deck-intro { margin:5px 0 14px }
+.market-page .deck-intro h1 { font-size:clamp(2.7rem,8vw,4.15rem) }
+.market-page .swipe-cue { font-size:.78rem; gap:10px; margin-bottom:8px }
+.market-page .swipe-cue span:last-child { text-align:right }
+.market-page .job-stack.has-next { padding-top:34px }
+.market-page .job-peek {
+  inset:1px 9px 8px;
+  background:#d8e7d7;
+  border-color:#9db6a1;
+  padding:6px 12px;
+  border-radius:17px;
+}
+.market-page .job-stack .swipe-card {
+  padding:clamp(14px,3vw,24px);
+  color:#f5f9ef;
+  border-color:#35594b;
+  background-color:var(--ow-night);
+  background-image:radial-gradient(ellipse at top right,#48764962,transparent 68%),
+    linear-gradient(#d2ead410 1px,transparent 1px),linear-gradient(90deg,#d2ead410 1px,transparent 1px);
+  background-size:auto,30px 30px,30px 30px;
+  box-shadow:0 15px 25px -18px #153d35b8;
+}
+.market-page .swipe-card .row { margin-top:0; align-items:center }
+.market-page .swipe-card .kicker { color:#d6e7d9 }
+.market-page .swipe-card h2 { font-size:clamp(1.5rem,5.4vw,2.3rem); line-height:1.09; margin-top:11px; overflow-wrap:anywhere }
+.market-page .swipe-card .state,.market-page .swipe-card .deck-detail { color:#d4e5d9 }
+.market-page .swipe-card .small-link { color:#e7f995 }
+.market-page .swipe-card .reward,.market-page .deck-actions .action:not(.secondary) {
+  background:var(--ow-lime);
+  color:#193d31;
+}
+.market-page .deck-actions { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); gap:10px }
+.market-page .swipe-card .campaign-video { max-height:min(180px,22svh); margin:10px 0 0; border:1px solid #527367 }
+.market-page .template-choices { gap:9px }
+.market-page .template-choices .choice:has(.template-icon) {
+  min-height:78px;
+  padding:13px 36px 13px 65px;
+  border-radius:17px;
+}
+.market-page .template-choices .choice.primary {
+  background:radial-gradient(ellipse at top right,#325a44,var(--ow-night) 80%);
+  border-color:#2c5949;
+}
+.market-page .template-choices .choice-title { font-size:1.08rem }
+.market-page .template-choices .choice-sub { line-height:1.35; margin-top:3px }
+.market-page .template-choices .arrow { right:12px }
+.market-page .template-icon {
+  position:absolute; left:12px; top:14px; width:40px; height:40px;
+  display:grid; place-items:center; border-radius:10px; background:#edf3e6; color:#193d31;
+  font:700 1.05rem/1 system-ui;
+}
+.market-page .choice.primary .template-icon { background:var(--ow-lime) }
+.market-page .field input:not([type=file]),.market-page .field textarea { min-height:49px; border-radius:11px }
+.market-page .field input[type=file] { padding:10px; border-style:dashed; background:#f7faf3 }
+.market-page .field input[type=file]::file-selector-button { min-height:36px; padding:6px 9px }
+.market-page .pay-summary { background:#ecf5d6; border-radius:14px }
+.market-page .qr-card { background:#f9fff2 }
+@media(prefers-reduced-motion:no-preference) {
+  .market-page .job-stack { animation:job-appear .26s ease-out both }
+  .market-page .choice,.market-page .action { transition:background-color .16s,box-shadow .16s,filter .12s }
+  .market-page .template-choices .choice:hover { box-shadow:0 7px 16px -11px #294d36a8 }
+  @keyframes job-appear { from { opacity:.45; transform:translateY(6px) } }
+}
+.market-page .campaign-overview,.market-page .task-actions {
+  background:#f9fff2;
+  border-color:#b8cfad;
+}
+.market-page .task-actions .action:not(.secondary),
+.market-page .campaign-overview > .action:not(.secondary),
+.market-page .form > button[type=submit] {
+  background:var(--ow-lime);
+  border-color:#bdd670;
+  color:#193d31;
+}
+.market-page .campaign-overview .state {
+  border-left:3px solid #a7c879;
+  padding-left:10px;
+}
+@media(max-width:600px) {
+  .market-page .task-actions > .action,.market-page .campaign-overview > .action { width:100% }
+}

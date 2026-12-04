@@ -55,11 +55,22 @@ async function render(t=tab){
  try{const auth=await account().catch(()=>({signedIn:false,taskMap:false}));if(epoch!==id)return;
  if(t==='Sign in with Nostr'||(t==='League'&&!auth.signedIn)){
   if(auth.signedIn){location.replace('#you');return}
-  H.textContent='Sign in with Nostr';const c=box(),panel=node('div'),message=node('p');message.setAttribute('role','status')
+  H.textContent='Sign in with Nostr';const c=box(),panel=node('div',undefined,'profile-signer'),message=node('p');message.setAttribute('role','status')
   const go=btn('Sign in with Nostr',start);async function start(){go.disabled=true;await signIn(panel,message,async()=>{if(epoch===id){await account();location.replace('#you')}});go.disabled=false}
   c.append(go,panel,message);if(location.hash==='#signin')void start();return
  }
- if(t==='You'&&auth.signedIn){const links=box(),league=node('a','League','action');league.href='/league#league';links.append(league);if(auth.taskMap){const map=node('a','Task map','action secondary');map.href='/dashboard';links.append(map)}}
+ if(t==='You'&&auth.signedIn){
+  const links=node('div',undefined,'profile-links');
+  const league=node('a','League','action');
+  league.href='/league#league';
+  links.append(league);
+  if(auth.taskMap){
+   const map=node('a','Task map','action secondary');
+   map.href='/dashboard';
+   links.append(map);
+  }
+  V.append(links);
+ }
  const s=t==='You'?await api('status'):null;if(epoch!==id)return;
  if(t==='League'){const [lg,all,me]=await Promise.all([api('league'),api('ranks'),api('me').catch(()=>null)]);if(epoch!==id)return;
   const h=box();leagueHero(h,lg,me,id);celebrate(h,lg);

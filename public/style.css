@@ -35,3 +35,53 @@ label[hidden]{display:none}
 #earnings{scroll-margin-top:12px}#earnings h3{margin:16px 0 0;font-size:16px}#earnings details p{margin:6px 0}
 
 main{max-width:580px;margin:min(3.5vh,30px) auto;border:1px solid #d7dfd4;border-radius:22px}@media(max-width:600px){main{border:0;border-radius:0;margin:0 auto;min-height:100svh}}
+
+/* League, profile and Earnings use the same surfaces as the Task map. */
+html:has(.profile-page) { background:var(--ow-canvas) }
+.profile-page main { max-width:740px; background:var(--ow-paper) }
+.profile-page article { padding:clamp(16px,4vw,32px); min-width:0 }
+.profile-page h1 { font-size:clamp(2.6rem,8vw,4.15rem); line-height:1.02; letter-spacing:-.04em }
+.profile-page h2 { overflow-wrap:anywhere }
+.profile-page #view > .card { border-radius:20px; padding:clamp(14px,3vw,22px) }
+.profile-page #view > .league-hero {
+  background-color:var(--ow-night);
+  background-image:radial-gradient(ellipse at top right,#48764973,transparent 70%),
+    linear-gradient(#d2ead410 1px,transparent 1px),linear-gradient(90deg,#d2ead410 1px,transparent 1px);
+  background-size:auto,30px 30px,30px 30px;
+  border:1px solid #35594b;
+  box-shadow:0 14px 24px -17px #153d35b8;
+}
+.profile-page .action {
+  display:flex; align-items:center; justify-content:center; min-height:50px; border-radius:13px;
+}
+.profile-page .action[hidden] { display:none }
+.profile-page .action.secondary,.profile-page button.secondary { border:1px solid #c8d6c5; background:#eef3e6 }
+.profile-page .profile-links {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap:9px;
+}
+.profile-page .profile-links .action { margin:0 }
+.profile-page .profile-links .action:first-child { background:var(--ow-lime); color:#193d31; border:1px solid #cadf80 }
+.profile-page .profile-signer canvas { width:min(100%,280px); margin:9px auto 0; display:block }
+.profile-page .clock { border:1px solid #99b6a04d }
+.profile-page .seg { background:#edf3e6; border:1px solid #d4e0d0; border-radius:15px }
+.profile-page .seg-btn { min-height:46px }
+.profile-page .seg-btn[aria-pressed=true] { background:var(--ow-night); color:var(--ow-lime) }
+.profile-page .plinth { background:linear-gradient(#edf5df,#dbe8ce) }
+.profile-page .place-1 .plinth { background:linear-gradient(var(--ow-lime),#bddb59) }
+.profile-page .rankrow { min-height:52px; gap:8px }
+.profile-page .rankrow .pos { flex:none }
+.profile-page .rankrow.me { background:#ebf5d5 }
+.profile-page #earnings { background:#f9fff2; border-color:#c6d9b9 }
+.profile-page #earnings h2 { font-size:clamp(1.65rem,6vw,2.55rem); line-height:1.12 }
+.profile-page article input:not([type=checkbox]),.profile-page article textarea {
+  width:100%; min-height:46px; border:1px solid #aabfad; border-radius:10px;
+  background:#fff; color:#193d31; padding:9px 11px;
+}
+.profile-page article :is(button,a,summary):focus-visible { outline:3px solid #6b913c; outline-offset:3px }
+.profile-page nav { background:var(--ow-paper); border-top:1px solid #cbd8c9; color:#193d31 }
+.profile-page nav button { min-height:44px; min-width:64px; color:#315744 }
+.profile-page nav button[aria-current=page] { color:#193d31 }
+@media(prefers-reduced-motion:no-preference) {
+  .profile-page .action,.profile-page .seg-btn { transition:background-color .16s,filter .12s }
+  .profile-page article .action:active:not(:disabled) { filter:brightness(.92) }
+}
