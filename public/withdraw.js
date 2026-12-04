@@ -5,7 +5,7 @@ function loadDecoder(){
  if(!decoder)decoder=new Promise((ok,no)=>{const s=document.createElement('script');s.src='/vendor/jsqr/jsQR.js';s.onload=()=>ok(globalThis.jsQR);s.onerror=()=>{decoder=null;no(Error('Could not load the scanner. Paste your invoice instead.'))};document.head.append(s)});
  return decoder;
 }
-export function withdrawForm(parent,limit,submit){
+export function withdrawForm(parent,limit,submit,allowsAmountless=false){
  const make=(t,text)=>Object.assign(document.createElement(t),{textContent:text||''});
  const label=make('label','Lightning invoice'),input=make('textarea'),scan=make('button','Scan invoice'),cancel=make('button','Close camera'),video=make('video'),status=make('p'),al=make('label','Withdrawal amount in sats'),amt=make('input'),pay=make('button','Withdraw');
  label.append(input);al.append(amt);amt.type='number';amt.min=1;amt.step=1;amt.max=limit;amt.value=limit;input.autocomplete='off';input.spellcheck=false;input.placeholder='Paste or scan an invoice';status.setAttribute('role','status');
@@ -15,9 +15,11 @@ export function withdrawForm(parent,limit,submit){
  function stop(){seq++;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=cancel.hidden=true;scan.disabled=busy}
  function validate(){let sats;al.hidden=true;pay.disabled=true;pay.textContent='Withdraw';status.textContent='';
   if(!input.value.trim())return;
-  try{const inv=parseInvoice(input.value,Date.now(),Number.MAX_SAFE_INTEGER,true);al.hidden=inv.sats!==null;sats=inv.sats??Number(amt.value);
+  try{const inv=parseInvoice(input.value,Date.now(),Number.MAX_SAFE_INTEGER,true);
+   if(inv.sats===null&&!allowsAmountless){status.textContent='This invoice has no amount. In your receiving wallet, tap Receive and enter 1 to '+limit+' sats. Scan or paste the new invoice here. Your earnings are still available.';return}
+   al.hidden=inv.sats!==null;sats=inv.sats??Number(amt.value);
    if(!Number.isSafeInteger(sats)||sats<1||sats>limit)throw Error('Choose an invoice or amount between 1 and '+limit+' sats.');
-   pay.textContent='Withdraw '+sats+' sats';pay.disabled=busy;if(inv.sats===null)status.textContent='This invoice has no amount. If Forge cannot pay it, create an invoice for '+sats+' sats in your receiving wallet.';return sats
+   pay.textContent='Withdraw '+sats+' sats';pay.disabled=busy;if(inv.sats===null)status.textContent='Choose how many sats to withdraw.';return sats
   }catch(e){status.textContent=e.message}
  }
  input.oninput=amt.oninput=validate;cancel.onclick=()=>{stop();validate()};

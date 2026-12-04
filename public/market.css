@@ -19,3 +19,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}.p
 #language-switch{background:transparent;color:#fff;font:inherit;font-size:.9rem;font-weight:600;min-height:44px;padding:4px 10px;border:1px solid #89a197;border-radius:8px;cursor:pointer}
 #language-switch:focus-visible{outline:3px solid #e1fa80;outline-offset:2px}
 @media(max-width:380px){header{padding-inline:10px;gap:5px}.brand{font-size:18px;gap:5px}.brand svg{width:27px}.header-actions{gap:6px}.post-link,#language-switch{font-size:.85rem}}
+.room-qr{display:block;width:min(72vmin,100%);height:auto;margin:auto;image-rendering:pixelated}
+.poster-paid{filter:drop-shadow(0 0 5px #21ed78)}
+
+@media(min-width:720px){body.presenting .shell{max-width:960px}body.presenting .poster-map{height:min(54vh,460px)}body.presenting .room-qr{width:min(43vh,480px)}body.presenting .card:has(.room-qr){text-align:center}}

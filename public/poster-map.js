@@ -4,7 +4,7 @@ import {venezuelaPolygons} from './venezuela-data.js'
 import {caracasPolygons} from './poster-geo.js'
 let base
 const tag=(kind,text)=>Object.assign(document.createElement(kind),text==null?{}:{textContent:text})
-export function mountPosterMap(host,{areas=[],city=null,editable=false,onChange=()=>{}}={}){
+export function mountPosterMap(host,{areas=[],city=null,markers=[],editable=false,onChange=()=>{}}={}){
  const mapNode=tag('div');mapNode.className='poster-map';mapNode.setAttribute('aria-label','Mapa de zonas permitidas');mapNode.tabIndex=0
  const tools=tag('div');tools.className='map-tools';const hint=tag('small');hint.setAttribute('role','status')
  const readout=tag('small');const caption=tag('div');caption.className='map-caption';const credits=tag('a','© OpenStreetMap contributors');credits.href='https://www.openstreetmap.org/copyright';credits.rel='noreferrer';credits.target='_blank';const sources=tag('a','Datos del mapa');sources.href='/poster-map-sources.txt';sources.target='_blank';const bc=tag('a',city==='venezuela'?'Límites: Natural Earth':'Límites: geoBoundaries / C. E. Porto Tapiquén');bc.href=city==='venezuela'?'/poster-map-sources.txt':'/caracas-boundary-license.txt';bc.target='_blank';caption.append(credits,' · ',bc,' · ',sources)
@@ -15,6 +15,7 @@ export function mountPosterMap(host,{areas=[],city=null,editable=false,onChange=
  const region=L.geoJSON({type:'MultiPolygon',coordinates:city==='venezuela'?venezuelaPolygons:caracasPolygons},{interactive:false,style:{color:city==='caracas'?'#256755':'#7f9686',weight:city==='caracas'?3:1,fillColor:'#6cac79',fillOpacity:city==='caracas'?.09:.025}}).addTo(map)
  function paint(){overlay.clearLayers();for(const spot of circles){L.circle([spot.lat,spot.lng],{radius:spot.radius,color:'#2345a1',weight:3,fillOpacity:.20}).addTo(overlay)}readout.textContent=city==='venezuela'?'Venezuela':city==='caracas'?'Zona permitida: área metropolitana de Caracas (5 municipios).':circles.length+' / 10 zonas seleccionadas.'}
  paint()
+ for(const m of markers){const dot=L.circleMarker([m.lat,m.lng],{className:m.paid?'poster-paid':'poster-credited',radius:8,color:m.paid?'#067346':'#60696a',fillColor:m.paid?'#54ff96':'#a6aca7',weight:2,fillOpacity:1}).addTo(map);dot.bindTooltip(tag('span',m.label));}
  // Layout may not be connected until the caller appends the HTML section.
  requestAnimationFrame(()=>{if(city==='venezuela'||disposed||!host.isConnected||!map._loaded)return;map.invalidateSize();if(circles.length){const bounds=L.latLngBounds([]);for(const layer of overlay.getLayers())bounds.extend(layer.getBounds());map.fitBounds(bounds,{animate:false,maxZoom:16,padding:[16,16]})}else if(city==='caracas'||city==='venezuela')map.fitBounds(region.getBounds(),{animate:false,maxZoom:12,padding:[8,8]})})
  const canEdit=editable&&!city;

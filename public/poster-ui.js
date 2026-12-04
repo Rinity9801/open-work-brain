@@ -1,3 +1,4 @@
+import {locationHint} from './location.js'
 // Poster tasks use an explicit camera action. Coordinates stay on this device until a placement is sent.
 const idOK=v=>typeof v==='string'&&/^[a-f\d-]{36}$/i.test(v);
 function n(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
@@ -88,6 +89,7 @@ async function base64Photo(c){const blob=await encode(c);if(blob.size>1048576)th
 export function placementCamera(parent,{task,work,api,session,alive,reload,endpoint,ai=false,venue=false}){
  const done=work.placements?.length||0,target=Number(task.poster.count);if(done>=target)return ()=>{};
  const box=n('section',undefined,'card poster-camera');box.lang='es';box.append(n('h2',ai?'Registrar un afiche':'Registrar colocación '+(done+1)),n('p',ai?'Fotografía el afiche en la pared. El GPS comprueba la ubicación.':'Coloca el afiche con permiso. Al tomar la foto, el teléfono comprobará tu ubicación. Al enviarla, el servicio recibirá la imagen, la hora y el GPS para verificar la zona.','hint'));
+ box.append(n('p',locationHint,'hint'));
  let sitePermission=null
  const reviewLabel='Enviar foto para revisión'
  const reviewNote=ai?n('p','Al enviar la foto, la IA de Cloudflare la revisará.','hint'):null
@@ -112,7 +114,7 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
  const take=button('Tomar foto',async()=>{
   if(!stream||!v.videoWidth){status.textContent='La cámara todavía se está preparando.';return}
   const s=++step;time=Date.now();const scale=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));preview.width=Math.round(v.videoWidth*scale);preview.height=Math.round(v.videoHeight*scale);preview.getContext('2d',{alpha:false}).drawImage(v,0,0,preview.width,preview.height);preview.hidden=false;stop();controls.replaceChildren(redo);status.textContent='Comprobando ubicación…';
-  try{const [p,jpeg]=await Promise.all([locate(),base64Photo(preview)]);if(!active()||s!==step)return;const liveDemo=endpoint==='caracas/demo',inside=liveDemo?null:await inArea(task.poster,p);if(!active()||s!==step)return;
+  try{const [p,jpeg]=await Promise.all([locate(),base64Photo(preview)]);if(!active()||s!==step)return;const liveDemo=endpoint==='caracas/demo'||endpoint==='caracas/room-photo',inside=liveDemo?null:await inArea(task.poster,p);if(!active()||s!==step)return;
    if(inside===false&&endpoint!=='caracas/placement'){status.textContent='Tu ubicación y su margen de precisión deben quedar dentro de la zona indicada. No se subió la foto.';return}
    let venueAtCapture=venue
    if(inside===false&&!liveDemo&&!venue){
@@ -125,7 +127,7 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
  const send=button('Enviar colocación',async()=>{
   if(!fix||!image)return
   if(sitePermission&&!sitePermission.checked){status.textContent='Confirma el permiso del lugar antes de enviar.';return}send.disabled=redo.disabled=true;
-  try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api((onlyDemo||venue)?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,...(ai?{aiConsent:true}:{permitted:true})});if(active()&&result?.demo&&result.status==='review'&&result.reason==='The review service did not return a usable result.'){status.textContent='La revisión no terminó. Puedes volver a enviar esta misma foto.';return}if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
+  try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api(endpoint==='caracas/room-photo'?endpoint:(onlyDemo||venue)?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,...(ai?{aiConsent:true}:{permitted:true})});if(active()&&result?.demo&&result.status==='review'&&result.reason==='The review service did not return a usable result.'){status.textContent='La revisión no terminó. Puedes volver a enviar esta misma foto.';return}if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
  },false);
  startUI();return cleanup
 }

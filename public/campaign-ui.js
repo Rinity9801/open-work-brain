@@ -1,3 +1,4 @@
+import {locationHint} from './location.js'
 // Requester access is exchanged once for the current browser's session.
 // Campaign reviews and payment decisions are always taken from the server.
 import {mapInto,placementCamera,locate} from './poster-ui.js';
@@ -135,7 +136,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
     if(!local&&(result.venue!==true||result.paid!==true))throw Error('No hay una recompensa financiada en esta sede.')
     venue=result.venue===true?result:null;focusCamera=true;await load()
     }finally{accept.textContent='Aceptar trabajo';accept.disabled=false}
-   }),true);about.append(accept)
+   }),true);about.append(n('p',locationHint,'hint'),accept)
   }
   if(d.placementsRemaining===0&&!complete)about.append(n('p','Por ahora no quedan afiches financiados disponibles.','notice'));
   about.append(campaignVideo());
@@ -145,6 +146,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
   if(published)share(about);
   const guide=card();guide.append(n('h2','Cómo participar'));const ol=n('ol');for(const t of ['Coloca un afiche por la libertad de los presos políticos en una pared. Puede estar en español o inglés.','Separa los afiches por al menos 50 metros.','Envía una foto de cada afiche en la pared. El teléfono comprueba la ubicación.'])ol.append(n('li',t));guide.append(ol);const original=link('Descargar ejemplo (opcional)','/afiche-libertad.jpg','action secondary');original.download='afiche-libertad.jpg';guide.append(original);body.append(guide);areaEditor(body,d);
+  if(d.owner)about.prepend(link('Requester dashboard','#poster-dashboard','action'));
   if(owner){reviews(body,d.reviews,true);if(d.state==='draft'&&!bill){const fund=card();fund.append(n('h2','Financiar la campaña y la demo'),n('p','Al continuar se solicita la misma factura única de US$60 que en el enlace privado de financiación. El trabajo se publica al confirmar el pago.'),fundingSplit(),btn('Preparar factura de US$60',()=>safe(makeInvoice),true));body.append(fund)}
    if(!bill&&d.state==='checkout'){const next=await api('caracas/sync',{});if(!visible()||g!==version)return;if(next.status==='funded'){body.append(n('p','Pago confirmado. Actualiza el estado para ver el trabajo publicado.','notice'),btn('Actualizar estado',refresh));return}bill=next}
    if(bill)await showBill(body,bill,g)

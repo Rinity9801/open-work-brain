@@ -1,5 +1,29 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Your US$1 reward is reserved for 15 minutes.|Tu recompensa de US$1 está reservada por 15 minutos.
+const pairs = `When your phone asks for your location, tap Allow.|Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.
+Earn US$1 in this room|Gana US$1 en esta sala
+Photograph a room poster|Fotografía un afiche de la sala
+Completed posters in Venezuela|Afiches completados en Venezuela
+Scan. Photograph any of the three posters. Earn US$1.|Escanea el código. Fotografía uno de los tres afiches y gana US$1.
+One reward per worker account.|Una recompensa por cuenta.
+Open the room job|Abrir la tarea de la sala
+Awaiting room funding. Rewards are not open yet.|Falta el prepago. Las recompensas aún no están disponibles.
+{n} available · {n} of 25 credited|{n} disponibles · {n} de 25 acreditadas
+Take your own photo of any one of the three posters on the wall. One verified photo earns US$1 ({n} sats).|Toma tu propia foto de uno de los tres afiches en la pared. Ganas US$1 ({n} sats) por una foto verificada.
+Room rewards open after the organizer prepays.|Las recompensas estarán disponibles cuando el organizador haga el prepago.
+All room rewards are reserved or claimed.|Todas las recompensas de la sala están reservadas o acreditadas.
+Choose any one of the three posters. Include its message and the wall.|Elige uno de los tres afiches. Incluye el mensaje y la pared en la foto.
+You’ve earned your room reward|Ya ganaste tu recompensa de la sala
+US$1 credited|US$1 acreditado
+{n} sats are available in Earnings.|Tienes {n} sats disponibles en Ganancias.
+Open Earnings to withdraw|Abre Ganancias para retirar
+Show audience QR|Mostrar el QR al público
+List|Lista
+Map|Mapa
+View job|Ver trabajo
+No completed Venezuela posters yet. Room photos are counted separately.|Aún no hay afiches completados en Venezuela. Las fotos de la sala se cuentan por separado.
+{n} completed · {n} paid by Lightning|{n} completados · {n} pagados por Lightning
+Green glow = settled Lightning payment. Gray = credited, awaiting full withdrawal. Nearby posters share an approximate marker.|El brillo verde indica un pago por Lightning. El gris indica una recompensa pendiente de retiro total. Los afiches cercanos comparten un marcador aproximado.
+Your US$1 reward is reserved for 15 minutes.|Tu recompensa de US$1 está reservada por 15 minutos.
 The venue reward is reserved. Check back later.|La recompensa está reservada. Vuelve a consultar más tarde.
 There is no funded reward at this venue.|No hay una recompensa financiada en esta sede.
 Accept the job again to reserve the reward.|Vuelve a aceptar el trabajo para reservar la recompensa.

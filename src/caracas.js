@@ -1,3 +1,4 @@
+import {roomWork,roomStatus,roomFunding,completedPosters} from './room.js'
 import {demoFundingState,demoCheckout,demoCredit} from './demo-pay.js'
 import {posterConfig,readPosterCapture,verifyPosterCapture} from './posters.js'
 import {locationResult} from '../public/venue.js'
@@ -37,6 +38,8 @@ export async function caracas(req,env,c,svc={}){
   const lease=venueOpen?await one(db,'SELECT worker,created FROM caracas_demo_seat WHERE id=1 AND created>?',now-holdMs):null
   return {venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
  }
+ if(op==='room'&&req.method==='GET')return json(await roomStatus(db,id))
+ if(op==='dashboard'&&req.method==='GET'){if(!owner)fail(403,'Open the requester dashboard in the browser linked to this job.');return json({posters:await completedPosters(db)})}
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){
   if(!id||!uuid.test(pid||''))fail(404,'Not found.')
@@ -49,7 +52,7 @@ export async function caracas(req,env,c,svc={}){
   const held=!!seat&&seat.created>now-holdMs,other=held&&seat.worker!==id
   return json({...funds,available:funds.status==='funded'&&!winner&&!other,claimedByOther:other,eligible:!!id&&held&&!other&&!winner,minePaid:!!id&&winner?.worker===id})
  }
- if(!post||!['owner','areas','checkout','sync','claim','placement','review','retry','demo','demo-entry','demo-fund','demo-sync'].includes(op))fail(404,'Not found.')
+ if(!post||!['owner','areas','checkout','sync','claim','placement','review','retry','demo','demo-entry','demo-fund','demo-sync','room-claim','room-photo','room-checkout','room-sync'].includes(op))fail(404,'Not found.')
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Same origin required.')
  if(req.headers.get('x-ow-work-enabled')!=='yes')fail(503,'Paid work is paused.')
  if(op==='demo-fund'||op==='demo-sync'){
@@ -58,6 +61,8 @@ export async function caracas(req,env,c,svc={}){
   return json(await (svc.demoCheckout||demoCheckout)(env,{create:op==='demo-fund'}))
  }
  if(!id)fail(401,'Open a worker session first.')
+ if(op==='room-checkout'||op==='room-sync'){if(!owner)fail(403,'Requester only.');return json(await roomFunding(env,op==='room-checkout'))}
+ if(op==='room-claim'||op==='room-photo')return json(await roomWork(env,id,op==='room-claim'?'claim':'photo',await body(req,op==='room-claim'?600:1410000)))
  if(op==='demo-entry')fail(410,'Usa el botón Aceptar trabajo en la página pública.')
  if(op==='owner'){
   const {key}=await body(req,300)

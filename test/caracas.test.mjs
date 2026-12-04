@@ -46,6 +46,8 @@ test('Caracas campaign requires funding, venue, visual pass and requester review
  await send('review','leo',{id:uncertain.id,decision:'reject'});assert.equal((await send('proof/'+uncertain.id,'worker')).status,404)
  for(let i=0;i<2;i++)assert.equal((await send('review','leo',{id,decision:'accept'})).status,200)
  const worker=await (await send('','worker')).json();assert.equal(worker.approved,1);assert.equal(worker.mine.find(x=>x.id===id).earnedSats,2000)
+ assert.equal((await send('dashboard',null)).status,403);assert.equal((await send('dashboard','worker')).status,403)
+ const {posters}=await(await send('dashboard','leo')).json();assert.equal(posters.length,1);assert.deepEqual([posters[0].lat,posters[0].lng,posters[0].status],[10.5,-66.9,'credited']);assert.ok(!('worker' in posters[0]))
  const pub=await (await send('',null)).json();assert.deepEqual(pub.mine,[]);assert.deepEqual(pub.reviews,[]);assert(!JSON.stringify(pub).includes('-66.89'))
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,1);assert.equal(raw.prepare("SELECT amount FROM submissions WHERE worker='worker' AND state='accepted'").get().amount,2000)
 })

@@ -1,3 +1,4 @@
+import {roomFunding} from './room.js'
 import {jobVideo} from './job-video.js'
 import {caracas,cleanCaracas} from './caracas.js'
 import {activateWalletLimit,campaignCheckout} from './campaign-pay.js'
@@ -25,7 +26,7 @@ async function body(req,limit){
  const a=new Uint8Array(n);let pos=0;for(const c of chunks){a.set(c,pos);pos+=c.length}try{const v=JSON.parse(new TextDecoder().decode(a));if(v&&typeof v==='object'&&!Array.isArray(v))return v}catch{}fail(400,'Invalid request.')
 }
 function photo(s){if(typeof s!=='string'||s.length>420000||s.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(s))fail(400,'Invalid photo.');const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(b.length<16||b[0]!==255||b[1]!==216||b[2]!==255||b.at(-2)!==255||b.at(-1)!==217)fail(400,'Use a JPEG photo.');return b}
-export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env));if(env.CAMPAIGN_ENABLED==='1')ctx.waitUntil(Promise.all([cleanCaracas(env),campaignCheckout(env,{create:false})]).catch(()=>console.warn('Campaign maintenance deferred.')))},async fetch(req,env,ctx){
+export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env));if(env.CAMPAIGN_ENABLED==='1')ctx.waitUntil(Promise.all([cleanCaracas(env),campaignCheckout(env,{create:false}),roomFunding(env,false)]).catch(()=>console.warn('Campaign maintenance deferred.')))},async fetch(req,env,ctx){
  const url=new URL(req.url),p=url.pathname,db=env.DB,method=req.method;
  try{
  if(/^\/replay(?:\/|\.html)?$/.test(p))return new Response(null,{status:302,headers:{location:'/market','cache-control':'no-store'}});

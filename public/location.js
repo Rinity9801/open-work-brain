@@ -1,3 +1,4 @@
+export const locationHint='When your phone asks for your location, tap Allow.'
 function blockedHint() {
  const safariPhone=/iPhone|iPod|iPad/.test(navigator.userAgent)&&/Safari/.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent)
  return safariPhone
@@ -17,7 +18,7 @@ export function locate(){
 }
 export function inviteLocation(){
  try{if(sessionStorage.getItem('ow-location-intro'))return}catch{}
- const d=document.createElement('dialog');d.innerHTML='<h2>Use location for photo tasks?</h2><p>When you submit a photo, the app checks your phone’s location against the hackathon pin.</p><p role="status" class="inline-status"></p><button class="action">Enable location</button><button class="secondary">Browse for now</button>'
+ const d=document.createElement('dialog');d.innerHTML='<h2>Use location for photo tasks?</h2><p>When you submit a photo, the app checks your phone’s location against the hackathon pin. When your phone asks for your location, tap Allow.</p><p role="status" class="inline-status"></p><button class="action">Enable location</button><button class="secondary">Browse for now</button>'
  document.body.append(d);const [allow,skip]=d.querySelectorAll('button'),status=d.querySelector('[role=status]')
  const close=()=>{try{sessionStorage.setItem('ow-location-intro','seen')}catch{}d.close();d.remove()}
  skip.onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close()});allow.onclick=async()=>{allow.disabled=true;status.textContent='Waiting for your phone’s location…';const r=await locate();if(!d.isConnected)return;if(r.error){status.textContent=r.error;allow.textContent=r.blocked?'Check again after changing settings':'Retry location';allow.disabled=false}else close()}

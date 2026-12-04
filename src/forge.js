@@ -180,11 +180,20 @@ const STATE_VIEW = { reserved: 'pending', pending: 'pending', paid: 'paid', fail
 const feeOf = p => (p.state === 'paid' ? p.fee_hold - p.change : p.state === 'failed' ? 0 : p.fee_hold);
 const available = async (c, worker) => (await c.db.prepare('SELECT sats FROM wallet_available WHERE worker=?').bind(worker).first('sats')) ?? 0;
 
+const supportsBlank=info=>info?.nuts?.[5]?.methods?.some(m=>m.method==='bolt11'&&m.unit==='sat'&&m.options?.amountless===true)===true;
+const capCache=new WeakMap();
+async function canChooseAmount(c){
+  const seen=capCache.get(c.env);
+  if(seen&&seen.until>c.now())return seen.yes;
+  let timer,yes=false;
+  try{yes=await Promise.race([Promise.resolve(c.mint().getInfo()).then(supportsBlank),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),800)})])}catch{}finally{clearTimeout(timer)}
+  capCache.set(c.env,{until:c.now()+60000,yes});return yes;
+}
 async function balance(c) {
   const worker = requireWorker(c);
   const rows = (await c.db.prepare("SELECT amount,fee_hold,change,state FROM wallet_payouts WHERE worker=? AND state!='new' ORDER BY created DESC LIMIT 25").bind(worker).all()).results;
   const earned=Math.max(0,await available(c,worker));
-  return c.json({ available: earned, ...(earned>MAX_PAYOUT?{withdrawable:MAX_PAYOUT}:{}), payouts: rows.map(p => ({ amount: p.amount, fee: feeOf(p), state: STATE_VIEW[p.state] })) });
+  return c.json({ available: earned, ...(earned&&await canChooseAmount(c)?{amountlessSupported:true}:{}), ...(earned>MAX_PAYOUT?{withdrawable:MAX_PAYOUT}:{}), payouts: rows.map(p => ({ amount: p.amount, fee: feeOf(p), state: STATE_VIEW[p.state] })) });
 }
 
 async function pay(c) {
@@ -209,7 +218,7 @@ async function pay(c) {
   const mint = c.mint();
   if(amountless){
     const info=await mint.getInfo();
-    if(!info?.nuts?.[5]?.methods?.some(m=>m.method==='bolt11'&&m.unit==='sat'&&m.options?.amountless===true))
+    if(!supportsBlank(info))
       c.fail(422,'Forge needs an invoice with an amount. Create one in your receiving wallet and scan or paste it here.');
   }
   const ks = await activeKeyset(c); // change outputs go to the active keyset

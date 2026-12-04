@@ -50,8 +50,9 @@ export async function requesterDeposit(env,id,amount,{create=false,walletFactory
 // Only fixed product IDs select their separate journals. No request controls table or SQL names.
 export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new Wallet(forgeMint(),{unit:'sat'}),now=Date.now,unitSats}={}){
  const bundle=id==='venue-caracas-60-v1'
- const table=bundle?'bundle_deposits':'market_deposits'
- const db=env.DB,origin=(bundle?'bundle:':'market:')+id,qLabel=origin+':quote:'+amount,oLabel=origin+':outputs:'+amount
+ const room=id==='room-posters-25-v1',split=room||bundle,groupsFor=room?roomOutputs:bundleOutputs
+ const table=room?'room_deposits':bundle?'bundle_deposits':'market_deposits'
+ const db=env.DB,origin=(room?'room:':bundle?'bundle:':'market:')+id,qLabel=origin+':quote:'+amount,oLabel=origin+':outputs:'+amount
  const read=()=>db.prepare(`SELECT * FROM ${table} WHERE task=?`).bind(id).first()
  let row=await read()
  if(row)must(row.amount===amount,'Task reward differs from its invoice')
@@ -87,7 +88,7 @@ export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new 
    must(meta.unit==='sat'&&keys?.id===k.id,'Invalid requester keyset')
    // Mix change for repeated small withdrawals. A single binary split of the entire
    // campaign would strand most funds in notes too large for the early workers.
-   const coins=bundle?bundleOutputs(amount,unitSats).map(([n])=>OutputData.createSingleRandomData(n,k.id)):unpack(amount,k.id)
+   const coins=split?groupsFor(amount,unitSats).map(([n])=>OutputData.createSingleRandomData(n,k.id)):unpack(amount,k.id)
    const outputs=coins.map(o=>OutputData.serialize(o))
    await db.batch([
     db.prepare('INSERT OR IGNORE INTO wallet_keysets(id,unit,input_fee_ppk,keys,added) VALUES(?,?,?,?,?)').bind(k.id,'sat',numeric(meta.input_fee_ppk||0),JSON.stringify(keys.keys),now()),
@@ -123,13 +124,13 @@ export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new 
  const ys=proofs.map(yOf),states=await w.checkProofsStates(proofs)
  must(new Set(ys).size===ys.length&&states.length===ys.length&&new Set(states.filter(s=>s.state==='UNSPENT'&&ys.includes(s.Y)).map(s=>s.Y)).size===ys.length,'Requester proof not confirmed spendable')
  const labels=new Map()
- if(bundle){
-  const groups=bundleOutputs(amount,unitSats)
+ if(split){
+  const groups=groupsFor(amount,unitSats)
   must(groups.length===outputs.length,'Incomplete combined funding allocations')
   outputs.forEach((o,i)=>{must(numeric(o.blindedMessage.amount)===groups[i][0],'Unexpected combined funding allocation')
    labels.set(new TextDecoder().decode(o.secret),groups[i][1])})
  }
- const records=await Promise.all(proofs.map(async(p,j)=>[ys[j],p.id,numeric(p.amount),await proofSeal(env,ys[j],p),bundle?labels.get(p.secret):origin]))
+ const records=await Promise.all(proofs.map(async(p,j)=>[ys[j],p.id,numeric(p.amount),await proofSeal(env,ys[j],p),split?labels.get(p.secret):origin]))
  const writes=[]
  for(let j=0;j<records.length;j+=15){
   const chunk=records.slice(j,j+15)
@@ -159,5 +160,11 @@ export function bundleOutputs(total,unit){
  const groups=[...campaignDenoms(50*unit,unit).map(n=>[n,'bundle:posters']),...binary(unit).map(n=>[n,'bundle:demo']),
  ...[...small,...binary(left)].map(n=>[n,'bundle:fees'])]
  must(groups.length<=1000&&groups.reduce((s,[n])=>s+n,0)===total,'Combined funding outputs unavailable')
+ return groups
+}
+
+function roomOutputs(total,unit){
+ must(Number.isSafeInteger(unit)&&unit>0&&unit<=100000&&total===25*unit+1600,'Invalid room funding');
+ const groups=[];for(let i=0;i<25;i++){for(let n=unit,d=1;n;d*=2,n=Math.floor(n/2))if(n%2)groups.push([d,'room:rewards']);for(const d of [1,1,2,4,8,16,32])groups.push([d,'room:fees'])}
  return groups
 }

@@ -1,3 +1,4 @@
+import {completedPosters} from '../src/room.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {exchange,dbFixture} from './helpers/campaign-ledger.mjs'
@@ -81,6 +82,8 @@ test('actual cryptographic mock issuance funds 50 independent dollar credits, no
  await assert.rejects(call('pay',true));assert.equal(melts,1);assert.equal((await (await call('balance')).json()).available,0)
  assert.ok(cap()>65325);assert.equal(d.prepare('SELECT fees FROM wallet_pool').get().fees,180+11520-1)
  assert.equal(d.prepare('SELECT count(*) n FROM wallet_payouts').get().n,1)
+ const results=await completedPosters(db);assert.equal(results.length,50);assert.equal(results.filter(r=>r.status==='paid').length,1);assert.equal(results.find(r=>r.status==='paid').sats,1280)
+
 })
 test('campaign invoice never reaches the caller if historical rewards and fees leave insufficient room',async()=>{
  const w=new Fake(),{d,db}=await dbFixture(w),env={DB:db,WALLET_KEY:'f3'.repeat(32),CAMPAIGN_ENABLED:'1'}

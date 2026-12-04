@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
   throw Error('Unexpected call: '+path)
  })
  await page.goto(origin+'/#caracas-demo');await page.getByRole('button',{name:'Aceptar trabajo'}).waitFor()
- assert.ok(page.url().endsWith('#caracas-posters'));assert.equal(await page.locator('a[href="#caracas-demo"]').count(),0)
+ await page.getByText('Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.').waitFor();assert.ok(page.url().endsWith('#caracas-posters'));assert.equal(await page.locator('a[href="#caracas-demo"]').count(),0)
  await page.getByRole('button',{name:'Aceptar trabajo'}).click();await page.getByRole('button',{name:'Comprobando ubicación…'}).waitFor();await page.getByRole('alert').filter({hasText:'fuera del área'}).waitFor()
  assert.equal(await page.getByRole('button',{name:'Abrir cámara'}).count(),0);kind='venue'
  await page.getByRole('button',{name:'Aceptar trabajo'}).click()
