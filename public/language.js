@@ -1,5 +1,170 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `League|Liga
+const pairs = `Poster campaign|Campaña de afiches
+Venue test|Prueba en el recinto
+Venue demonstration|Demostración en el recinto
+Venue posters|Afiches en el recinto
+First impressions video|Video de primeras impresiones
+Posted task|Tarea publicada
+{n} sats · new|{n} sats · nuevo
+{n} sats · frozen|{n} sats · bloqueado
+Temporarily unavailable.|El servicio no está disponible por el momento.
+Start a session first.|Primero inicia una sesión.
+Choose a whole number of sats to withdraw.|Elige un número entero de sats para retirar.
+Forge needs an invoice with an amount. Create one in your receiving wallet and scan or paste it here.|Forge necesita una factura con importe. Créala en tu billetera receptora y escanéala o pégala aquí.
+Payouts are not open yet.|Los retiros aún no están disponibles.
+Payouts open after your first accepted task.|Los retiros se habilitan cuando se aprueba tu primera tarea.
+Use your own invoice.|Usa una factura de tu propia billetera.
+The mint could not quote this invoice.|El emisor no pudo cotizar esta factura.
+This payout could not be reserved. Try again.|No se pudo reservar este pago. Vuelve a intentarlo.
+Mint fees are out of range.|Las comisiones del emisor están fuera del intervalo permitido.
+Mint has no usable keyset.|El emisor no tiene un conjunto de claves disponible.
+Mint keyset changed.|El conjunto de claves del emisor cambió.
+Mint keyset could not be verified.|No se pudo verificar el conjunto de claves del emisor.
+Mint state mismatch.|El estado del emisor no coincide con el esperado.
+Wallet record mismatch.|El registro de la billetera no coincide con el esperado.
+Failed to fetch|No se pudo conectar con el servidor
+Load failed|No se pudo cargar la información
+Guest explorer|Visitante
+YOU|TÚ
+Loading work…|Cargando…
+Closing…|Cerrando…
+Sections|Secciones
+Others see you as|Los demás te ven como
+Name (3 to 20 letters, digits or _)|Nombre (de 3 a 20 letras, números o guiones bajos)
+Show my name in Ranks|Mostrar mi nombre en la clasificación
+Save name|Guardar nombre
+Saved.|Guardado.
+Top tier reached.|Alcanzaste el nivel más alto.
+You earn a skill after {n} accepted pieces of work that need it.|Obtienes una habilidad al completar {n} trabajos aprobados que la requieran.
+✓ Earned|✓ Obtenida
+Soon|Próximamente
+Document accuracy|Precisión documental
+Every page or line, complete, in order and readable.|Páginas y líneas completas, ordenadas y legibles.
+Book handling|Manejo de libros
+Books and fragile paper, flat and unharmed.|Libros y papeles delicados sin dobleces ni daños.
+Photography|Fotografía
+Sharp, well-framed, well-lit photos.|Fotos nítidas, bien encuadradas y con buena iluminación.
+Local knowledge|Conocimiento local
+Finding places and checking they exist or are open.|Localizar lugares y comprobar que existen o están abiertos.
+Retail and price checks|Verificación de comercios y precios
+Products on shelves, prices read right.|Comprobar los productos en los estantes y sus precios.
+Labels and products|Etiquetas y productos
+Whole labels, ingredients and nutrition facts.|Etiquetas completas, ingredientes e información nutricional.
+Public notices and records|Avisos y registros públicos
+Posted notices and documents, checked.|Verificar avisos y documentos publicados.
+General field work|Trabajo de campo
+Careful errands with a photo as proof.|Realizar encargos y documentarlos con una foto.
+{n} live · {n} completed · {n} unpaid drafts.|{n} en curso · {n} completados · {n} borradores sin pagar.
+Open the task board|Abrir la lista de tareas
+EARNINGS|GANANCIAS
+{n} sats available|{n} sats disponibles
+{n} submissions awaiting review.|Envíos pendientes de revisión: {n}.
+Withdraw up to {n} sats at a time. The rest stays available.|Puedes retirar hasta {n} sats por operación. El resto seguirá disponible.
+Check payment status|Consultar el estado del pago
+Recent work|Trabajos recientes
+Earlier work ({n})|Trabajos anteriores ({n})
+Your work history will appear here.|Aquí aparecerá tu historial de trabajo.
+Outside the task area|Fuera de la zona de la tarea
+Location overlaps the edge of the task area|La ubicación coincide con el límite de la zona
+Location was too imprecise|La ubicación no fue lo bastante precisa
+Capture time could not be verified|No se pudo verificar la hora de la foto
+Photo needs a second look|La foto necesita otra revisión
+Possible repeat photo|Posible foto duplicada
+Location verified|Ubicación verificada
+Venue and photo verified|Lugar y foto verificados
+place|lugar
+book|libro
+nuance|contexto cultural
+accepted|aprobado
+rejected|rechazado
+pending|pendiente
+Account recovery|Recuperación de cuenta
+Save a recovery code|Guardar un código de recuperación
+Save this privately. It restores your earnings and replaces any previous code.|Guarda este código en privado. Te permite recuperar tus ganancias y reemplaza cualquier código anterior.
+Recover my worker account|Recuperar mi cuenta de trabajo
+Recovery code|Código de recuperación
+Restore|Recuperar
+Invalid recovery code.|Código de recuperación no válido.
+Try again|Volver a intentar
+Start a worker session first.|Primero inicia una sesión de trabajo.
+Choose a name of 3 to 20 letters, digits or _.|Elige un nombre de 3 a 20 letras, números o guiones bajos.
+That name is reserved. Choose another.|Ese nombre está reservado. Elige otro.
+That name is taken. Choose another.|Ese nombre ya está en uso. Elige otro.
+Choose whether to show your name.|Elige si quieres mostrar tu nombre.
+Choose a name before showing it.|Elige un nombre antes de mostrarlo.
+of {n} this week|de {n} esta semana
+of {n} this week · 🔥 {n}-day streak|de {n} esta semana · 🔥 racha de {n} días
+{n} XP · {n} this week|{n} XP · {n} esta semana
+{n} XP · {n} this week · 🔥 {n}-day streak|{n} XP · {n} esta semana · 🔥 racha de {n} días
+#{n} of {n} this week.|Puesto {n} de {n} esta semana.
+#{n} of {n} all time.|Puesto {n} de {n} en el histórico.
+#{n} of {n} this week · #{n} of {n} all time.|Puesto {n} de {n} esta semana · puesto {n} de {n} en el histórico.
+You’re tied for #1. One more task takes the crown!|¡Empate en el primer puesto! Una tarea más te dará la corona.
+You lead by {n} XP. Hold the crown!|Llevas una ventaja de {n} XP. ¡Defiende la corona!
+You’re #1. Keep going!|¡Vas en primer lugar! Sigue así.
+{n} XP to pass #{n}|Te faltan {n} XP para superar al puesto {n}
+{n} XP to pass #{n} · {n} to the podium|Te faltan {n} XP para superar al puesto {n} · {n} para llegar al podio
+👑 You’re #1 this week!|👑 ¡Vas en primer lugar esta semana!
+🏆 You made the podium!|🏆 ¡Llegaste al podio!
+▲ You climbed {n} place!|▲ ¡Subiste {n} puesto!
+▲ You climbed {n} places!|▲ ¡Subiste {n} puestos!
+✦ You’re on the board at #{n}!|✦ ¡Estás en el puesto {n} de la clasificación!
+Lightning invoice|Factura Lightning
+Scan invoice|Escanear factura
+Close camera|Cerrar cámara
+Withdrawal amount in sats|Importe del retiro en sats
+Withdraw|Retirar
+Paste or scan an invoice|Pega o escanea una factura
+Withdraw {n} sats|Retirar {n} sats
+Choose how many sats to withdraw.|Elige cuántos sats quieres retirar.
+Choose an invoice or amount between 1 and {n} sats.|Elige una factura o un importe de entre 1 y {n} sats.
+This invoice has no amount. In your receiving wallet, tap Receive and enter 1 to {n} sats. Scan or paste the new invoice here. Your earnings are still available.|Esta factura no tiene importe. En la billetera donde recibirás el pago, toca Recibir e indica entre 1 y {n} sats. Escanea o pega aquí la nueva factura. Tus ganancias siguen disponibles.
+Point your camera at a Lightning invoice.|Apunta la cámara a una factura Lightning.
+Camera unavailable. Paste your invoice instead.|La cámara no está disponible. Pega la factura.
+Could not read the camera. Paste your invoice instead.|No se pudo leer la imagen de la cámara. Pega la factura.
+Could not load the scanner. Paste your invoice instead.|No se pudo cargar el escáner. Pega la factura.
+Allow camera access or paste your invoice.|Permite el acceso a la cámara o pega tu factura.
+Checking withdrawal…|Verificando el retiro…
+Payment status is unknown. Refresh Earnings before trying again.|Aún no se conoce el estado del pago. Actualiza Ganancias antes de volver a intentarlo.
+Use a Lightning invoice.|Usa una factura Lightning.
+Use a mainnet Lightning invoice with an amount.|Usa una factura Lightning de la red principal con un importe.
+Use a whole-sat amount.|Usa un número entero de sats.
+Amount out of range.|El importe está fuera del intervalo permitido.
+Invoice date is in the future.|La fecha de la factura está en el futuro.
+Invoice expires too soon.|La factura vence demasiado pronto.
+The server could not confirm the request.|El servidor no pudo confirmar la solicitud.
+Could not connect.|No se pudo establecer la conexión.
+This invoice was already used.|Esta factura ya se utilizó.
+The amount must match the invoice.|El importe debe coincidir con el de la factura.
+This amount exceeds your available balance.|Este importe supera tu saldo disponible.
+A payout is already in progress.|Ya hay un pago en curso.
+Wallet unavailable.|La billetera no está disponible.
+Payouts are paused.|Los pagos están en pausa.
+This payout cannot be covered right now. Try a different amount.|Este pago no puede cubrirse ahora. Prueba con otro importe.
+A Novice|Principiante
+✳ Novice|✳ Principiante
+✳ NOVICE|✳ PRINCIPIANTE
+{n} XP to Novice.|Faltan {n} XP para alcanzar el nivel Principiante.
+An Archivist|Archivista
+❖ Archivist|❖ Archivista
+❖ ARCHIVIST|❖ ARCHIVISTA
+{n} XP to Archivist.|Faltan {n} XP para alcanzar el nivel Archivista.
+A Curator|Curador
+✦ Curator|✦ Curador
+✦ CURATOR|✦ CURADOR
+{n} XP to Curator.|Faltan {n} XP para alcanzar el nivel Curador.
+A Luminary|Eminencia
+☀ Luminary|☀ Eminencia
+☀ LUMINARY|☀ EMINENCIA
+{n} XP to Luminary.|Faltan {n} XP para alcanzar el nivel Eminencia.
+{n} sats · paid|{n} sats · pagado
+{n} sats · pending|{n} sats · pendiente
+{n} sats · failed|{n} sats · fallido
+{n} sats · reserved|{n} sats · reservado
+{n} sats · paying|{n} sats · en proceso
+{n} sats · checking|{n} sats · en verificación
+{n} sats · unknown|{n} sats · sin confirmar
+League|Liga
 WEEKLY LEAGUE|LIGA SEMANAL
 This week|Esta semana
 All time|Histórico
