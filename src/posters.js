@@ -1,6 +1,6 @@
 // Only the target areas supplied in the brief are public. Submitted positions
 // stay server-side; the requester and assigned worker receive proof IDs.
-import {insideCaracas} from '../public/poster-geo.js'
+import {insideCaracas,insideVenezuela} from '../public/poster-geo.js'
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const goodCoord=(v,max)=>Number.isFinite(v)&&Math.abs(v)<=max
 export function posterConfig(p,file,link,fail){
@@ -9,14 +9,14 @@ export function posterConfig(p,file,link,fail){
  if(!link&&!(file?.mime==='application/pdf'||file?.mime?.startsWith('image/')))fail(400,'Attach a poster image or PDF, or provide an HTTPS link to the design.')
  const count=p.count===undefined?10:p.count
  if(!Number.isInteger(count)||count<1||count>50)fail(400,'Choose 1 to 50 poster placements.')
- if(p.city!==undefined&&p.city!=='caracas')fail(400,'Choose Caracas or specify the target areas.')
- const city=p.city==='caracas',areas=p.areas??[]
+ if(p.city!==undefined&&!['caracas','venezuela'].includes(p.city))fail(400,'Choose Caracas or specify the target areas.')
+ const city=p.city==='caracas'||p.city==='venezuela',areas=p.areas??[]
  if(!Array.isArray(areas)||areas.length>10||(!city&&!areas.length))fail(400,'Choose a city or provide 1 to 10 target areas.')
  const clean=areas.map(a=>{
   if(!a||!goodCoord(a.lat,90)||!goodCoord(a.lng,180)||!Number.isFinite(a.radius)||a.radius<25||a.radius>50000)fail(400,'Each target area needs coordinates and a radius from 25 to 50,000 metres.')
   return {lat:a.lat,lng:a.lng,radius:a.radius}
  })
- return {requester:p.requester.trim(),count,areas:clean,...(city?{city:'caracas'}:{})}
+ return {requester:p.requester.trim(),count,areas:clean,...(city?{city:p.city}:{})}
 }
 export function metres(a,b){
  const rad=n=>n*Math.PI/180
@@ -24,7 +24,7 @@ export function metres(a,b){
  return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))
 }
 export function posterInside(rule,spot){
- return rule.city==='caracas'?insideCaracas(spot.lat,spot.lng,spot.accuracy):rule.areas.some(a=>metres(a,spot)+spot.accuracy<=a.radius)
+ return rule.city==='venezuela'?insideVenezuela(spot.lat,spot.lng,spot.accuracy):rule.city==='caracas'?insideCaracas(spot.lat,spot.lng,spot.accuracy):rule.areas.some(a=>metres(a,spot)+spot.accuracy<=a.radius)
 }
 // Browser canvas produces an 8-bit JPEG. Strip comments and application
 // metadata, including EXIF, before hashing or serving the private receipt.
@@ -72,8 +72,8 @@ async function hash(bytes){return Array.from(new Uint8Array(await crypto.subtle.
 // ownership, funding or reward side effects. Never send the coordinates back
 // in a public receipt. The caller must also atomically guard the seen-set and
 // enforce a unique digest in its persistence transaction.
-export async function readPosterCapture(x,fail){
- if(x.permitted!==true)fail(400,'Confirm you have permission to post at this location.')
+export async function readPosterCapture(x,fail,{confirmSite=true}={}){
+ if(confirmSite&&x.permitted!==true)fail(400,'Confirm you have permission to post at this location.')
  if(!goodCoord(x.lat,90)||!goodCoord(x.lng,180)||!Number.isFinite(x.accuracy)||x.accuracy<=0||x.accuracy>100)fail(422,'Wait for a location fix accurate to 100 metres or better.')
  if(!Number.isSafeInteger(x.takenAt))fail(422,'Take a fresh photo at the placement.')
  const bytes=jpegBytes(x.jpeg,fail),digest=await hash(bytes)

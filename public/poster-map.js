@@ -1,24 +1,26 @@
 // No geolocation or external tile requests. The browser draws OpenStreetMap roads downloaded with the app.
 import * as L from './vendor/leaflet/map.js'
+import {venezuelaPolygons} from './venezuela-data.js'
 import {caracasPolygons} from './poster-geo.js'
 let base
 const tag=(kind,text)=>Object.assign(document.createElement(kind),text==null?{}:{textContent:text})
 export function mountPosterMap(host,{areas=[],city=null,editable=false,onChange=()=>{}}={}){
  const mapNode=tag('div');mapNode.className='poster-map';mapNode.setAttribute('aria-label','Mapa de zonas permitidas / allowed posting areas');mapNode.tabIndex=0
  const tools=tag('div');tools.className='map-tools';const hint=tag('small');hint.setAttribute('role','status')
- const readout=tag('small');const caption=tag('div');caption.className='map-caption';const credits=tag('a','© OpenStreetMap contributors');credits.href='https://www.openstreetmap.org/copyright';credits.rel='noreferrer';credits.target='_blank';const sources=tag('a','Datos del mapa');sources.href='/poster-map-sources.txt';sources.target='_blank';const bc=tag('a','Límites: geoBoundaries / C. E. Porto Tapiquén');bc.href='/caracas-boundary-license.txt';bc.target='_blank';caption.append(credits,' · ',bc,' · ',sources)
+ const readout=tag('small');const caption=tag('div');caption.className='map-caption';const credits=tag('a','© OpenStreetMap contributors');credits.href='https://www.openstreetmap.org/copyright';credits.rel='noreferrer';credits.target='_blank';const sources=tag('a','Datos del mapa');sources.href='/poster-map-sources.txt';sources.target='_blank';const bc=tag('a',city==='venezuela'?'Límites: Natural Earth':'Límites: geoBoundaries / C. E. Porto Tapiquén');bc.href=city==='venezuela'?'/poster-map-sources.txt':'/caracas-boundary-license.txt';bc.target='_blank';caption.append(credits,' · ',bc,' · ',sources)
  host.replaceChildren(mapNode,tools,hint,readout,caption);
- const map=L.map(mapNode,{preferCanvas:false,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,attributionControl:false,minZoom:9,maxZoom:18,scrollWheelZoom:false,zoomControl:true}).setView([10.48,-66.90],12)
+ const map=L.map(mapNode,{preferCanvas:false,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,attributionControl:false,minZoom:city==='venezuela'?3:9,maxZoom:18,scrollWheelZoom:false,zoomControl:true}).setView([10.48,-66.90],12)
  const background=L.layerGroup().addTo(map),lab=L.layerGroup().addTo(map),overlay=L.layerGroup().addTo(map)
  let circles=areas.map(x=>({...x})),rad=250,placed=false
- const region=L.geoJSON({type:'MultiPolygon',coordinates:caracasPolygons},{interactive:false,style:{color:city==='caracas'?'#256755':'#7f9686',weight:city==='caracas'?3:1,fillColor:'#6cac79',fillOpacity:city==='caracas'?.09:.025}}).addTo(map)
- function paint(){overlay.clearLayers();for(const spot of circles){L.circle([spot.lat,spot.lng],{radius:spot.radius,color:'#2345a1',weight:3,fillOpacity:.20}).addTo(overlay)}readout.textContent=city==='caracas'?'Zona permitida: área metropolitana de Caracas (5 municipios).':circles.length+' / 10 zonas seleccionadas.'}
+ const region=L.geoJSON({type:'MultiPolygon',coordinates:city==='venezuela'?venezuelaPolygons:caracasPolygons},{interactive:false,style:{color:city==='caracas'?'#256755':'#7f9686',weight:city==='caracas'?3:1,fillColor:'#6cac79',fillOpacity:city==='caracas'?.09:.025}}).addTo(map)
+ function paint(){overlay.clearLayers();for(const spot of circles){L.circle([spot.lat,spot.lng],{radius:spot.radius,color:'#2345a1',weight:3,fillOpacity:.20}).addTo(overlay)}readout.textContent=city==='venezuela'?'Venezuela':city==='caracas'?'Zona permitida: área metropolitana de Caracas (5 municipios).':circles.length+' / 10 zonas seleccionadas.'}
  paint()
  // Layout may not be connected until the caller appends the HTML section.
- requestAnimationFrame(()=>{if(disposed||!host.isConnected||!map._loaded)return;map.invalidateSize();if(circles.length){const bounds=L.latLngBounds([]);for(const layer of overlay.getLayers())bounds.extend(layer.getBounds());map.fitBounds(bounds,{animate:false,maxZoom:16,padding:[16,16]})}else if(city==='caracas')map.fitBounds(region.getBounds(),{animate:false,maxZoom:12,padding:[8,8]})})
+ requestAnimationFrame(()=>{if(city==='venezuela'||disposed||!host.isConnected||!map._loaded)return;map.invalidateSize();if(circles.length){const bounds=L.latLngBounds([]);for(const layer of overlay.getLayers())bounds.extend(layer.getBounds());map.fitBounds(bounds,{animate:false,maxZoom:16,padding:[16,16]})}else if(city==='caracas'||city==='venezuela')map.fitBounds(region.getBounds(),{animate:false,maxZoom:12,padding:[8,8]})})
  const canEdit=editable&&!city;
  function add(lat,lng){if(!canEdit)return;if(circles.length>=10){hint.textContent='Máximo 10 zonas. Quita una para añadir otra.';return}circles=[...circles,{lat:+lat.toFixed(6),lng:+lng.toFixed(6),radius:rad}];paint();onChange(circles.map(s=>({...s})))}
  if(canEdit){const label=tag('label','Radio de la zona '),select=tag('select');for(const n of [50,100,250,500,1000,5000]){const o=tag('option',n+' m');o.value=n;o.selected=n===rad;select.append(o)}select.onchange=()=>rad=Number(select.value);label.append(select);const at=tag('button','Añadir en el centro'),undo=tag('button','Quitar última');for(const b of [at,undo])b.type='button';at.onclick=()=>{const c=map.getCenter();add(c.lat,c.lng)};undo.onclick=()=>{circles=circles.slice(0,-1);paint();onChange(circles.map(s=>({...s})))};tools.append(label,at,undo);map.on('click',e=>add(e.latlng.lat,e.latlng.lng));hint.textContent='Toca el mapa para marcar una zona. Usa + para acercarte.'}
+ if(city==='venezuela'){let disposed=false;requestAnimationFrame(()=>{if(!disposed&&host.isConnected){map.invalidateSize();map.fitBounds(region.getBounds(),{animate:false,padding:[8,8]})}});const ob=new MutationObserver(()=>{if(!host.isConnected){disposed=true;ob.disconnect();map.remove()}});ob.observe(document.body,{childList:true,subtree:true});return ()=>{if(!disposed){disposed=true;ob.disconnect();map.remove()}}}
  if(!base)base=fetch('/caracas-roads.json').then(r=>{if(!r.ok)throw Error('map');return r.json()}).catch(e=>{base=null;throw e});
  let observer, disposed=false
  function dispose(){if(disposed)return;disposed=true;observer?.disconnect();map.off();map.remove()}

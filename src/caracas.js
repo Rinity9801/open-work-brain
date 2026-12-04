@@ -1,7 +1,7 @@
 import {demoFundingState,demoCheckout,demoCredit} from './demo-pay.js'
 import {posterConfig,readPosterCapture,verifyPosterCapture} from './posters.js'
 import {locationResult} from '../public/venue.js'
-import {insideCaracas} from '../public/poster-geo.js'
+import {insideVenezuela} from '../public/poster-geo.js'
 import {campaignCheckout,fundingState,campaignCredit} from './campaign-pay.js'
 import {judgePoster} from './poster-vision.js'
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
@@ -31,7 +31,7 @@ export async function caracas(req,env,c,svc={}){
   const used=member?(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE worker=? AND state!='rejected'",id)).n:0
   const filled=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state!='rejected'")).n
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
-  return {perWorkerLimit:5,myPlacementsUsed:used,placementsRemaining:Math.max(0,50-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=50?'completed':f.status==='funded'?'published':f.totalSats?'checkout':'draft',title:'Coloca un afiche en Caracas',requester:'Leo L.',count:50,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
+  return {perWorkerLimit:5,myPlacementsUsed:used,placementsRemaining:Math.max(0,50-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=50?'completed':f.status==='funded'?'published':f.totalSats?'checkout':'draft',title:'Coloca un afiche en Venezuela',requester:'Leo L.',count:50,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
  }
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){
@@ -69,7 +69,7 @@ export async function caracas(req,env,c,svc={}){
  if(['areas','review','checkout','sync'].includes(op)&&!owner)fail(403,'Solo el solicitante.')
  if(op==='areas'){
   const x=await body(req,2000),newRule=posterConfig({requester:'Leo L.',count:50,city:x.city||undefined,areas:x.areas},null,'/caracas-poster.png',fail)
-  if(!newRule.city&&newRule.areas.some(a=>!insideCaracas(a.lat,a.lng,a.radius)))fail(422,'Cada zona debe caber dentro del área de Caracas.')
+  if(!newRule.city&&newRule.areas.some(a=>!insideVenezuela(a.lat,a.lng,a.radius)))fail(422,'Cada zona debe caber dentro del área de Venezuela.')
   if(!(await stmt(db,'UPDATE caracas_job SET rule=? WHERE id=1 AND locked=0',JSON.stringify(newRule)).run()).meta.changes)fail(409,'La zona ya está fijada para el pago.')
   return json({ok:true})
  }
@@ -84,9 +84,9 @@ export async function caracas(req,env,c,svc={}){
   const near=locationResult({position:input,takenAt:input.takenAt},now,pin)==='inside'
   if(near||op==='demo'){
    if(!pin)fail(503,'La sede de demostración no está configurada.')
-   if(!near)fail(422,'Para esta demostración, la ubicación y su margen de precisión deben estar dentro de la sede del hackatón. En Caracas usa la página del trabajo.')
+   if(!near)fail(422,'Para esta demostración, la ubicación y su margen de precisión deben estar dentro de la sede del hackatón. En Venezuela usa la página del trabajo.')
    if(input.aiConsent!==true)fail(400,'Confirma el envío de la foto para la revisión visual.')
-   const {bytes,digest}=await readPosterCapture(input,fail)
+   const {bytes,digest}=await readPosterCapture(input,fail,{confirmSite:false})
    const paidSeat=await one(db,'SELECT worker FROM caracas_demo_seat WHERE id=1'),eligible=paidSeat?.worker===id
    const df=eligible?await (svc.demoFunds||demoFundingState)(env):null
    if(eligible&&df?.status!=='funded')fail(409,'La demostración pagada aún no está financiada.')
@@ -122,7 +122,7 @@ export async function caracas(req,env,c,svc={}){
  if(op==='placement'){
   if(!member||owner)fail(403,'Primero acepta el trabajo.')
   const x=input;if(x.aiConsent!==true)fail(400,'Confirma el envío de la foto para su verificación visual.')
-  const {bytes,digest}=await readPosterCapture(x,fail)
+  const {bytes,digest}=await readPosterCapture(x,fail,{confirmSite:false})
   const repeat=await one(db,'SELECT id,worker,lat,lng,taken FROM caracas_captures WHERE digest=?',digest)
   if(repeat){if(repeat.worker===id&&repeat.taken===x.takenAt&&repeat.lat===x.lat&&repeat.lng===x.lng)return json({id:repeat.id,replayed:true});fail(409,'Esta foto ya fue enviada.')}
   const cid=crypto.randomUUID()
@@ -131,7 +131,7 @@ export async function caracas(req,env,c,svc={}){
    if((await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE worker=? AND state!='rejected'",id)).n>=5)fail(409,'Ya enviaste 5 afiches. Si se rechaza una foto, puedes volver a intentarlo.')
    if(seen.length>=50)fail(409,'Las 50 plazas ya están ocupadas. Vuelve más tarde.')
    verifyPosterCapture(rule,x,seen,{now,opens:member.joined,closes:Number.MAX_SAFE_INTEGER},fail)
-   if(!insideCaracas(x.lat,x.lng,x.accuracy))fail(422,'La ubicación no está dentro de Caracas.')
+   if(!insideVenezuela(x.lat,x.lng,x.accuracy))fail(422,'La ubicación no está dentro de Venezuela.')
    const changed=await stmt(db,"INSERT OR IGNORE INTO caracas_captures(id,worker,state,lat,lng,accuracy,taken,uploaded,jpeg,digest,ai_consent) SELECT ?,?,'checking',?,?,?,?,?,?,?,1 WHERE (SELECT revision FROM caracas_job WHERE id=1)=? AND (SELECT count(*) FROM caracas_captures WHERE uploaded>? AND worker=?)<70 AND (SELECT count(*) FROM caracas_captures WHERE uploaded>?)<250",cid,id,x.lat,x.lng,x.accuracy,x.takenAt,now,bytes.buffer,digest,revision,now-day,id,now-day).run()
    if(changed.meta.changes){const check=inspect(env,cid,svc.judge);if(c.wait)c.wait(check);else await check;return json({id:cid},201)}
   }fail(409,'Espera antes de volver a enviar. Revisa tus entregas.')

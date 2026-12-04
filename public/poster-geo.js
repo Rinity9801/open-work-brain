@@ -1,4 +1,5 @@
 // Same code runs in the camera and in the Worker. The server's decision is authoritative.
+import {venezuelaPolygons} from './venezuela-data.js'
 import {data} from './caracas-boundary-data.js'
 export const caracasPolygons = data
 const bounds=[-67.165,10.337,-66.694,10.563]
@@ -6,11 +7,11 @@ const bounds=[-67.165,10.337,-66.694,10.563]
 // degree is below the WGS84 scale for latitude and (before cos) longitude here.
 // Eight extra decimetres cover rounding of the source to six decimal places.
 const north=110000,east=110000*Math.cos(bounds[3]*Math.PI/180)
-function ringCheck(ring,lng,lat,radius){
+function ringCheck(ring,lng,lat,radius,eastScale=east){
  let inside=false
  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
   const a=ring[j],b=ring[i]
-  const x=(a[0]-lng)*east,y=(a[1]-lat)*north,X=(b[0]-lng)*east,Y=(b[1]-lat)*north
+  const x=(a[0]-lng)*eastScale,y=(a[1]-lat)*north,X=(b[0]-lng)*eastScale,Y=(b[1]-lat)*north
   const dx=X-x,dy=Y-y,len=dx*dx+dy*dy
   if((y>0)!==(Y>0)&&x-dx*y/dy>0)inside=!inside
   const t=len?Math.min(1,Math.max(0,-(x*dx+y*dy)/len)):0
@@ -26,3 +27,9 @@ export function diskInCaracasPolygons(polygons,lat,lng,accuracy){
   ringCheck(shell,lng,lat,accuracy+.8)===1&&holes.every(h=>ringCheck(h,lng,lat,accuracy+.8)===-1))
 }
 export function insideCaracas(lat,lng,accuracy){return diskInCaracasPolygons(caracasPolygons,lat,lng,accuracy)}
+
+export function insideVenezuela(lat,lng,accuracy){
+ if(![lat,lng,accuracy].every(Number.isFinite)||accuracy<0||lng < -74||lng > -59||lat<0||lat>16)return false
+ const scale=110000*Math.cos(16*Math.PI/180)
+ return venezuelaPolygons.some(([outer,...holes])=>ringCheck(outer,lng,lat,accuracy+.8,scale)===1&&holes.every(h=>ringCheck(h,lng,lat,accuracy+.8,scale)===-1))
+}

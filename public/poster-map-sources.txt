@@ -7,3 +7,6 @@ The map contains a regional street extract; absence of a street or label does no
 Municipal boundaries: geoBoundaries / Carlos Efraín Porto Tapiquén. See /caracas-boundary-license.txt for the territory, source, snapshot and full attribution.
 Interactive controls: Leaflet 1.9.4, BSD 2-clause, /vendor/leaflet/LICENSE.txt.
 The map is served by OpenWork. It never requests the phone's live location or calls external map tile providers.
+
+Venezuela national boundary and islands: Natural Earth (public domain), via geoBoundaries gbOpen VEN ADM0. Source: https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/VEN/ADM0/geoBoundaries-VEN-ADM0.geojson
+SHA256 6be27bbe09e85f2d0cc0c8f4389a0d56082649bdf75f849cde4e21360ae79877

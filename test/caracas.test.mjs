@@ -35,7 +35,7 @@ test('Caracas campaign requires funding, venue, visual pass and requester review
  fund();assert.equal((await send('claim','leo',{})).status,403);await send('claim','worker',{})
  const photo={permitted:true,aiConsent:true,jpeg:frame(0),takenAt:Date.now(),lat:10.49,lng:-66.89,accuracy:8}
  assert.equal((await send('placement','worker',{...photo,aiConsent:false})).status,400)
- assert.equal((await send('placement','worker',{...photo,lat:9})).status,422)
+ assert.equal((await send('placement','worker',{...photo,lat:22})).status,422)
  const r=await send('placement','worker',photo);assert.equal(r.status,201);const {id}=await r.json()
  assert.equal((await send('placement','worker',photo)).status,200)
  assert.equal((await send('placement','worker',{...photo,jpeg:frame(1)})).status,422)
@@ -100,4 +100,12 @@ test('Five Caracas posters per worker, safe under concurrent submissions; reject
  assert.equal((await send('placement','worker',images[6])).status,201)
  assert.equal((await send('placement','worker',images[7])).status,409)
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
+})
+test('Published nationwide job accepts mainland and island locations, and rejects foreign proof',async()=>{
+ const {send,fund}=setup();fund();await send('claim','worker',{})
+ const summary=await(await send('','worker')).json();assert.equal(summary.city,'venezuela')
+ for(const [i,[lat,lng,status]] of [[10.64,-71.62,201],[8.59,-71.15,201],[10.96,-63.85,201],[4.71,-74.07,422],[10.65,-61.52,422]].entries()){
+ const x={aiConsent:true,takenAt:Date.now(),lat,lng,accuracy:8,jpeg:frame(i)}
+ assert.equal((await send('placement','worker',x)).status,status)
+ }
 })

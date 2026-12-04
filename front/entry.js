@@ -2,7 +2,7 @@ const host='brain.openwork.works'
 const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex','content-security-policy':"default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}
 const res=(body,status,type,extra={})=>new Response(body,{status,headers:{...headers,'content-type':type,...extra}})
 const valid=(v,key)=>typeof key==='string'&&key.length===64&&v===key
-const readInvite=p=>p==='/join/caracas'||p==='/join/caracas/'
+const readInvite=p=>p==='/join/caracas'||p==='/join/caracas/'||p==='/join/venezuela'||p==='/join/venezuela/'
 export default {async fetch(request,env) {
  const u=new URL(request.url)
  if(u.hostname!==host)return res('Not found',404,'text/plain')
@@ -15,7 +15,7 @@ export default {async fetch(request,env) {
  if(readInvite(u.pathname)&&['GET','HEAD'].includes(request.method))return new Response(null,{status:302,headers:{location:'/#caracas-posters','cache-control':'no-store'}})
  const pilot=valid((request.headers.get('cookie')||'').match(/(?:^|;\s*)__Host-ow_pilot=([a-f\d]{64})(?:;|$)/)?.[1],env.PILOT_TOKEN)||valid(request.headers.get('x-ow-pilot'),env.PILOT_TOKEN)
  const paid=pilot||env.OPEN_FOR_WORK==='yes',read=['GET','HEAD'].includes(request.method);
- const publicAssets=new Set(['/','/single-player','/single-player/','/replay','/replay.js','/replay-place.svg','/replay-page.svg','/poster-ui.js','/poster-map.js','/campaign-ui.js','/poster-geo.js','/poster-map.css','/vendor/leaflet/map.js','/vendor/leaflet/leaflet.css','/vendor/leaflet/LICENSE.txt','/caracas-roads.json','/caracas-poster.png','/caracas-brief.mp4','/caracas-brief.jpg','/caracas-invite.png','/poster-map-sources.txt','/caracas-boundary-data.js','/caracas-boundary-license.txt','/market.js','/market.css','/market-qr.js','/market-qr-LICENSE.txt','/app.js','/style.css','/location.js','/venue.js','/quality.js']);
+ const publicAssets=new Set(['/','/single-player','/single-player/','/replay','/replay.js','/replay-place.svg','/replay-page.svg','/poster-ui.js','/poster-map.js','/campaign-ui.js','/poster-geo.js','/poster-map.css','/vendor/leaflet/map.js','/vendor/leaflet/leaflet.css','/vendor/leaflet/LICENSE.txt','/caracas-roads.json','/caracas-poster.png','/caracas-brief.mp4','/caracas-brief.jpg','/venezuela-data.js','/caracas-invite.png','/poster-map-sources.txt','/caracas-boundary-data.js','/caracas-boundary-license.txt','/market.js','/market.css','/market-qr.js','/market-qr-LICENSE.txt','/app.js','/style.css','/location.js','/venue.js','/quality.js']);
  const privateOps=/^\/api\/(?:review|place-review)(?:\/|$)|^\/api\/wallet\/(?:fund|sync|check)$/.test(u.pathname);
  if(privateOps&&!pilot)return res('Not found',404,'text/plain');
  const browse=read&&(publicAssets.has(u.pathname)||['/api/status','/api/ranks','/api/market','/api/caracas','/api/caracas/demo-status'].includes(u.pathname)||/^\/api\/market\/[a-f0-9-]{36}(?:\/(?:media|work|proof\/[a-f0-9-]{36}))?$/.test(u.pathname)||/^\/api\/caracas\/proof\/[a-f0-9-]{36}$/.test(u.pathname));

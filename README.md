@@ -1,12 +1,12 @@
 # Open Work Brain
 
-OpenWork lets people post local jobs with a prepaid reward. A worker opens the job on their phone, accepts it, submits proof and withdraws approved earnings over Lightning. This branch contains the Cloudflare edition.
+OpenWork lets people post local jobs with a prepaid reward. A worker opens the job on their phone, accepts it, submits proof and withdraws approved earnings over Lightning. The app runs directly on Cloudflare. The main branch is the source for ongoing development.
 
-[Open the task board](https://brain.openwork.works/) · [View the Caracas job](https://brain.openwork.works/join/caracas)
+[Open the task board](https://brain.openwork.works/) · [View the Venezuela job](https://brain.openwork.works/join/venezuela)
 
 ## Try the app
 
-Open the task board to browse jobs or post one. The practice flow can be replayed without spending money. For the Caracas campaign, scanning the invitation opens the brief and video. Accepting uses one of 50 worker-account places. Each participant can submit up to five posters at distinct eligible locations. The campaign funds 50 approved placements in total. The hackathon venue demo is separate.
+Open the task board to browse jobs or post one. The practice flow can be replayed without spending money. For the Venezuela campaign, scanning the invitation opens the brief and video. Accepting uses one of 50 worker-account places. Each participant can submit up to five posters at distinct locations across Venezuela. The campaign funds 50 approved placements in total. The hackathon venue demo is separate.
 
 ## Run locally
 
