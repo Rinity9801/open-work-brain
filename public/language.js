@@ -162,7 +162,7 @@ No tasks with a location yet.|Aún no hay tareas con ubicación.
 Could not load tasks. Try again.|No se pudieron cargar las tareas. Inténtalo de nuevo.
 Showing generated sample data, not real tasks.|Mostrando datos de ejemplo generados, no tareas reales.
 States and highways: Natural Earth|Estados y carreteras: Natural Earth
-Locations are rounded to about 110 m. Density is recalculated at every zoom.|Las ubicaciones se redondean a unos 110 m. La densidad se recalcula en cada nivel de zoom.
+Locations are rounded to about 1 km. Density is recalculated at every zoom.|Las ubicaciones se redondean a aproximadamente 1 km. La densidad se recalcula en cada nivel de zoom.
 FREEDOM TO EARN|LIBERTAD PARA GANAR
 Swipe right to accept or left to pass.|Desliza a la derecha para aceptar o a la izquierda para pasar.
 PREPAID JOB|TRABAJO PREPAGADO

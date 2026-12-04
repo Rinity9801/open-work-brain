@@ -12,7 +12,7 @@ const RAD = Math.PI / 180
 const mercX = lng => lng * RAD
 const mercY = lat => Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2))
 const zoomOf = k => Math.log2(k * 2 * Math.PI / 256)      // same scale as web map zoom levels
-const VIEWS = {venezuela: [0.6, 12.3, -73.4, -59.7], caracas: [10.39, 10.53, -67.02, -66.76]} // south, north, west, east
+const VIEWS = {venezuela: [0.6, 12.3, -73.4, -59.7], caracas: [10.2, 10.65, -67.25, -66.55]} // south, north, west, east
 const CARACAS_BOX = [10.22, 10.62, -67.21, -66.65]          // extent of caracas-roads.json
 const CITIES = [
  ['Caracas', 10.4806, -66.9036, 0.42, .045], ['Maracaibo', 10.6427, -71.6125, .1, .07], ['Valencia', 10.162, -68.0077, .09, .05],
@@ -28,7 +28,8 @@ const DENSITY = [[200, 226, 110], [150, 200, 80], [88, 160, 72], [44, 112, 70], 
 const OUTCOMES = ['approved', 'pending', 'rejected']
 const OUTCOME_RGB = [[47, 122, 82], [211, 154, 31], [187, 81, 58]]
 const CELL = 1                                               // CSS pixels per bin
-const K_MAX = 1.4e6                                          // about zoom 15; tasks are rounded to 110 m
+const CELL_DEG = 0.01                                        // tasks are rounded to 2 decimals (~1 km)
+const K_MAX = 100 / (CELL_DEG * RAD)                         // deepest zoom: one cell ≈ 100 px (~zoom 13.8)
 
 const $ = id => document.getElementById(id)
 const canvas = $('map'), ctx = canvas.getContext('2d'), tip = $('tip')
@@ -64,7 +65,7 @@ function lerpRamp(stops, t) {
 function size() { const r = canvas.getBoundingClientRect(); return {w: Math.max(1, r.width), h: Math.max(1, r.height)} }
 function fitView([s, n, w, e]) {
  const {w: W, h: H} = size()
- const k = Math.min(W / (mercX(e) - mercX(w)), H / (mercY(n) - mercY(s))) * .94
+ const k = Math.min(K_MAX, Math.min(W / (mercX(e) - mercX(w)), H / (mercY(n) - mercY(s))) * .94)
  return {cx: (mercX(w) + mercX(e)) / 2, cy: (mercY(s) + mercY(n)) / 2, k}
 }
 const toScreen = (x, y, W, H) => [(x - view.cx) * view.k + W / 2, H / 2 - (y - view.cy) * view.k]
@@ -116,7 +117,7 @@ function drawBase(W, H, z) {
  if (caracasInView && z >= 9) loadStreets()
  const useStreets = streets && caracasInView && z >= 9
  if (useStreets) for (let i = 2; i >= 0; i--) {
-  if ((i === 2 && z < 13) || (i === 1 && z < 10.5)) continue
+  if ((i === 2 && z < 13) || (i === 1 && z < 10)) continue
   const lines = streets.classes[i].filter(l => l.x1 >= box.x0 && l.x0 <= box.x1 && l.y1 >= box.y0 && l.y0 <= box.y1).map(l => l.pts)
   tracePath(lines, W, H); ctx.strokeStyle = C.roads[i]; ctx.lineWidth = [2.2, 1.3, .7][i]; ctx.lineJoin = ctx.lineCap = 'round'; ctx.stroke()
  }
@@ -143,7 +144,8 @@ function drawDensity(W, H) {
 
  // Spread: sparse data gets a larger footprint so single tasks stay visible
  let occupied = 0; for (let i = 0; i < n; i++) if (raw[0][i] + raw[1][i] + raw[2][i]) occupied++
- const r = occupied < 300 ? 3 : occupied < 2000 ? 2 : occupied < 20000 ? 1 : 0
+ const cellPx = CELL_DEG * RAD * view.k                       // on-screen width of one ~1 km cell
+ const r = Math.max(occupied < 300 ? 3 : occupied < 2000 ? 2 : occupied < 20000 ? 1 : 0, Math.min(40, Math.round(.35 * cellPx)))   // zoomed in: a mark covers its cell
  const disk = []; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r) disk.push([dx, dy])
  const agg = r ? OUTCOMES.map(() => new Float32Array(n)) : raw
  if (r) for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
@@ -182,7 +184,7 @@ function drawDensity(W, H) {
   const p = first[i]; if (p < 0) continue
   const h = hash(xs[p], ys[p]); if (h > keep) continue
   const counts = [raw[0][i], raw[1][i], raw[2][i]], t = rank(total[i])
-  sparks.push({x: (i % gw + .5) * CELL, y: (Math.floor(i / gw) + .5) * CELL, size: 7 + 11 * t,
+  sparks.push({x: (i % gw + .5) * CELL, y: (Math.floor(i / gw) + .5) * CELL, size: Math.max(7 + 11 * t, r),
    sprite: mode === 'density' ? GLOW.density : GLOW.outcome[counts.indexOf(Math.max(...counts))],
    phase: hash(ys[p], xs[p]) * Math.PI * 2, speed: (2 * Math.PI) / (1600 + 2600 * hash(xs[p] + 1, ys[p]))})
  }
@@ -341,7 +343,7 @@ function samplePoints(count) {
   }
   if (!insideVenezuela(lat, lng, 0)) continue
   const u = rand(), outcome = u < .7 ? 'approved' : u < .88 ? 'pending' : 'rejected'
-  points.push([Math.round(lat * 1000) / 1000, Math.round(lng * 1000) / 1000, outcome])
+  points.push([Math.round(lat * 100) / 100, Math.round(lng * 100) / 100, outcome])   // same ~1 km grid as real data
  }
  return points
 }

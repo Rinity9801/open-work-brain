@@ -1,5 +1,6 @@
 // Reviewer-only task locations for the density map. No worker, task, photo or time
-// is returned, and coordinates are rounded to 3 decimals (about 110 m).
+// is returned, and coordinates are rounded to 2 decimals (about 1 km).
+// Rounding happens after the area check.
 const VENEZUELA = {south: 0, north: 13, west: -74, east: -59}
 const LIMIT = 50000
 const OUTCOME = {
@@ -7,7 +8,7 @@ const OUTCOME = {
  submitted: 'pending', checking: 'pending', review: 'pending', pending: 'pending',
  rejected: 'rejected', declined: 'rejected'
 }
-const round = x => Math.round(x * 1000) / 1000
+const round = x => Math.round(x * 100) / 100
 
 export async function taskMap(db) {
  const sources = await Promise.all([
