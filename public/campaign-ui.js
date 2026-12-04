@@ -143,10 +143,11 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
   about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?d.fundedCount+' de '+count+' afiches financiados.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
 
-  if(ownerMode&&d.nostrReview&&!d.reviewer){about.append(btn('Iniciar sesión con Nostr',()=>safe(async()=>{
-    if(!window.nostr?.signEvent)throw Error('Abre esta página en un navegador con un firmante Nostr compatible con NIP-07. Nunca ingreses tu clave privada aquí.')
-    await session();const challenge=await api('caracas/reviewer-challenge',{});const event=await window.nostr.signEvent(challenge);await api('caracas/reviewer-login',{event});await load()
-   }),true));return}
+  if(ownerMode&&d.nostrReview&&!d.reviewer){about.append(btn('Firmar con Primal',()=>safe(async()=>{
+   const {connect}=await import('./vendor/primal/primal.js'),{renderQR}=await import('./market-qr.js')
+   const {uri,signer}=connect();const panel=card(),qr=n('canvas');panel.append(n('p','Abre Primal en este teléfono o escanea el QR con Primal. Aprueba la firma de OpenWork y vuelve aquí.'),link('Abrir Primal',uri.replace(/^nostrconnect:/,'primalconnect:'),'action'),qr);about.append(panel)
+   let remote,timeout;try{await renderQR(qr,uri);remote=await signer;if(!visible())return;await session();const challenge=await api('caracas/reviewer-challenge',{});const event=await Promise.race([remote.signEvent(challenge),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Firma vencida. Inténtalo de nuevo.')),115000)})]);if(!visible())return;await api('caracas/reviewer-login',{event});await load()}finally{clearTimeout(timeout);panel.remove();if(remote)await remote.close()}
+  }),true));return}
   if(ownerMode&&d.nostrReview&&d.reviewer&&!owner){if(!d.reviews?.length)body.append(n('p','No hay afiches pendientes de revisión.'));about.append(link('Panel de afiches','#poster-dashboard'));reviews(body,d.reviews,true);body.append(btn('Actualizar estado',refresh));return}
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
   if(published)share(about);
