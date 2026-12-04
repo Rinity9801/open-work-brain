@@ -1,0 +1,25 @@
+import {bech32} from '@scure/base'
+import {schnorr} from '@noble/curves/secp256k1.js'
+const hex=b=>Array.from(b,n=>n.toString(16).padStart(2,'0')).join('')
+export function reviewerKey(npub){
+ try{const {prefix,words}=bech32.decode(npub),bytes=bech32.fromWords(words);return prefix==='npub'&&bytes.length===32?hex(bytes):null}catch{return null}
+}
+export async function reviewerLogin({db,id,npub,op,req,now,fail,body,json,hash}){
+ const key=reviewerKey(npub);if(!key)fail(503,'Reviewer sign-in has not been configured.')
+ const url=new URL('/api/caracas/reviewer-login',req.url).href
+ if(op==='reviewer-challenge'){
+ const nonce=crypto.randomUUID()
+ await db.prepare('INSERT INTO reviewer_login(worker,nonce,deadline) VALUES(?,?,?) ON CONFLICT(worker) DO UPDATE SET nonce=excluded.nonce,deadline=excluded.deadline').bind(id,nonce,now+120000).run()
+ return json({kind:27235,created_at:Math.floor(now/1000),tags:[['u',url],['method','POST'],['challenge',nonce]],content:''})
+ }
+ const {event:e}=await body(req,4096)
+ const row=await db.prepare('SELECT nonce,deadline FROM reviewer_login WHERE worker=?').bind(id).first()
+ if(!row?.nonce||row.deadline<=now||e?.kind!==27235||!Number.isSafeInteger(e.created_at)||Math.abs(now/1000-e.created_at)>120||e.pubkey!==key||e.content!==''||JSON.stringify(e.tags)!==JSON.stringify([['u',url],['method','POST'],['challenge',row.nonce]]))fail(403,'Invalid or expired reviewer sign-in.')
+ const digest=await hash(JSON.stringify([0,key,e.created_at,e.kind,e.tags,'']))
+ let ok=false;try{ok=e.id===digest&&/^[0-9a-f]{128}$/.test(e.sig)&&schnorr.verify(BufferFree(e.sig),BufferFree(digest),BufferFree(key))}catch{}
+ if(!ok)fail(403,'Signature does not match the reviewer.')
+ const r=await db.prepare('UPDATE reviewer_login SET nonce=NULL,pubkey=?,until_ms=? WHERE worker=? AND nonce=? AND deadline>?').bind(key,now+8*3600000,id,row.nonce,Date.now()).run()
+ if(!r.meta.changes)fail(403,'Sign-in expired. Try again.')
+ return json({reviewer:true})
+}
+function BufferFree(s){return Uint8Array.from(s.match(/../g),x=>parseInt(x,16))}
