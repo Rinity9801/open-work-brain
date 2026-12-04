@@ -11,12 +11,19 @@ async function check(name,engine){
  try{
   const page=await browser.newPage({locale:'en-US',viewport:{width:375,height:667},isMobile:true,hasTouch:true});
   const writes=[],errors=[];
-  let tasks=[],claimed=false;
+  let tasks=[],claimed=false,campaign=false,gallery=[];
+  const thumbnail=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jAvsAAAAASUVORK5CYII=','base64');
+  page.setDefaultTimeout(7000);
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/api/**',async route=>{
    const {pathname}=new URL(route.request().url());
    const [, , resource,id,action]=pathname.split('/');
    if(route.request().method()==='POST')writes.push(pathname);
+   if(resource==='caracas'&&campaign){
+    if(id==='gallery'&&action)return route.fulfill({contentType:'image/png',body:thumbnail});
+    if(id==='gallery')return route.fulfill({json:{approved:8,photos:gallery}});
+    return route.fulfill({json:{state:'published',placementsRemaining:242,seatsRemaining:29,seatCap:51}});
+   }
    if(resource==='session')return route.fulfill({json:{}});
    if(resource!=='market')return route.fulfill({status:404,json:{}});
    if(!id)return route.fulfill({json:{tasks,paidOpen:true,mine:[],assigned:[]}});
@@ -89,8 +96,35 @@ async function check(name,engine){
   await control('Claim task').tap();
   await heading('Submit your work');
   assert.deepEqual(writes,['/api/session','/api/market/'+jobs[1].id+'/claim']);
+  campaign=true;tasks=jobs.slice(0,1);
+  await page.goto(process.env.DECK_PREVIEW_URL);
+  const strip=page.locator('.job-slide:not([aria-hidden]) poster-strip');
+  const count=strip.getByText('8 posters have already been put up.',{exact:true});
+  await count.waitFor();
+  const rail=strip.getByRole('region',{name:'Approved poster photos'});
+  assert.equal(await rail.isVisible(),false);
+
+  gallery=Array.from({length:4},(_,index)=>`66666666-6666-4666-8666-66666666666${index}`);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.reload();
+  await count.waitFor();
+  await rail.scrollIntoViewIfNeeded();
+  await rail.getByRole('img',{name:'Posted poster'}).first().waitFor();
+  assert.equal(await rail.getByRole('img').count(),4);
+  assert((await count.boundingBox()).y<(await rail.boundingBox()).y);
+  await page.waitForFunction(()=>document.querySelector('.job-face .poster-rail')?.scrollLeft>0);
+  await control('Pause photos').click();
+  await control('Play photos').waitFor();
+  await rail.focus();
+  const at=await rail.evaluate(el=>el.scrollLeft);
+  await rail.press('ArrowRight');
+  await page.waitForFunction(x=>document.querySelector('.job-face .poster-rail').scrollLeft>x,at);
+  assert.equal(await page.locator('.job-position').textContent(),'1 of 2');
+  await control('Cambiar a español').tap();
+  await strip.getByText('Ya se colocaron 8 afiches.',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log(name+' passed Cover Flow browsing, wraparound, back navigation, Spanish, and explicit claim.');
+  console.log(name+' passed Cover Flow browsing, wraparound, back navigation, Spanish, explicit claim and poster thumbnail scrolling.');
  }finally{await browser.close()}
 }
 

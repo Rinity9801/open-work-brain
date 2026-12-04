@@ -229,6 +229,8 @@ Next|Siguiente
 No posters have been put up yet.|Aún no se han colocado afiches.
 1 poster has already been put up.|Ya se colocó 1 afiche.
 {n} posters have already been put up.|Ya se colocaron {n} afiches.
+Approved poster photos|Fotos de afiches aprobados
+Posted poster|Afiche colocado
 Pause photos|Pausar fotos
 Play photos|Reproducir fotos
 Show a thumbnail on the public job page (optional). Your pay stays the same.|Mostrar una miniatura en la página pública del trabajo (opcional). Tu pago no cambia.
