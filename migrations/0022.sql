@@ -12,7 +12,8 @@ CREATE TABLE worker_profiles(
 -- Every piece of accepted work, as XP. Read-only: XP cannot be written, only earned.
 -- poster is who paid for the work (NULL for OpenWork's own missions); the league caps XP
 -- per poster per week so nobody can buy a leaderboard spot. Work on your own post never counts.
--- Campaign posters count from campaign_credit (Venezuela) and demo_credit (the hackathon venue).
+-- Campaign posters count from campaign_credit (Venezuela), demo_credit (the hackathon venue's
+-- single reward) and room_credits (the hackathon room's 25 rewards).
 -- week counts Mondays 00:00 UTC (1970-01-05 was a Monday); day counts UTC days.
 CREATE VIEW xp_events AS
 SELECT worker,source,poster,xp,pieces,at,(at-345600000)/604800000 AS week,at/86400000 AS day FROM (
@@ -29,6 +30,6 @@ SELECT worker,source,poster,xp,pieces,at,(at-345600000)/604800000 AS week,at/864
  WHERE a.state='accepted' AND a.worker!=t.owner
  UNION ALL
  SELECT c.worker,'campaign','campaign:'||coalesce(j.owner,'venezuela'),10,1,c.at
- FROM (SELECT worker,at FROM campaign_credit UNION ALL SELECT worker,at FROM demo_credit) c LEFT JOIN caracas_job j ON j.id=1
+ FROM (SELECT worker,at FROM campaign_credit UNION ALL SELECT worker,at FROM demo_credit UNION ALL SELECT worker,at FROM room_credits) c LEFT JOIN caracas_job j ON j.id=1
  WHERE j.owner IS NULL OR c.worker!=j.owner
 );

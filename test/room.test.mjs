@@ -5,6 +5,7 @@ import {Fake} from './helpers/cashu.mjs'
 import {exchange,dbFixture} from './helpers/campaign-ledger.mjs'
 import {activateWalletLimit} from '../src/campaign-pay.js'
 import {roomFunding,roomStatus,roomWork,completedPosters} from '../src/room.js'
+import {league} from '../src/league.js'
 const jpg=fs.readFileSync(new URL('./posters.test.mjs',import.meta.url),'utf8').match(/const jpeg='([^']+)'/)[1]
 function frame(i){const a=Buffer.from(jpg,'base64');a[a.indexOf(Buffer.from([255,219]))+5]+=i;return a.toString('base64')}
 test('separate room prepayment buys exactly 25 simultaneous rewards, excluding duplicate workers, repeat images and outdoor claims',async()=>{
@@ -31,4 +32,6 @@ test('separate room prepayment buys exactly 25 simultaneous rewards, excluding d
  assert.equal(d.prepare("SELECT sum(amount) n FROM submissions WHERE mission='room:posters-25' AND state='accepted'").get().n,32000)
  assert.equal(d.prepare("SELECT count(*) n FROM campaign_credit").get().n,0)
  assert.deepEqual(await completedPosters(db),[]);assert.equal(w.issues,1)
+ const board=async id=>(await league(new Request('https://local.test/api/league'),env,{id,json:o=>Response.json(o),fail:(s,m)=>{throw Object.assign(Error(m),{status:s})}})).json()
+ const lg=await board('room0');assert.equal(lg.workers,25);assert.equal(lg.me.xp,10);assert(lg.rows.every(r=>r.xp===10));assert.equal((await board('room24')).me,null)
 })
