@@ -19,6 +19,7 @@ const es='Coloca un afiche por la libertad de los presos políticos',en='Put up 
    const p=await browser.newPage({locale:'es-VE',isMobile:true,viewport:{width:375,height:700}}),writes=[],errors=[]
    p.on('pageerror',e=>errors.push(e.message));await p.route('**/api/**',r=>{if(r.request().method()!=='GET'){writes.push(r.request().method());return r.abort()}return r.continue()})
    await p.goto(base+'/join/venezuela');await p.getByRole('heading',{name:es,exact:true}).waitFor()
+   assert.equal(await p.locator('a[href="#caracas-demo"]').count(),0);assert.equal(await p.getByRole('link',{name:'Descargar ejemplo (opcional)'}).getAttribute('href'),'/afiche-libertad.jpg');
    await p.getByText('50 de 150 afiches financiados.',{exact:true}).waitFor()
    await p.getByText('Compartir invitación',{exact:true}).click()
    await p.getByRole('button',{name:'Switch to English'}).click()

@@ -54,7 +54,7 @@ function placementError(e){const msg=e?.message||'No se pudo guardar la colocaci
  if(/claim is no longer open|claim changed/i.test(msg))return 'Este encargo ya no está activo. Actualiza el estado antes de continuar.';
  return msg
 }
-function locate(){return new Promise((resolve,reject)=>{if(!navigator.geolocation){reject(Error('Este navegador no permite usar el GPS.'));return}navigator.geolocation.getCurrentPosition(p=>{
+export function locate(){return new Promise((resolve,reject)=>{if(!navigator.geolocation){reject(Error('Este navegador no permite usar el GPS.'));return}navigator.geolocation.getCurrentPosition(p=>{
  const {latitude:lat,longitude:lng,accuracy}=p.coords;
  if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(accuracy)||accuracy<=0||accuracy>100){reject(Error('El GPS no tiene suficiente precisión. Activa Ubicación precisa e inténtalo de nuevo.'));return}
  if(!Number.isFinite(p.timestamp)||Math.abs(Date.now()-p.timestamp)>30000){reject(Error('El GPS todavía no ofrece una ubicación reciente. Vuelve a tomar la foto.'));return}resolve({lat,lng,accuracy})
@@ -66,7 +66,7 @@ function stripCanvasHeaders(bytes){const chunks=[bytes.subarray(0,2)];let i=2;wh
  const begin=i;if(bytes[i++]!==255)throw Error('No se pudo preparar la foto.');while(bytes[i]===255)i++;const tag=bytes[i++];if(tag===218){chunks.push(bytes.subarray(begin));break}const len=bytes[i]*256+bytes[i+1];if(!Number.isInteger(len)||len<2||i+len>bytes.length)throw Error('No se pudo preparar la foto.');i+=len;if(!(tag>=224&&tag<=239||tag===254))chunks.push(bytes.subarray(begin,i))}
  const out=new Uint8Array(chunks.reduce((t,v)=>t+v.length,0));let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length}return out}
 async function base64Photo(c){const blob=await encode(c);if(blob.size>1048576)throw Error('La foto es demasiado grande. Inténtalo de nuevo.');const raw=stripCanvasHeaders(new Uint8Array(await blob.arrayBuffer()));let s='';for(let i=0;i<raw.length;i+=4096)s+=String.fromCharCode(...raw.subarray(i,i+4096));return btoa(s)}
-export function placementCamera(parent,{task,work,api,session,alive,reload,endpoint,ai=false,paidDemo=false}){
+export function placementCamera(parent,{task,work,api,session,alive,reload,endpoint,ai=false,paidDemo=false,venue=false}){
  const done=work.placements?.length||0,target=Number(task.poster.count);if(done>=target)return ()=>{};
  const box=n('section',undefined,'card poster-camera');box.lang='es';box.append(n('h2',ai?'Registrar un afiche':'Registrar colocación '+(done+1)),n('p',ai?'Fotografía el afiche en la pared. El GPS comprueba la ubicación.':'Coloca el afiche con permiso. Al tomar la foto, el teléfono comprobará tu ubicación. Al enviarla, el servicio recibirá la imagen, la hora y el GPS para verificar la zona.','hint'));
  const consent=n('label',undefined,'consent-line'),cb=n('input');cb.type='checkbox';consent.append(cb,n('span',ai?'Acepto la revisión de mi foto por Cloudflare.':'Tengo permiso para colocar y fotografiar este afiche aquí.'));box.append(consent);
@@ -92,12 +92,18 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
   const s=++step;time=Date.now();const scale=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));preview.width=Math.round(v.videoWidth*scale);preview.height=Math.round(v.videoHeight*scale);preview.getContext('2d',{alpha:false}).drawImage(v,0,0,preview.width,preview.height);preview.hidden=false;stop();controls.replaceChildren(redo);status.textContent='Comprobando ubicación…';
   try{const [p,jpeg]=await Promise.all([locate(),base64Photo(preview)]);if(!active()||s!==step)return;const liveDemo=endpoint==='caracas/demo',inside=liveDemo?null:await inArea(task.poster,p);if(!active()||s!==step)return;
    if(inside===false&&endpoint!=='caracas/placement'){status.textContent='Tu ubicación y su margen de precisión deben quedar dentro de la zona indicada. No se subió la foto.';return}
-   if(inside===false&&!liveDemo){status.textContent='Tu GPS está fuera de Venezuela. Abre la demo del hackatón para consultar tu plaza antes de enviar una foto.';controls.replaceChildren(link('Abrir demo del hackatón','#caracas-demo','action'),redo);return}
-   onlyDemo=liveDemo;fix=p;image=jpeg;send.textContent=liveDemo?(paidDemo?'Enviar para la demo de US$1':'Probar foto sin pago'):'Enviar colocación';controls.replaceChildren(send,redo);status.textContent=liveDemo?'Ubicación lista. La sede se comprueba en el servidor cuando envíes la foto.':'Ubicación lista. Revisa la foto antes de enviarla.';}catch(e){if(active()&&s===step)status.textContent=e.message}
+   let venueAtCapture=venue
+   if(inside===false&&!liveDemo&&!venue){
+    const probe=await api('caracas/claim',{venuePosition:p,takenAt:time});if(!active()||s!==step)return
+    if(!probe.venue){status.textContent='Tu ubicación está fuera del área del trabajo.';return}
+    venueAtCapture=true
+    if(!probe.paid)status.textContent='En esta sede, tu participación es de práctica y no genera un pago.'
+   }
+   onlyDemo=liveDemo||venueAtCapture;fix=p;image=jpeg;send.textContent=liveDemo?(paidDemo?'Enviar para la demo de US$1':'Probar foto sin pago'):'Enviar colocación';controls.replaceChildren(send,redo);if(!venueAtCapture||venue||!status.textContent.includes('práctica'))status.textContent=liveDemo?'Ubicación lista. La sede se comprueba en el servidor cuando envíes la foto.':'Ubicación lista. Revisa la foto antes de enviarla.';}catch(e){if(active()&&s===step)status.textContent=e.message}
  },false);
  const send=button('Enviar colocación',async()=>{
   if(!fix||!image||!cb.checked){status.textContent=ai?'Acepta la revisión de la foto.':'Confirma el permiso del lugar antes de enviar.';return}send.disabled=redo.disabled=true;
-  try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api(onlyDemo?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,...(ai?{aiConsent:true}:{permitted:true})});if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
+  try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api((onlyDemo||venue)?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,...(ai?{aiConsent:true}:{permitted:true})});if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
  },false);
  startUI();return cleanup
 }

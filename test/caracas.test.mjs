@@ -125,3 +125,16 @@ test('The 150-poster target only opens prepaid placements and keeps 50 participa
  s=await read();assert.deepEqual([s.approved,s.state,s.placementsRemaining],[50,'awaiting_funding',0])
  assert.equal((await send('claim','other',{})).status,409)
 })
+
+test('A venue check never takes a Venezuela seat, and only the invited participant gets paid',async()=>{
+ const {send,fund,raw}=setup();fund()
+ const pin={lat:37.8,lng:-122.4}
+ raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)
+ const x={venuePosition:{...pin,accuracy:5},takenAt:Date.now()}
+ assert.equal((await send('claim','worker',{...x,venuePosition:{...x.venuePosition,lat:0}})).status,422)
+ assert.deepEqual(await (await send('claim','other',x)).json(),{venue:true,paid:false})
+ await send('demo-entry','worker',{key:'e'.repeat(64)})
+ assert.deepEqual(await (await send('claim','worker',x)).json(),{venue:true,paid:true})
+ assert.equal(raw.prepare('SELECT count(*) n FROM caracas_members').get().n,0)
+ assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
+})

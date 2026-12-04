@@ -32,7 +32,8 @@ export async function caracas(req,env,c,svc={}){
   const used=member?(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE worker=? AND state!='rejected'",id)).n:0
   const filled=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state!='rejected'")).n
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
-  return {perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
+  const venueInvited=!!id&&!!await one(db,'SELECT 1 FROM caracas_demo_seat WHERE worker=?',id)
+  return {venueInvited,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
  }
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){
@@ -109,6 +110,18 @@ export async function caracas(req,env,c,svc={}){
     earned=w?.worker===id&&w.digest===digest
    }
    return json({demo:true,status:verdict.status,reason:verdict.reason,credited:earned,earnedSats:earned?df.unitSats:0})
+  }
+ }
+ // A venue check never reserves a campaign seat. Recheck shutter GPS on submission.
+ if(op==='claim'){
+  const x=await body(req,500)
+  if(x?.venuePosition){
+   const pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
+   if(locationResult({position:x.venuePosition,takenAt:x.takenAt},now,pin)!=='inside')fail(422,'Tu ubicación está fuera del área del trabajo.')
+   const seat=await one(db,'SELECT worker FROM caracas_demo_seat WHERE id=1')
+   const eligible=seat?.worker===id
+   const paid=eligible&&(await (svc.demoFunds||demoFundingState)(env)).status==='funded'&&!await one(db,'SELECT worker FROM caracas_demo_winner WHERE slot=1')
+   return json({venue:true,paid:!!paid})
   }
  }
  const f=await readfund();if(f.status!=='funded')fail(409,'Esta campaña aún no está financiada.')

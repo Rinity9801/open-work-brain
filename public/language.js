@@ -1,5 +1,8 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Hackathon camera test|Prueba de cámara en el hackatón
+const pairs = `Link this private invitation to receive the venue reward.|Vincula esta invitación privada para acceder a la recompensa en la sede.
+Your location is outside the job area.|Tu ubicación está fuera del área del trabajo.
+At this venue, your participation is practice and does not earn a payment.|En esta sede, tu participación es de práctica y no genera un pago.
+Hackathon camera test|Prueba de cámara en el hackatón
 At the venue, photograph a paper poster on a wall calling for the release of political prisoners. It can be in Spanish or English. Keep faces and personal information out of the photo.|Desde la sede, fotografía un afiche de papel fijado a una pared que apoye la libertad de las personas presas por motivos políticos. Puede estar en español o inglés. Deja fuera rostros y datos personales.
 Unpaid practice|Práctica sin pago
 This practice does not pay or use a poster placement in Venezuela.|Esta prueba no paga ni ocupa una colocación en Venezuela.

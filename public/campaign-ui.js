@@ -1,6 +1,6 @@
 // Requester access is exchanged once for the current browser's session.
 // Campaign reviews and payment decisions are always taken from the server.
-import {mapInto,placementCamera} from './poster-ui.js';
+import {mapInto,placementCamera,locate} from './poster-ui.js';
 const n=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
 function btn(label,fn,primary=false){const b=n('button',label,'action'+(primary?'':' secondary'));b.type='button';b.onclick=fn;return b}
 const link=(label,url,cls='small-link')=>{const a=n('a',label,cls);a.href=url;return a};
@@ -25,7 +25,7 @@ const reasons={
 export function campaignVideo(){
  const video=n('video',undefined,'campaign-video');video.controls=true;video.playsInline=true;video.preload='none';video.poster='/caracas-brief.jpg';video.src='/caracas-brief.mp4';video.setAttribute('aria-label','Video del trabajo en Venezuela');video.append(link('Abrir video','/caracas-brief.mp4'));return video
 }
-export const venueDemoLabel='Probar con la cámara en la sede del hackatón';
+
 function demoReceipt(result,paidEntry=false){
  const panel=card();panel.lang='es';panel.tabIndex=-1;panel.setAttribute('role','status');
  const mode=result?.demo===true&&['pass','review','reject'].includes(result.status)?result.status:'unknown',credited=mode==='pass'&&result.credited===true&&integer(result.earnedSats);
@@ -37,22 +37,19 @@ function demoReceipt(result,paidEntry=false){
  if(mode!=='unknown'&&result.reason&&mode!=='review')panel.append(n('p',reasons[result.reason]||result.reason,'hint'));
  if(mode==='review'||mode==='reject')panel.append(n('p','Vuelve a tomar la foto con el mensaje legible y suficiente pared visible.'));return panel
 }
-export function showCampaignDemo(root,{api,session,active,onLeave,key}){
- const slot='ow.stage.entry.pending';try{if(key)sessionStorage.setItem(slot,key);else key=sessionStorage.getItem(slot)||null}catch{}
- const host=n('div',undefined,'stack');host.lang='es';document.title='Prueba de cámara · OpenWork';
- const sample=link('Descargar ejemplo (opcional)','/caracas-poster.png');sample.download='caracas-poster.png';
- host.append(n('h1','Prueba de cámara en el hackatón'),n('p','Desde la sede, fotografía un afiche de papel fijado a una pared que apoye la libertad de las personas presas por motivos políticos. Puede estar en español o inglés. Deja fuera rostros y datos personales.'),sample);
- root.replaceChildren(link('← Demo','#demo','back'),host);const detail=card(),frame=n('div'),err=n('p','','error');err.setAttribute('role','alert');host.append(detail,err,frame);
- let dispose=()=>{},busy=false;function drop(){key=null;try{sessionStorage.removeItem(slot)}catch{}}
- function drawCamera(paid){dispose();frame.replaceChildren();dispose=placementCamera(frame,{task:{poster:{count:1}},work:{placements:[]},ai:true,paidDemo:paid,endpoint:'caracas/demo',api,session,alive:active,reload:async result=>{if(!active())return;dispose();const panel=demoReceipt(result,paid);frame.replaceChildren(panel,btn('Actualizar estado',load));if(result?.credited!==true&&['review','reject'].includes(result?.status))frame.append(btn('Probar otra foto',load));panel.focus()}})}
- async function load(){if(busy||!active())return;busy=true;dispose();frame.replaceChildren();err.textContent='';try{const d=await api('caracas/demo-status');if(!active())return;detail.replaceChildren();if(!['unpaid','confirming','funded','disabled'].includes(d.status))throw Error('No pudimos confirmar el estado de la demostración.');
-  if(d.minePaid===true){drop();detail.append(n('h2','Recompensa acreditada'),n('p',integer(d.unitSats)?money(d.unitSats)+' acreditados por tu demostración.':'El servidor confirmó el crédito de tu demostración.'),link('Abrir ganancias para retirar','/single-player#earnings','action'));return}
-  if(d.eligible===true){drop();detail.append(n('h2','Tu demo privada de US$1'));if(d.status!=='funded'||!integer(d.unitSats)){detail.append(n('p','Tu plaza está reservada. Aún falta el pago que financia la recompensa. La cámara se habilita después de confirmarlo.'),btn('Actualizar estado',load));return}detail.append(n('p',(integer(d.unitSats)?'Recompensa de '+money(d.unitSats):'Recompensa equivalente a US$1')+' por una foto verificada en la sede. Máximo una recompensa. El retiro se hace desde Ganancias.'));drawCamera(true);return}
-  if(key&&!d.claimedByOther&&!d.credited){detail.append(n('h2','Invitación privada · US$1'),n('p','Reserva en este navegador una demostración con recompensa. No hace falta pagar para participar. La cámara se habilita cuando se confirma la financiación.'),btn('Activar mi demo de US$1',async()=>{if(busy||!active())return;busy=true;err.textContent='';try{await session();await api('caracas/demo-entry',{key});drop()}catch(e){if(active())err.textContent=e.message;return}finally{busy=false}if(active())await load()},true));return}
-  if(key&&(d.claimedByOther||d.credited)){drop();detail.append(n('p','La plaza con recompensa ya está asignada. Puedes practicar sin pago.'))}
-  detail.append(n('h2','Práctica sin pago'),n('p','Esta prueba no paga ni ocupa una colocación en Venezuela.'));drawCamera(false);
- }catch(e){if(active()){err.textContent=e.message;detail.replaceChildren(btn('Actualizar estado',load))}}finally{busy=false}}
- onLeave(()=>dispose());load()
+// A private invitation only links the one funded venue seat. All photos use the public job UI.
+export function showCampaignDemo(root,{api,session,active,key}){
+ const slot='ow.stage.entry.pending'
+ try{if(key)sessionStorage.setItem(slot,key);else key=sessionStorage.getItem(slot)}catch{}
+ root.replaceChildren(n('h1','Coloca un afiche por la libertad de los presos políticos'))
+ const panel=card(),error=n('p','','error');error.setAttribute('role','alert');root.append(panel,error)
+ const accept=btn('Aceptar trabajo',async()=>{
+  if(accept.disabled)return;accept.disabled=true;error.textContent=''
+  try{await session();await api('caracas/demo-entry',{key});try{sessionStorage.removeItem(slot)}catch{}key=null
+   if(active())location.replace('#caracas-posters')
+  }catch(e){if(active())error.textContent=e.message;accept.disabled=false}
+ },true)
+ panel.append(n('p','Vincula esta invitación privada para acceder a la recompensa en la sede.'),accept)
 }
 export function showDemoFunding(root,{api,active,onLeave,key}){
  const host=n('div',undefined,'stack');host.lang='es';document.title='Financiar la campaña y la demo · OpenWork';const panel=card(),msg=n('p','','error');msg.setAttribute('role','alert');
@@ -81,7 +78,7 @@ function verifyCombinedQuote(r,invoice=r.invoice){const total=r.invoiceSats??r.t
 function fundingSplit(r={}){const lines=n('ul',undefined,'funding-split');for(const [title,usd,sats] of [['50 colocaciones de Venezuela','US$50',r.campaignPrincipalSats],['Una demo privada','US$1',r.demoPrincipalSats],['Reserva para comisiones','aprox. US$9',r.feePoolSats]])lines.append(n('li',title+' · '+usd+(integer(sats)?' · '+money(sats):'')));return lines}
 const money=v=>integer(v)?Number(v).toLocaleString('es')+' sats':'';
 export async function showCampaign(root,ownerMode,{api,session,active,onLeave,key}){
- let justSent=false,timer=null,camera=null,alive=true,busy=false,bill=null,version=0,editing=false;
+ let venue=null,focusCamera=false,justSent=false,timer=null,camera=null,alive=true,busy=false,bill=null,version=0,editing=false;
  const visible=()=>alive&&active();function disposeCamera(){camera?.();camera=null}
  function leave(){alive=false;clearTimeout(timer);disposeCamera();document.removeEventListener('visibilitychange',visibility)}
  function visibility(){if(!document.hidden&&bill&&!busy&&visible())sync()}
@@ -132,24 +129,35 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   const about=card(),approved=Number(d.approved)||0,count=d.count;
   about.append(n('p',d.requester||'Leo L.','kicker'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: '+count+' afiches.'),n('p',approved+' de '+count+' aprobadas','state'));
   if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Los 50 cupos están ocupados.':d.seatsRemaining+' de 50 cupos disponibles para participantes.','state'));
-  if(!ownerMode&&!d.owner&&published&&!d.claimed&&d.seatsRemaining!==0&&d.placementsRemaining!==0)addAction(about,'Aceptar trabajo','claim',{},true);
+  if(!ownerMode&&!venue&&((!d.claimed&&published&&d.seatsRemaining!==0&&d.placementsRemaining!==0)||(d.venueInvited&&(!d.claimed||d.placementsRemaining===0||used>=5)))){
+   about.append(btn('Aceptar trabajo',()=>safe(async()=>{
+    const position=await locate();if(!visible())return
+    const {insideVenezuela}=await import('./poster-geo.js')
+    const local=insideVenezuela(position.lat,position.lng,position.accuracy)
+    await session();const result=await api('caracas/claim',local?{}:{venuePosition:position,takenAt:Date.now()})
+    if(!visible())return
+    venue=result.venue===true?result:null;focusCamera=true;await load()
+   }),true))
+  }
   if(d.placementsRemaining===0&&!complete)about.append(n('p','Por ahora no quedan afiches financiados disponibles.','notice'));
   about.append(campaignVideo());
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
   about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?d.fundedCount+' de '+count+' afiches financiados.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
-  if(!ownerMode||owner)about.append(link(venueDemoLabel,'#caracas-demo','action secondary'));
+
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
   if(published)share(about);
-  const guide=card();guide.append(n('h2','Cómo participar'));const ol=n('ol');for(const t of ['Coloca un afiche por la libertad de los presos políticos en una pared. Puede estar en español o inglés.','Separa los afiches por al menos 50 metros.','Envía una foto de cada afiche en la pared. El teléfono comprueba la ubicación.'])ol.append(n('li',t));guide.append(ol);const original=link('Descargar ejemplo (opcional)','/caracas-poster.png','action secondary');original.download='caracas-poster.png';guide.append(original);body.append(guide);areaEditor(body,d);
+  const guide=card();guide.append(n('h2','Cómo participar'));const ol=n('ol');for(const t of ['Coloca un afiche por la libertad de los presos políticos en una pared. Puede estar en español o inglés.','Separa los afiches por al menos 50 metros.','Envía una foto de cada afiche en la pared. El teléfono comprueba la ubicación.'])ol.append(n('li',t));guide.append(ol);const original=link('Descargar ejemplo (opcional)','/afiche-libertad.jpg','action secondary');original.download='afiche-libertad.jpg';guide.append(original);body.append(guide);areaEditor(body,d);
   if(owner){reviews(body,d.reviews,true);if(d.state==='draft'&&!bill){const fund=card();fund.append(n('h2','Financiar la campaña y la demo'),n('p','Al continuar se solicita la misma factura única de US$60 que en el enlace privado de financiación. El trabajo se publica al confirmar el pago.'),fundingSplit(),btn('Preparar factura de US$60',()=>safe(makeInvoice),true));body.append(fund)}
    if(!bill&&d.state==='checkout'){const next=await api('caracas/sync',{});if(!visible()||g!==version)return;if(next.status==='funded'){body.append(n('p','Pago confirmado. Actualiza el estado para ver el trabajo publicado.','notice'),btn('Actualizar estado',refresh));return}bill=next}
    if(bill)await showBill(body,bill,g)
   }else{
-   if(justSent){const received=justSent;justSent=false;const latest=d.mine?.find(r=>r.id===received.id);const done=received.demo===true?demoReceipt(received):n('p',latest?.status==='pass'?'Verificación visual superada. Falta la aprobación del solicitante.':latest?.status==='approved'?'Colocación aprobada.':latest?.status==='rejected'?'La foto no cumple la consigna. Revisa la indicación y vuelve a tomarla.':latest?.status==='review'?'La IA no pudo verificar la foto. No se ha acreditado ningún pago.':'Consulta el estado de la comprobación en Mis colocaciones.','notice');done.setAttribute('role','status');done.tabIndex=-1;body.prepend(done);done.focus()}reviews(body,d.mine,false);
+   if(justSent){const received=justSent;justSent=false;const latest=d.mine?.find(r=>r.id===received.id);const done=received.demo===true?demoReceipt(received,received.venuePaid===true):n('p',latest?.status==='pass'?'Verificación visual superada. Falta la aprobación del solicitante.':latest?.status==='approved'?'Colocación aprobada.':latest?.status==='rejected'?'La foto no cumple la consigna. Revisa la indicación y vuelve a tomarla.':latest?.status==='review'?'La IA no pudo verificar la foto. No se ha acreditado ningún pago.':'Consulta el estado de la comprobación en Mis colocaciones.','notice');done.setAttribute('role','status');done.tabIndex=-1;body.prepend(done);done.focus()}reviews(body,d.mine,false);
    if(Array.isArray(d.mine)&&d.mine.some(r=>r.status==='approved'))body.append(link('Ver mis ganancias','/single-player#earnings','action secondary'));
-   if(d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
-   else if(published&&!d.claimed){/* Claim control is at the top. */}
-   else if(published&&d.claimed&&approved<count&&used<5&&d.placementsRemaining!==0){camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result||{};await load()},endpoint:'caracas/placement',ai:true})}
+   if(!venue&&d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
+   else if(!venue&&published&&!d.claimed){/* Claim control is at the top. */}
+   else if(venue||(published&&d.claimed&&approved<count&&used<5&&d.placementsRemaining!==0)){
+    if(venue&&!venue.paid)body.append(n('p','En esta sede, tu participación es de práctica y no genera un pago.','notice'))
+    camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent={...result,venuePaid:venue?.paid===true};if(result?.credited&&venue)venue.paid=false;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
   }
   if(!bill)body.append(btn('Actualizar estado',refresh))
  }
