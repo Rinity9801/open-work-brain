@@ -114,8 +114,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(['review','checking'].includes(r.status))addAction(a,'Reintentar comprobación','retry',{id:r.id});
    if(owner&&r.status==='pass')addAction(a,'Aprobar y acreditar','review',{id:r.id,decision:'accept'},true);
    if(owner&&['checking','review','pass'].includes(r.status))addAction(a,'Rechazar colocación','review',{id:r.id,decision:'reject'});
-   if(r.gallery_ok&&checked&&!r.featured&&owner)addAction(a,'Publicar miniatura sin rostros ni datos personales','feature',{id:r.id});
-   if(r.gallery_ok&&(r.featured||!owner))addAction(a,'Retirar permiso para mostrar la foto','hide-photo',{id:r.id});
+   if(r.gallery_ok)addAction(a,'Retirar permiso para mostrar la foto','hide-photo',{id:r.id});
    c.append(a)});host.append(c)
  }
  async function load(){
@@ -213,7 +212,7 @@ class PosterStrip extends HTMLElement{
     const data=await r.json();if(!this.isConnected||this.gen!==generation||!Number.isInteger(data.approved)||!Array.isArray(data.photos))return;
     const heading=data.approved===0?'Aún no se han colocado afiches.':data.approved===1?'Ya se colocó 1 afiche.':'Ya se colocaron '+data.approved+' afiches.';
     if(title.dataset.count!==String(data.approved)){title.textContent=heading;title.dataset.count=data.approved}
-    const photos=data.photos.filter(ids).slice(0,12);
+    const photos=data.photos.filter(ids);
     if(photos.join()!==signature){
      signature=photos.join();
      rail.replaceChildren(...photos.map(id=>{

@@ -21,7 +21,7 @@ async function check(name,engine){
    if(route.request().method()==='POST')writes.push(pathname);
    if(resource==='caracas'&&campaign){
     if(id==='gallery'&&action)return route.fulfill({contentType:'image/png',body:thumbnail});
-    if(id==='gallery')return route.fulfill({json:{approved:8,photos:gallery}});
+    if(id==='gallery')return route.fulfill({json:{approved:18,photos:gallery}});
     return route.fulfill({json:{state:'published',placementsRemaining:242,seatsRemaining:29,seatCap:51}});
    }
    if(resource==='session')return route.fulfill({json:{}});
@@ -99,18 +99,18 @@ async function check(name,engine){
   campaign=true;tasks=jobs.slice(0,1);
   await page.goto(process.env.DECK_PREVIEW_URL);
   const strip=page.locator('.job-slide:not([aria-hidden]) poster-strip');
-  const count=strip.getByText('8 posters have already been put up.',{exact:true});
+  const count=strip.getByText('18 posters have already been put up.',{exact:true});
   await count.waitFor();
   const rail=strip.getByRole('region',{name:'Approved poster photos'});
   assert.equal(await rail.isVisible(),false);
 
-  gallery=Array.from({length:4},(_,index)=>`66666666-6666-4666-8666-66666666666${index}`);
+  gallery=Array.from({length:15},(_,index)=>`66666666-6666-4666-8666-6666666666${String(index).padStart(2,'0')}`);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.reload();
   await count.waitFor();
   await rail.scrollIntoViewIfNeeded();
   await rail.getByRole('img',{name:'Posted poster'}).first().waitFor();
-  assert.equal(await rail.getByRole('img').count(),4);
+  assert.equal(await rail.getByRole('img').count(),15);
   assert((await count.boundingBox()).y<(await rail.boundingBox()).y);
   await page.waitForFunction(()=>document.querySelector('.job-face .poster-rail')?.scrollLeft>0);
   await control('Pause photos').click();
@@ -121,7 +121,7 @@ async function check(name,engine){
   await page.waitForFunction(x=>document.querySelector('.job-face .poster-rail').scrollLeft>x,at);
   assert.equal(await page.locator('.job-position').textContent(),'1 of 2');
   await control('Cambiar a español').tap();
-  await strip.getByText('Ya se colocaron 8 afiches.',{exact:true}).waitFor();
+  await strip.getByText('Ya se colocaron 18 afiches.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
   console.log(name+' passed Cover Flow browsing, wraparound, back navigation, Spanish, explicit claim and poster thumbnail scrolling.');
