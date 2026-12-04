@@ -32,6 +32,10 @@ test('the public storefront landing URL serves the existing page with the market
    assert.equal(response.status,200)
    assert.deepEqual(await response.json(),['/about/','?from=event',method])
   }
+  for (const script of ['/about/landing.js','/language.js']) {
+   const response=await front.fetch(new Request(origin+script+'?v=1'),env)
+   assert.deepEqual(await response.json(),[script,'?v=1','GET'])
+  }
   assert.deepEqual(await (await front.fetch(new Request(origin+'/'),env)).json(),['/market','','GET'])
  }
  assert.equal((await hit('/landing',{method:'POST'})).status,503)

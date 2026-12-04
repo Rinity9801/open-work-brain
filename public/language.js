@@ -391,6 +391,20 @@ Task completed|Tarea completada
 Your reward was credited.|Se acreditó tu recompensa.
 Public checkout is not open yet. You can prepare and keep your draft here.|El pago público aún no está disponible. Puedes guardar aquí el borrador.
 Put up a poster calling for the release of political prisoners · OpenWork|Coloca un afiche por la libertad de los presos políticos · OpenWork
+Freedom to earn.|Libertad para ganar dinero.
+Work for freedom.|Trabaja por la libertad.
+An open-source job marketplace|Trabajos locales · Código abierto
+Find paid work nearby, or post a job that needs someone on the ground.|Encuentra trabajo cerca de ti o publica una tarea que se haga en persona.
+Earn bitcoin over Lightning when your work is approved.|Cobra en bitcoin por Lightning cuando aprueben tu trabajo.
+Post a task|Publicar una tarea
+Example task|Tarea de ejemplo
+Photograph the opening hours at a neighborhood shop.|Fotografía el horario de una tienda del barrio.
+A person holds up a phone to photograph the opening hours posted in a shop window.|Una persona fotografía con su teléfono el horario expuesto en la ventana de una tienda.
+Primary|Navegación principal
+Skip to content|Saltar al contenido
+Source|Código
+Freedom to earn. Work for freedom. Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|Libertad para ganar dinero. Trabaja por la libertad. En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
+Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
 Freedom to earn. Work for freedom.|Libertad para ganar dinero. Trabaja por la libertad.
 OpenWork · Freedom to earn. Work for freedom.|OpenWork · Libertad para ganar dinero. Trabaja por la libertad.
 OpenWork home|Inicio de OpenWork
@@ -665,8 +679,11 @@ export function translate(text,lang){
 }
 export function setupLanguage(){
  const b=document.querySelector('#language-switch');if(!b)return
- let lang=navigator.language?.toLowerCase().startsWith('es')?'es':'en'
- try{const saved=localStorage.getItem('ow.language');if(['en','es'].includes(saved))lang=saved}catch{}
+ const browserLang=navigator.language?.toLowerCase().startsWith('es')?'es':'en'
+ function savedLanguage(){
+  try{const saved=localStorage.getItem('ow.language');if(saved==='en'||saved==='es')return saved}catch{}
+ }
+ let lang=savedLanguage()||browserLang
  const skip='[translate="no"],script,style,textarea,code,pre,svg,canvas'
  const attrs=['aria-label','placeholder','alt','title']
  function visit(node){
@@ -676,7 +693,18 @@ export function setupLanguage(){
   for(const key of attrs){if(node.hasAttribute(key)){const v=node.getAttribute(key),next=translate(v,lang);if(v!==next)node.setAttribute(key,next)}}
   for(const child of node.childNodes)visit(child)
  }
- function apply(){document.documentElement.lang=lang;b.textContent=lang==='en'?'Español':'English';b.lang=lang==='en'?'es':'en';b.setAttribute('aria-label',lang==='en'?'Cambiar a español':'Switch to English');visit(document.body);visit(document.querySelector('title'))}
+ function apply(){
+  document.documentElement.lang=lang
+  b.textContent=lang==='en'?'Español':'English'
+  b.lang=lang==='en'?'es':'en'
+  b.setAttribute('aria-label',lang==='en'?'Cambiar a español':'Switch to English')
+  visit(document.body)
+  visit(document.querySelector('title'))
+  for(const meta of document.querySelectorAll('meta[data-translate]'))meta.content=translate(meta.content,lang)
+ }
+ function syncLanguage(){const saved=savedLanguage();if(saved&&saved!==lang){lang=saved;apply()}}
+ window.addEventListener('pageshow',e=>{if(e.persisted)syncLanguage()})
+ window.addEventListener('storage',e=>{if(e.key==='ow.language')syncLanguage()})
  b.addEventListener('click',()=>{lang=lang==='en'?'es':'en';try{localStorage.setItem('ow.language',lang)}catch{}apply()})
  new MutationObserver(records=>{for(const r of records){if(r.type==='childList'){for(const child of r.addedNodes)visit(child)}else visit(r.target)}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:attrs})
  apply()

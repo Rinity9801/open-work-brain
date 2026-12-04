@@ -135,7 +135,22 @@ p {
 }
 .nav {
   display: flex;
+  align-items: center;
   gap: 4px;
+}
+.lang-switch {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #748076;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--paper);
+  font: 580 0.9rem/1.2 var(--sans);
+  cursor: pointer;
+}
+.lang-switch:hover {
+  border-color: var(--lime);
+  color: var(--lime);
 }
 .nav a {
   display: inline-flex;
@@ -241,6 +256,9 @@ h1 {
 h1 span {
   display: block;
 }
+html:lang(es) h1 span {
+  text-wrap: balance;
+}
 h1 span + span {
   color: var(--lime);
 }
@@ -287,7 +305,8 @@ h1 span + span {
   line-height: 1.35;
 }
 
-@media (min-width: 761px) and (max-height: 760px) {
+@media (min-width: 761px) and (max-height: 760px),
+  (min-width: 761px) and (max-height: 850px) and (min-aspect-ratio: 9/5) {
   .top {
     padding-block: 8px;
   }
@@ -363,6 +382,42 @@ h1 span + span {
     padding-inline: 0.5em;
   }
 }
+@media (max-width: 460px) {
+  .top {
+    padding-inline: 12px;
+  }
+  .nav a {
+    justify-content: center;
+    min-width: 44px;
+  }
+  .lang-switch {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 389px) {
+  .top {
+    padding-inline: 8px;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .nav {
+    gap: 2px;
+  }
+  .nav a {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 350px) {
+  .nav-label {
+    display: none;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  html:lang(es) h1 {
+    font-size: clamp(1.5rem, min(7.4vw, 5.8svh), 2.7rem);
+  }
+}
 @media (max-width: 760px) and (max-height: 670px) {
   .hero {
     gap: 10px;
@@ -372,7 +427,31 @@ h1 span + span {
     max-height: 29svh;
   }
 }
-@media (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 400px) and (max-height: 670px) {
+  .hero {
+    --gut: 14px;
+  }
+  .slip {
+    display: block;
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+  .slip-tag {
+    display: inline;
+    margin-inline-end: 0.45em;
+  }
+  .actions .btn {
+    padding-inline: 0.3em;
+    font-size: 0.9375rem;
+  }
+}
+@media (max-width: 380px) and (max-height: 620px) {
+  .still img {
+    max-height: 25svh;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px),
+  (orientation: landscape) and (max-width: 1000px) and (max-height: 600px) {
   .top {
     padding-block: 4px;
   }
@@ -412,6 +491,17 @@ h1 span + span {
   .btn {
     min-height: 44px;
     padding-inline: 0.7em;
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .hero {
+    --gut: 14px;
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+    gap: 12px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  h1 {
+    font-size: 1.65rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -8,13 +8,13 @@
     />
     <title>OpenWork · Freedom to earn. Work for freedom.</title>
     <meta
-      name="description"
+      name="description" data-translate
       content="Freedom to earn. Work for freedom. Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own."
     />
     <meta name="theme-color" content="#0b110e" />
-    <meta property="og:title" content="OpenWork · Freedom to earn. Work for freedom." />
+    <meta property="og:title" data-translate content="OpenWork · Freedom to earn. Work for freedom." />
     <meta
-      property="og:description"
+      property="og:description" data-translate
       content="Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own."
     />
     <link rel="canonical" href="https://brain.openwork.works/landing" />
@@ -23,7 +23,7 @@
     <meta property="og:image" content="https://brain.openwork.works/about/media/fieldwork.webp?v=storefront-eb9d09b" />
     <meta property="og:image:width" content="1440" />
     <meta property="og:image:height" content="960" />
-    <meta property="og:image:alt" content="A person holds up a phone to photograph the opening hours posted in a shop window." />
+    <meta property="og:image:alt" data-translate content="A person holds up a phone to photograph the opening hours posted in a shop window." />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c8f53b'/%3E%3Cg stroke='%230b110e' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M16 7v18M7 16h18M9.6 9.6l12.8 12.8M22.4 9.6L9.6 22.4'/%3E%3C/g%3E%3C/svg%3E"
@@ -41,7 +41,8 @@
       as="image"
       fetchpriority="high"
     />
-    <link rel="stylesheet" href="/about/landing.css?v=storefront-eb9d09b" />
+    <link rel="stylesheet" href="/about/landing.css?v=bilingual-1" />
+    <script type="module" src="/about/landing.js?v=1"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -52,18 +53,19 @@
         >OpenWork
       </a>
       <nav class="nav" aria-label="Primary">
-        <a href="https://brain.openwork.works/#home">
+        <button id="language-switch" class="lang-switch" type="button" translate="no" lang="es" aria-label="Cambiar a español" hidden>Español</button>
+        <a href="/#home" aria-label="App">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
             <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
             <path d="M11 18.5h2" />
           </svg>
-          App
+          <span class="nav-label">App</span>
         </a>
-        <a href="https://github.com/islandbitcoin/openwork">
+        <a href="https://github.com/islandbitcoin/openwork" aria-label="Source">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 .75a11.25 11.25 0 0 0-3.56 21.92c.56.1.77-.24.77-.54l-.01-2.09c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.62 1.22 3.26.93.1-.73.39-1.23.71-1.51-2.5-.29-5.13-1.25-5.13-5.56 0-1.23.44-2.23 1.16-3.02-.12-.29-.5-1.43.11-2.98 0 0 .95-.3 3.09 1.15a10.75 10.75 0 0 1 5.62 0c2.15-1.45 3.09-1.15 3.09-1.15.62 1.55.23 2.69.12 2.98.72.79 1.15 1.79 1.15 3.02 0 4.32-2.63 5.27-5.14 5.55.4.35.76 1.03.76 2.08l-.01 3.09c0 .3.2.65.77.54A11.25 11.25 0 0 0 12 .75Z" />
           </svg>
-          Source
+          <span class="nav-label">Source</span>
         </a>
       </nav>
     </header>
@@ -76,17 +78,16 @@
             <span>Freedom to earn.</span> <span>Work for freedom.</span>
           </h1>
           <p class="lede">
-            Find paid work nearby, or post a job that needs someone on the
-            ground.
+            Find paid work nearby, or post a job that needs someone on the ground.
           </p>
           <p class="sub">
             Earn bitcoin over Lightning when your work is approved.
           </p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://brain.openwork.works/#home"
+            <a class="btn btn-primary" href="/#home"
               >Browse jobs</a
             >
-            <a class="btn btn-ghost" href="https://brain.openwork.works/#post"
+            <a class="btn btn-ghost" href="/#post"
               >Post a task</a
             >
           </div>

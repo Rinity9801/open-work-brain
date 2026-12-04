@@ -2,7 +2,7 @@ const host='brain.openwork.works'
 const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex','content-security-policy':"default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}
 const res=(body,status,type,extra={})=>new Response(body,{status,headers:{...headers,'content-type':type,...extra}})
 const valid=(v,key)=>typeof key==='string'&&key.length===64&&v===key
-const landingAssets=new Set(['/about','/about/','/about/landing.css','/about/media/fieldwork.webp','/about/media/geist.woff2','/about/media/Geist-OFL.txt'])
+const landingAssets=new Set(['/about','/about/','/about/landing.css','/about/landing.js','/about/media/fieldwork.webp','/about/media/geist.woff2','/about/media/Geist-OFL.txt'])
 const readInvite=p=>p==='/join/caracas'||p==='/join/caracas/'||p==='/join/venezuela'||p==='/join/venezuela/'
 export default {async fetch(request,env) {
  const u=new URL(request.url)
