@@ -32,3 +32,4 @@ label[hidden]{display:none}
 .empty{text-align:center;color:#4b6355;padding:16px 0}details summary{cursor:pointer;font-weight:650;color:#193d31;margin-top:8px}
 @keyframes rise{from{transform:translateY(26px);opacity:0}}@keyframes slide{from{transform:translateX(-14px);opacity:0}}@keyframes pop{from{transform:scale(.6);opacity:0}}@keyframes fall{to{transform:translateY(330px) rotate(var(--r));opacity:0}}
 @media(prefers-reduced-motion:reduce){.spot,.rankrow,.toast,.confetti i{animation:none}.bar i{transition:none}}
+#earnings{scroll-margin-top:12px}#earnings h3{margin:16px 0 0;font-size:16px}#earnings details p{margin:6px 0}
