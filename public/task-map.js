@@ -7,6 +7,7 @@ import {venezuelaPolygons} from './venezuela-data.js'
 import {states, roads as highways} from './venezuela-map.js'
 import outlines from './world-outline.js'
 import {WORLD,projectLat,taskBounds} from './task-bounds.js'
+import {account} from './account.js'
 import {setupLanguage} from './language.js'
 
 const RAD = Math.PI / 180
@@ -23,9 +24,9 @@ const CITIES = [
  ['Puerto Ayacucho', 5.6639, -67.6236, .01, .04]
 ]
 // App palette (market.css, poster-map.js)
-const C = {sea: '#dfe7e1', land: '#f8f8f0', state: '#a4b4a4', country: '#7f9686', label: '#315146', stateLabel: '#6d8576', halo: '#ffffff',
+const C = {sea: '#0e292b', land: '#244641', state: '#57796c', country: '#668a78', label: '#f2f9e2', stateLabel: '#b7cebf', halo: '#213c36',
  roads: ['#ae7760', '#a9a199', '#bebdb1']}
-const DENSITY = [[200, 226, 110], [150, 200, 80], [88, 160, 72], [44, 112, 70], [25, 61, 49], [12, 34, 27]]   // lime → pine
+const DENSITY = [[87,157,143],[103,189,152],[139,216,149],[180,233,138],[217,248,126],[243,255,191]]   // lime → pine
 const OUTCOMES = ['approved', 'pending', 'rejected']
 const OUTCOME_RGB = [[47, 122, 82], [211, 154, 31], [187, 81, 58]]
 const CELL = 1                                               // CSS pixels per bin
@@ -49,7 +50,7 @@ function glowSprite([r, g, b]) {
  grad.addColorStop(.5, `rgba(${r},${g},${b},.3)`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`)
  x.fillStyle = grad; x.fillRect(0, 0, 64, 64); return c
 }
-const GLOW = {density: glowSprite([20, 82, 52]), outcome: [[64, 190, 110], [240, 180, 40], [225, 95, 65]].map(glowSprite)}
+const GLOW = {density: glowSprite([203,255,130]), outcome: [[64, 190, 110], [240, 180, 40], [225, 95, 65]].map(glowSprite)}
 const hash = (a, b) => { const v = Math.sin(a * 12.9898e3 + b * 78.233e3) * 43758.5453; return v - Math.floor(v) }
 
 // Project base map data once
@@ -106,7 +107,7 @@ function setPoints(points) {
  points.forEach(([lat, lng, outcome], i) => { xs[i] = mercX(lng); ys[i] = mercY(lat); cats[i] = Math.max(0, OUTCOMES.indexOf(outcome)); totals[cats[i]]++ })
  const dl = $('totals'); dl.replaceChildren()
  for (const [label, n] of [['Approved', totals[0]], ['Total', points.length], ['In view', 0]]) {
-  const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = n.toLocaleString(); if (label === 'In view') dd.id = 'in-view'; dl.append(dt, dd)
+  const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = n.toLocaleString(); if (label === 'In view') dd.id = 'in-view'; const group=document.createElement('div');group.append(dt,dd);dl.append(group)
  }
  schedule()
 }
@@ -280,13 +281,14 @@ function render(now) {
 const schedule = () => { dirty = true; if (!frame) frame = requestAnimationFrame(render) }
 reducedMotion.addEventListener('change', schedule)
 
-function zoomAt(sx, sy, factor) { fitName=null;
+function zoomAt(sx, sy, factor) { markView(null);
  const {w: W, h: H} = size(), k = Math.min(K_MAX, Math.max(kMin, view.k * factor))
  const x = view.cx + (sx - W / 2) / view.k, y = view.cy - (sy - H / 2) / view.k
  view = {cx: x - (sx - W / 2) / k, cy: y + (sy - H / 2) / k, k}; schedule()
 }
-function panBy(dx, dy) { fitName=null; view.cx -= dx / view.k; view.cy += dy / view.k; schedule() }
-function show(name) { fitName=name;view = fitView(VIEWS[name]); schedule() }
+function panBy(dx, dy) { markView(null); view.cx -= dx / view.k; view.cy += dy / view.k; schedule() }
+function markView(name){fitName=name;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)))}
+function show(name) { markView(name);view = fitView(VIEWS[name]); schedule() }
 
 function legend() {
  const box = $('legend'); box.replaceChildren()
@@ -352,11 +354,11 @@ async function api(path,body){
 }
 async function load(quiet=false){
  const seq=++requestId
- try{const {points}=await api('task-map');if(seq!==requestId)return;setPoints(points);panel.replaceChildren();sign.textContent='Refresh tasks';sign.dataset.ready='1';status.textContent=points.length?points.length.toLocaleString()+' tasks loaded.':'No completed work with a location yet.'}
+ try{const {points}=await api('task-map');if(seq!==requestId)return;$('source').textContent='Reviewer data';setPoints(points);panel.replaceChildren();sign.textContent='Refresh tasks';sign.dataset.ready='1';status.textContent=points.length===1?'1 task loaded.':points.length?points.length.toLocaleString()+' tasks loaded.':'No completed work with a location yet.'}
  catch(e){if(seq!==requestId)return;delete sign.dataset.ready;sign.textContent='Sign in with Nostr';if(!quiet||![401,403].includes(e.status))status.textContent='Reviewer sign-in required.'}
 }
 async function authenticate(signEvent){
- await api('session',{});const challenge=await api('task-map/challenge',{});await api('task-map/login',{event:await signEvent(challenge)});await load()
+ await api('session',{});const challenge=await api('task-map/challenge',{});await api('task-map/login',{event:await signEvent(challenge)});await load();await account()
 }
 sign.onclick=async()=>{
  if(sign.dataset.ready)return load()
@@ -369,7 +371,7 @@ sign.onclick=async()=>{
  const remote=await start();try{await authenticate(e=>remote.signEvent(e))}finally{await remote.close()}
  }catch{status.textContent='Sign-in failed or expired. Use the authorized Nostr account and try again.';panel.replaceChildren()}finally{sign.disabled=false}
 }
-$('sample').onclick=()=>{++requestId;setPoints(samplePoints());status.textContent='Showing generated sample data, not real tasks.'}
+$('sample').onclick=()=>{++requestId;$('source').textContent='Sample data';setPoints(samplePoints());status.textContent='Showing generated sample data, not real tasks.'}
 function samplePoints(){return [[10.48,-66.9],[18,-76.8],[37.8,-122.4],[-1.29,36.82],[35.68,139.65]].flatMap(([lat,lng],j)=>Array.from({length:100},(_,i)=>[lat+.25*Math.sin(i+j),lng+.2*Math.cos(i*3+j),'approved']))}
-view=fitView(WORLD);kMin=view.k;legend();setPoints([]);setupLanguage()
+view=fitView(WORLD);kMin=view.k;legend();setPoints([]);setupLanguage();account().catch(()=>{})
 if(new URLSearchParams(location.hash.slice(1)).has('sample'))$('sample').click();else load(true)

@@ -1,5 +1,11 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Sign-in failed or expired. Try again.|No se pudo iniciar sesión o la solicitud venció. Inténtalo de nuevo.
+const pairs = `Field atlas|Atlas de campo
+Map preview|Vista previa
+Reviewer data|Datos de revisión
+Sample data|Datos de ejemplo
+Completion summary|Resumen de tareas
+1 task loaded.|1 tarea cargada.
+Sign-in failed or expired. Try again.|No se pudo iniciar sesión o la solicitud venció. Inténtalo de nuevo.
 Completed work worldwide. The map fits the locations when you load tasks.|Trabajos completados en todo el mundo. El mapa se ajusta a las ubicaciones al cargar las tareas.
 Sign in with Nostr|Iniciar sesión con Nostr
 Fit completed work|Encuadrar trabajos completados
