@@ -19,13 +19,17 @@ export async function privateVenue(req,env,{id,json,fail,body,hash},judge=judgeP
  const n=await db.prepare('SELECT count(*) n FROM tester_credits').first('n')
  if((op==='status'&&req.method==='GET')||(op==='bind'&&req.method==='POST'))return json({funded,remaining:10-n,unit:p.unit})
  if(req.method!=='POST'||op!=='photo')fail(404,'Not found.')
- if(!funded||n>=10)fail(409,'No funded test reward is available.')
- const x=await body(req,1410000),pin=await db.prepare('SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1').first()
+ return json(await privateVenuePhoto(env,id,await body(req,1410000),fail,judge))
+}
+export async function privateVenuePhoto(env,id,x,fail,judge=judgePoster){
+ const db=env.DB,p=await db.prepare("SELECT unit FROM tester_price WHERE worker=? AND EXISTS(SELECT 1 FROM tester_deposit WHERE state='funded') AND (SELECT count(*) FROM tester_credits)<10").bind(id).first()
+ if(!p)fail(409,'No funded test reward is available.')
+ const pin=await db.prepare('SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1').first()
  if(locationResult({position:x,takenAt:x.takenAt},Date.now(),pin)!=='inside')fail(422,'Take a fresh photo at the venue with precise location enabled.')
  if(x.aiConsent!==true)fail(400,'Confirm photo review.')
  const {bytes,digest}=await readPosterCapture(x,fail,{confirmSite:false})
  if(await db.prepare('SELECT 1 FROM tester_credits WHERE digest=? OR taken=?').bind(digest,x.takenAt).first())fail(409,'This photo already earned a reward.')
- const verdict=await judge(env,bytes);if(verdict.status!=='pass')return json({credited:false,reason:verdict.reason})
+ const verdict=await judge(env,bytes);if(verdict.status!=='pass')return {credited:false,status:verdict.status,reason:verdict.reason}
  try{await db.prepare('INSERT INTO tester_credits VALUES(?,?,?)').bind(digest,id,x.takenAt).run()}catch(e){if(!/unique|repeated photo/i.test(String(e)+e.cause))throw e;fail(409,'Already used or no test reward remains.')}
- return json({credited:true,earnedSats:p.unit})
+ return {credited:true,status:'pass',earnedSats:p.unit}
 }

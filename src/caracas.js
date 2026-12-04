@@ -1,3 +1,4 @@
+import {privateVenuePhoto} from './private-venue.js'
 import {thumbnail} from './poster-thumb.js'
 import {reviewerKey,reviewerLogin} from './reviewer.js'
 import {roomWork,roomStatus,roomFunding,completedPosters} from './room.js'
@@ -32,6 +33,7 @@ export async function caracas(req,env,c,svc={}){
  const member=id?await one(db,'SELECT joined FROM caracas_members WHERE worker=?',id):null
  const readfund=()=>funds(env)
  const capacity=f=>f.status==='funded'&&Number.isSafeInteger(f.totalSats)&&Number.isSafeInteger(f.unitSats)&&f.unitSats>0?Math.min(row.poster_goal,Math.floor(f.totalSats/f.unitSats)):0
+ const tester=()=>id?one(db,"SELECT (SELECT count(*) FROM tester_credits) AS used, EXISTS(SELECT 1 FROM tester_deposit WHERE state='funded') AS funded FROM tester_price WHERE worker=?",id):null
  async function summary(){
   const f=await readfund(),approved=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state='approved'")).n
   const entries=async(ownerView)=>{const rows=await list(db,"SELECT id,state AS status,reason,gallery_ok,EXISTS(SELECT 1 FROM poster_gallery g WHERE g.capture=caracas_captures.id) AS featured FROM caracas_captures "+(ownerView?"WHERE state IN ('review','pass','checking','approved')":"WHERE worker=?")+" ORDER BY uploaded DESC LIMIT 180",...(ownerView?[]:[id]));return rows.map(r=>({...r,earnedSats:r.status==='approved'?f.unitSats:0}))}
@@ -40,7 +42,7 @@ export async function caracas(req,env,c,svc={}){
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
   const venueOpen=f.status==='funded'&&!await one(db,'SELECT 1 FROM demo_credit LIMIT 1')
   const lease=venueOpen?await one(db,'SELECT worker,created FROM caracas_demo_seat WHERE id=1 AND created>?',now-holdMs):null
-  return {venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,reviewer,nostrReview:!!npub,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:reviewer?await entries(true):[]}
+  const t=await tester();return {...(t?{privateTestsRemaining:t.funded?10-t.used:0}:{}),venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,reviewer,nostrReview:!!npub,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:reviewer?await entries(true):[]}
  }
  if(op==='gallery'&&req.method==='GET'){
   if(pid){if(!uuid.test(pid))fail(404,'Not found.');const r=await one(db,"SELECT g.thumb FROM poster_gallery g JOIN caracas_captures c ON c.id=g.capture WHERE g.public_id=? AND c.gallery_ok=1 AND c.state='approved' AND c.jpeg IS NOT NULL",pid);if(!r)fail(404,'Not found.');return new Response(new Uint8Array(r.thumb),{headers:{'content-type':'image/png','cache-control':'no-store','x-content-type-options':'nosniff'}})}
@@ -101,6 +103,7 @@ export async function caracas(req,env,c,svc={}){
   if(near||op==='demo'){
    if(!pin)fail(503,'La sede de demostración no está configurada.')
    if(!near)fail(422,'Para esta demostración, la ubicación y su margen de precisión deben estar dentro de la sede del hackatón. En Venezuela usa la página del trabajo.')
+   if(near&&await tester())return json({demo:true,...await privateVenuePhoto(env,id,input,fail,svc.judge)})
    if(input.aiConsent!==true)fail(400,'Confirma el envío de la foto para la revisión visual.')
    const {bytes,digest}=await readPosterCapture(input,fail,{confirmSite:false})
    const df=await (svc.demoFunds||demoFundingState)(env)
@@ -134,6 +137,7 @@ export async function caracas(req,env,c,svc={}){
   if(x?.venuePosition){
    const pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
    if(locationResult({position:x.venuePosition,takenAt:x.takenAt},now,pin)!=='inside')fail(422,'Tu ubicación está fuera del área del trabajo.')
+   const t=await tester();if(t){if(!t.funded||t.used>=10)fail(409,'No private venue rewards remain.');return json({venue:true,paid:true,privateTest:true})}
    const df=await (svc.demoFunds||demoFundingState)(env)
    if(df.status!=='funded')fail(409,'No hay una recompensa financiada en esta sede.')
    if(df.credited)fail(409,'La recompensa de esta sede ya fue acreditada.')
