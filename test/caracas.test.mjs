@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {caracas,cleanCaracas} from '../src/caracas.js'
+import {syncPosterGallery} from '../src/poster-gallery.js'
+import {decode} from 'fast-png'
 import {createHash} from 'node:crypto'
 import {league} from '../src/league.js'
 const board=async(env,id)=>(await league(new Request('https://local.test/api/league'),env,{id,json:o=>Response.json(o),fail:(status,m)=>{throw Object.assign(Error(m),{status})}})).json()
@@ -228,18 +230,89 @@ test('Nostr reviewer claim requires an assigned key, valid signature and unused 
  assert.equal((await send('dashboard','leo')).status,200)
  assert.equal((await send('room-checkout','leo',{})).status,403)
 })
-test('gallery counts every approval and exposes only opted-in, featured thumbnails until sharing ends',async()=>{
- const {send,fund,key}=setup();await send('owner','leo',{key});fund();await send('claim','worker',{})
- const gallery=async()=>await(await send('gallery',null)).json();assert.deepEqual(await gallery(),{approved:0,photos:[]})
- for(const share of [false,true]){
- const shot={aiConsent:true,shareThumbnail:share,jpeg:frame(share?1:0),takenAt:Date.now(),lat:share?10.492:10.49,lng:-66.89,accuracy:5}
- const {id}=await(await send('placement','worker',shot)).json()
- assert.equal((await send('feature','leo',{id})).status,409)
- await send('review','leo',{id,decision:'accept'});assert.equal((await gallery()).photos.length,0)
- assert.equal((await send('feature','worker',{id})).status,403)
- assert.equal((await send('feature','leo',{id})).status,share?200:409)
- if(share){const data=await gallery();assert.equal(data.approved,2);const [publicId]=data.photos;assert(publicId&&publicId!==id)
- const jpg=await(await send('gallery/'+publicId,null)).arrayBuffer();const {decode}=await import('fast-png');const im=decode(new Uint8Array(jpg));assert.deepEqual([im.width,im.height],[160,120])
- assert.equal((await send('proof/'+id,null)).status,404);await send('hide-photo','worker',{id});assert.equal((await send('gallery/'+publicId,null)).status,404);assert.deepEqual(await gallery(),{approved:2,photos:[]})}
+const clear={response:{privacy:'clear'}}
+test('approved opted-in posters publish on the scheduled sweep, for both approval paths, without a reviewer feature action',async()=>{
+ const {send,fund,key,env,raw}=setup();await send('owner','leo',{key});fund();await send('claim','worker',{})
+ let calls=0,candidate;env.AI={run:async(model,payload)=>{
+  calls++;const image=payload.messages[1].content[1].image_url.url
+  assert.match(image,/^data:image\/png;base64,/);candidate=Buffer.from(image.split(',')[1],'base64')
+  assert.match(payload.messages[0].content,/printed portraits/i);assert.match(payload.messages[0].content,/real participant/i)
+  assert.equal(JSON.stringify(payload).includes('-66.89'),false);assert.deepEqual([decode(candidate).width,decode(candidate).height],[160,120]);return clear
+ }}
+ const gallery=async()=>await(await send('gallery',null)).json()
+ const shot={aiConsent:true,jpeg:frame(0),takenAt:Date.now(),lat:10.49,lng:-66.89,accuracy:5}
+ for(const [i,share] of [[0,false],[1,true],[2,true]]){
+  if(i===2){env.CARACAS_AUTO_APPROVE='1';env.LIVE_PAYMENTS='on'}
+  const {id}=await(await send('placement','worker',{...shot,shareThumbnail:share,lat:shot.lat+i*.002,jpeg:frame(i)})).json()
+  if(i!==2){await syncPosterGallery(env);assert.equal((await gallery()).photos.length,0);await send('review','leo',{id,decision:'accept'})}
+  assert.equal((await send('feature','worker',{id})).status,403)
+  await syncPosterGallery(env);await syncPosterGallery(env)
+  const data=await gallery();assert.equal(data.approved,i+1);assert.equal(data.photos.length,share?1:0)
+  if(share){
+   const [publicId]=data.photos;assert.ok(publicId&&publicId!==id)
+   const r=await send('gallery/'+publicId,null);assert.equal(r.headers.get('content-type'),'image/png');assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(Buffer.from(await r.arrayBuffer()),candidate)
+   assert.equal((await send('proof/'+id,null)).status,404);assert.equal((await send('gallery/'+id,null)).status,404)
+   assert.equal((await send('hide-photo','other',{id})).status,404)
+   await send('hide-photo','worker',{id});await syncPosterGallery(env)
+   assert.equal((await send('gallery/'+publicId,null)).status,404);assert.deepEqual(await gallery(),{approved:i+1,photos:[]})
+  }
+ }
+ assert.equal(calls,2);assert.equal(raw.prepare('SELECT count(*) AS n FROM campaign_credit').get().n,3)
+})
+async function galleryDb(){
+ const db=setup();db.fund();await db.send('claim','worker',{})
+ const insert=db.raw.prepare("INSERT INTO caracas_captures(id,worker,state,taken,uploaded,checked,jpeg,digest,ai_consent,gallery_ok) VALUES(?,?,?,1,?,?,?,?,?,?)")
+ const pngSource=Buffer.from(frame(0),'base64')
+ const seed=(options={})=>{
+  const id=crypto.randomUUID(),{worker='worker',state='approved',share=1,jpeg=pngSource,checked=Date.now(),uploaded=Date.now()}=options
+  assert.equal(insert.run(id,worker,state,uploaded,checked,jpeg,id,1,share).changes,1);return id
+ }
+ const count=()=>db.raw.prepare('SELECT count(*) AS n FROM poster_gallery').get().n
+ return {...db,seed,count}
+}
+test('catch-up processes at most four proofs per sweep, exposes all shared photos, and skips absent consent, originals and expired proofs',async()=>{
+ const {env,raw,send,seed,count}=await galleryDb()
+ for(let i=0;i<3;i++){
+  const worker='prior'+i;raw.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)').run(worker,worker)
+  await send('claim',worker,{})
+  for(let j=0;j<5;j++)seed({worker,uploaded:i*5+j+1})
+ }
+ seed({state:'pass'});seed({state:'review'});seed({share:0});seed({jpeg:null});seed({checked:Date.now()-15*86400000})
+ let calls=0;env.AI={run:async()=>{calls++;return clear}}
+ for(const expected of [4,8,12,15,15]){await syncPosterGallery(env);assert.equal(count(),expected)}
+ assert.equal(calls,15);const data=await(await send('gallery',null)).json()
+ assert.equal(data.approved,18);assert.equal(data.photos.length,15);assert.equal(new Set(data.photos).size,15)
+ const expired=data.photos[0];raw.prepare('UPDATE caracas_captures SET checked=0 WHERE id=(SELECT capture FROM poster_gallery WHERE public_id=?)').run(expired)
+ assert.equal((await send('gallery/'+expired,null)).status,404)
+ assert.equal((await(await send('gallery',null)).json()).photos.length,14)
+ assert.equal(raw.prepare('SELECT count(*) AS n FROM campaign_credit').get().n,0)
+})
+test('privacy checks withhold sensitive or undecodable thumbnails and back off on incomplete model output',async()=>{
+ const {raw,env,send,seed,count,key}=await galleryDb()
+ await send('owner','leo',{key});const withheld=seed({uploaded:3}),broken=seed({jpeg:Uint8Array.of(0),uploaded:2}),retry=seed({uploaded:1})
+ const check=id=>raw.prepare('SELECT gallery_next_ms, gallery_attempts FROM caracas_captures WHERE id=?').get(id)
+ let calls=0;env.AI={run:async()=>++calls===1?{response:{privacy:'withhold'}}:{choices:[{finish_reason:'length',message:{content:'{"privacy":"clear"}'}}]}}
+ await syncPosterGallery(env);assert.equal(calls,2);assert.equal(count(),0)
+ assert.equal(check(withheld).gallery_next_ms,-1);assert.equal(check(broken).gallery_next_ms,-2);assert.ok(check(retry).gallery_next_ms>Date.now())
+ assert.equal((await send('feature','leo',{id:withheld})).status,409)
+ await syncPosterGallery(env);assert.equal(calls,2)
+ for(const rawAnswer of [undefined,{response:'not JSON'},{response:{privacy:'clear',extra:true}},clear]){
+  raw.prepare('UPDATE caracas_captures SET gallery_next_ms=0 WHERE id=?').run(retry)
+  env.AI={run:async()=>{if(!rawAnswer)throw Error('unavailable');return rawAnswer}}
+  await syncPosterGallery(env);assert.equal(count(),rawAnswer===clear?1:0)
+ }
+ assert.equal(check(retry).gallery_attempts,5)
+})
+test('overlapping sweeps share a lease, and consent withdrawal or proof deletion during screening defeats publication',async()=>{
+ const {raw,env,send,seed,count}=await galleryDb()
+ for(const change of ['revoke','delete','expire']){
+  const id=seed();let start,finish,calls=0
+  const started=new Promise(r=>start=r),done=new Promise(r=>finish=r)
+  env.AI={run:async()=>{calls++;start();await done;return clear}}
+  const first=syncPosterGallery(env);await started;await syncPosterGallery(env)
+  if(change==='revoke')assert.equal((await send('hide-photo','worker',{id})).status,200)
+  else if(change==='delete')raw.prepare('UPDATE caracas_captures SET jpeg=NULL WHERE id=?').run(id)
+  else raw.prepare('UPDATE caracas_captures SET checked=0 WHERE id=?').run(id)
+  finish();await first;assert.equal(calls,1);assert.equal(count(),0)
  }
 })

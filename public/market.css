@@ -23,7 +23,16 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}.p
 .poster-paid{filter:drop-shadow(0 0 5px #21ed78)}
 
 @media(min-width:720px){body.presenting .shell{max-width:960px}body.presenting .poster-map{height:min(54vh,460px)}body.presenting .room-qr{width:min(43vh,480px)}body.presenting .card:has(.room-qr){text-align:center}}
-poster-strip{display:block;position:relative;padding:.6rem 0}poster-strip[hidden]{display:none}.poster-count{font-size:.9rem;font-weight:650;margin:.15rem 0 .4rem;color:#36594a}.poster-rail{display:flex;gap:6px;overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}.poster-rail img{width:112px;height:84px;flex:none;object-fit:cover;border-radius:6px}.poster-pause{font:inherit;font-size:.8rem;margin:0 0 .3rem}
+poster-strip { display:block; min-width:0; padding-top:8px }
+.poster-strip-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px }
+.poster-count { min-width:0; margin:0; font-size:.9rem; font-weight:680; color:#36594a }
+.poster-rail { display:flex; gap:8px; overflow-x:auto; overscroll-behavior-x:contain; border-radius:8px }
+.poster-rail img { flex:none; width:112px; height:auto; aspect-ratio:4 / 3; object-fit:cover; border-radius:8px; background:#e7eee3 }
+.poster-pause { min-height:44px; padding:6px 10px; border:1px solid var(--line); border-radius:9px; background:transparent; color:inherit; font:inherit; font-size:.8rem; white-space:nowrap }
+.poster-rail:focus-visible { outline:2px solid #749d36; outline-offset:2px }
+.job-face .poster-count { color:#eef6ec }
+.job-face .poster-rail img { width:36%; background:#263b32 }
+.job-face .poster-pause { border-color:#527367 }
 
 .pick-label{margin:10px 0 -4px;color:var(--muted);font-size:13px;font-weight:720;letter-spacing:.05em;text-transform:uppercase}.pay-summary{border:1px solid #d4e6a4;border-radius:12px;background:#f4fbdc;padding:13px 15px}.pay-summary p{margin:6px 0 0}
 

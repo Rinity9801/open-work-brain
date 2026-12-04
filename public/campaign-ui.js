@@ -114,8 +114,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(['review','checking'].includes(r.status))addAction(a,'Reintentar comprobación','retry',{id:r.id});
    if(owner&&r.status==='pass')addAction(a,'Aprobar y acreditar','review',{id:r.id,decision:'accept'},true);
    if(owner&&['checking','review','pass'].includes(r.status))addAction(a,'Rechazar colocación','review',{id:r.id,decision:'reject'});
-   if(r.gallery_ok&&checked&&!r.featured&&owner)addAction(a,'Publicar miniatura sin rostros ni datos personales','feature',{id:r.id});
-   if(r.gallery_ok&&(r.featured||!owner))addAction(a,'Retirar permiso para mostrar la foto','hide-photo',{id:r.id});
+   if(r.gallery_ok)addAction(a,'Retirar permiso para mostrar la foto','hide-photo',{id:r.id});
    c.append(a)});host.append(c)
  }
  async function load(){
@@ -183,20 +182,56 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
 
 // Read-only and separate from the job, camera and payment flows.
 class PosterStrip extends HTMLElement{
- connectedCallback(){const generation=this.gen=(this.gen||0)+1;
- const title=n('p',undefined,'poster-count'),rail=n('div',undefined,'poster-rail'),pause=n('button');pause.type='button';pause.className='poster-pause';let signature='',running=!matchMedia('(prefers-reduced-motion: reduce)').matches,dir=1,offset=0
- this.replaceChildren(title,pause,rail);this.hidden=true
- const sync=()=>{pause.textContent=running?'Pausar fotos':'Reproducir fotos';pause.hidden=rail.scrollWidth<=rail.clientWidth;pause.setAttribute('aria-pressed',String(!running))}
- pause.onclick=()=>{running=!running;offset=rail.scrollLeft;sync()}
- const halt=()=>{running=false;sync()};rail.onpointerdown=rail.onfocus=rail.onwheel=halt
- const io=new IntersectionObserver(e=>{this.inView=e[0].isIntersecting});this.ob=io;io.observe(this.parentElement)
- const read=async()=>{if(document.hidden)return;try{const r=await fetch('/api/caracas/gallery',{credentials:'omit',cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!this.isConnected||this.gen!==generation||!Number.isInteger(data.approved)||!Array.isArray(data.photos))return
- const heading=data.approved===0?'Aún no se han colocado afiches.':data.approved===1?'Ya se colocó 1 afiche.':'Ya se colocaron '+data.approved+' afiches.'
- if(title.dataset.count!==String(data.approved)){title.textContent=heading;title.dataset.count=data.approved}
- const ids=data.photos.filter(v=>/^[a-f0-9-]{36}$/.test(v)).slice(0,12);if(ids.join()!==signature){signature=ids.join();rail.replaceChildren(...ids.map(id=>{const im=n('img');im.src='/api/caracas/gallery/'+id;im.width=112;im.height=84;im.alt='Afiche colocado';im.loading='lazy';return im}));rail.tabIndex=ids.length?0:-1;offset=0}
- this.hidden=false;sync()}catch{}}
- read();this.poll=setInterval(()=>{if(this.inView)read()},45000);this.motion=setInterval(()=>{if(!running||!this.inView||document.hidden||rail.scrollWidth<=rail.clientWidth)return;const max=rail.scrollWidth-rail.clientWidth;offset=Math.max(0,Math.min(max,offset+dir));rail.scrollLeft=offset;if(offset===0||offset===max)dir*=-1},65)
+ connectedCallback(){
+  const generation=this.gen=(this.gen||0)+1;
+  const row=n('div',undefined,'poster-strip-heading'),title=n('p',undefined,'poster-count'),rail=n('div',undefined,'poster-rail'),pause=n('button');
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let signature='',running=!motion.matches,dir=1,offset=0;
+  pause.type='button';pause.className='poster-pause';pause.hidden=true;
+  rail.hidden=true;rail.setAttribute('role','region');rail.setAttribute('aria-label','Approved poster photos');
+  row.append(title,pause);this.replaceChildren(row,rail);this.hidden=true;
+  const sync=()=>{
+   const overflow=rail.scrollWidth>rail.clientWidth;
+   const label=running?'Pausar fotos':'Reproducir fotos';
+   if(pause.dataset.label!==label){pause.dataset.label=label;pause.textContent=label}
+   pause.hidden=!overflow||motion.matches;rail.tabIndex=overflow?0:-1;
+  };
+  pause.onclick=()=>{running=!running;offset=rail.scrollLeft;sync()};
+  const halt=()=>{running=false;sync()};rail.onpointerdown=rail.onfocus=rail.onwheel=halt;
+  rail.onkeydown=event=>{
+   if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+   event.preventDefault();
+   rail.scrollLeft+=Math.round(rail.clientWidth*.36)*(event.key==='ArrowLeft'?-1:1);
+  };
+  const watchSize=new ResizeObserver(sync);this.size=watchSize;watchSize.observe(rail);
+  const io=new IntersectionObserver(entries=>{this.inView=entries[0].isIntersecting});this.ob=io;io.observe(this.parentElement);
+  const read=async()=>{
+   if(document.hidden)return;
+   try{
+    const r=await fetch('/api/caracas/gallery',{credentials:'omit',cache:'no-store'});if(!r.ok)return;
+    const data=await r.json();if(!this.isConnected||this.gen!==generation||!Number.isInteger(data.approved)||!Array.isArray(data.photos))return;
+    const heading=data.approved===0?'Aún no se han colocado afiches.':data.approved===1?'Ya se colocó 1 afiche.':'Ya se colocaron '+data.approved+' afiches.';
+    if(title.dataset.count!==String(data.approved)){title.textContent=heading;title.dataset.count=data.approved}
+    const photos=data.photos.filter(ids);
+    if(photos.join()!==signature){
+     signature=photos.join();
+     rail.replaceChildren(...photos.map(id=>{
+      const image=n('img');image.src='/api/caracas/gallery/'+id;image.width=160;image.height=120;
+      image.alt='Afiche colocado';image.loading='lazy';return image;
+     }));
+     rail.hidden=!photos.length;offset=0;dir=1;
+    }
+    this.hidden=false;sync();
+   }catch{/* The job card can still be used when its gallery is unavailable. */}
+  };
+  read();this.poll=setInterval(()=>{if(this.inView)read()},45000);
+  this.motion=setInterval(()=>{
+   if(!running||motion.matches||!this.inView||document.hidden||rail.scrollWidth<=rail.clientWidth)return;
+   const max=rail.scrollWidth-rail.clientWidth;
+   offset=Math.max(0,Math.min(max,offset+dir));rail.scrollLeft=offset;
+   if(offset===0||offset===max)dir*=-1;
+  },55);
  }
- disconnectedCallback(){this.ob?.disconnect();clearInterval(this.poll);clearInterval(this.motion)}
+ disconnectedCallback(){this.ob?.disconnect();this.size?.disconnect();clearInterval(this.poll);clearInterval(this.motion)}
 }
 customElements.define('poster-strip',PosterStrip)
