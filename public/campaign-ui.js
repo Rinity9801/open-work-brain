@@ -125,7 +125,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(published||complete){bill=null;clearTimeout(timer)}
   const used=d.myPlacementsUsed??(d.mine||[]).filter(r=>r.status!=='rejected').length;
   const about=card(),approved=Number(d.approved)||0,count=d.count;
-  about.append(n('p',d.requester||'Leo L.','kicker'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: '+count+' afiches.'),n('p',approved+' de '+count+' aprobadas','state'));
+  about.append(n('p',d.requester||'Leo L.','kicker'),n('p','La meta es pegar hasta 250 afiches en Venezuela antes de la 1:00 p. m., hora de Caracas. Máximo cinco por persona.'),n('p','Afiches financiados: '+d.fundedCount+'. Aprobados: '+approved+'.','state'));
   if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Los 50 cupos están ocupados.':d.seatsRemaining+' de 50 cupos disponibles para participantes.','state'));
   if(!ownerMode&&!venue&&(d.privateTestsRemaining>0||(!d.claimed&&published&&d.seatsRemaining!==0&&d.placementsRemaining!==0)||(d.venueOpen&&(!d.claimed||d.placementsRemaining===0||used>=5)))){
    const accept=btn('Aceptar trabajo',()=>safe(async()=>{
@@ -144,7 +144,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(d.placementsRemaining===0&&!complete)about.append(n('p','Por ahora no quedan afiches financiados disponibles.','notice'));
   about.append(campaignVideo());
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
-  about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?d.fundedCount+' de '+count+' afiches financiados.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
+  about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?'US$1 por afiche escrito a mano y aprobado. Afiches financiados por ahora: '+d.fundedCount+'.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
 
   if(ownerMode&&d.nostrReview&&!d.reviewer){
    const {connect}=await import('./vendor/primal/primal.js'),{renderQR}=await import('./market-qr.js')
@@ -161,7 +161,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(ownerMode&&d.nostrReview&&d.reviewer&&!owner){if(!d.reviews?.length)body.append(n('p','No hay afiches pendientes de revisión.'));about.append(link('Panel de afiches','#poster-dashboard'));reviews(body,d.reviews,true);body.append(btn('Actualizar estado',refresh));return}
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
   if(published)share(about);
-  const guide=card();guide.append(n('h2','Cómo participar'));const ol=n('ol');for(const t of ['Coloca un afiche por la libertad de los presos políticos en una pared. Puede estar en español o inglés.','Separa los afiches por al menos 50 metros.','Envía una foto de cada afiche en la pared. El teléfono comprueba la ubicación.'])ol.append(n('li',t));guide.append(ol);const original=link('Descargar ejemplo (opcional)','/afiche-libertad.jpg','action secondary');original.download='afiche-libertad.jpg';guide.append(original);body.append(guide);areaEditor(body,d);
+  const guide=card();guide.append(n('h2','Tarea 1 · Haz y pega un afiche'));const ol=n('ol');for(const t of ["Mira el video explicativo de Leo que aparece arriba.", "Haz un afiche sencillo, escrito a mano, con un mensaje que pida la libertad de los presos políticos.", "Pégalo en una pared que dé a la calle y donde tengas permiso para colocarlo. Deja al menos 50 metros entre afiches.", "En OpenWork, toca Aceptar trabajo. Cuando el teléfono te pida acceso a tu ubicación, toca Permitir. Toma una foto del afiche ya pegado y envíala para que OpenWork verifique dónde la tomaste.", "OpenWork revisará cada envío. Por cada afiche aprobado recibirás el equivalente a US$1 en bitcoin a través de Lightning, hasta US$5 por persona.", "Retira el pago desde Ganancias. Si usas Binance, puedes enviarlo allí con una factura de depósito de BTC por Lightning generada en tu cuenta."])ol.append(n('li',t));guide.append(ol);const original=link('Descargar ejemplo (opcional)','/afiche-libertad.jpg','action secondary');original.download='afiche-libertad.jpg';guide.append(original);body.append(guide);areaEditor(body,d);
   if(d.owner)about.prepend(link('Requester dashboard','#poster-dashboard','action'));
   if(owner){reviews(body,d.reviews,true);if(d.state==='draft'&&!bill){const fund=card();fund.append(n('h2','Financiar la campaña y la demo'),n('p','Al continuar se solicita la misma factura única de US$60 que en el enlace privado de financiación. El trabajo se publica al confirmar el pago.'),fundingSplit(),btn('Preparar factura de US$60',()=>safe(makeInvoice),true));body.append(fund)}
    if(!bill&&d.state==='checkout'){const next=await api('caracas/sync',{});if(!visible()||g!==version)return;if(next.status==='funded'){body.append(n('p','Pago confirmado. Actualiza el estado para ver el trabajo publicado.','notice'),btn('Actualizar estado',refresh));return}bill=next}

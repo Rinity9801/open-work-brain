@@ -1,5 +1,24 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Swipe a job card, or use the buttons below.|Desliza una tarjeta o usa los botones de abajo.
+const pairs = `OpenWork prototype|Prototipo de OpenWork
+The goal is to put up 250 posters across Venezuela by 1:00 p.m. Caracas time. Up to five per person.|La meta es pegar hasta 250 afiches en Venezuela antes de la 1:00 p. m., hora de Caracas. Máximo cinco por persona.
+Task 1 · Make and put up a poster|Tarea 1 · Haz y pega un afiche
+Watch Leo’s video above.|Mira el video explicativo de Leo que aparece arriba.
+Make a simple handwritten poster calling for the release of political prisoners.|Haz un afiche sencillo, escrito a mano, con un mensaje que pida la libertad de los presos políticos.
+Put it on a street-facing wall where you have permission. Leave at least 50 metres between posters.|Pégalo en una pared que dé a la calle y donde tengas permiso para colocarlo. Deja al menos 50 metros entre afiches.
+In OpenWork, tap Accept job. When your phone asks for your location, tap Allow. Photograph the poster on the wall and submit the photo so OpenWork can verify the location.|En OpenWork, toca Aceptar trabajo. Cuando el teléfono te pida acceso a tu ubicación, toca Permitir. Toma una foto del afiche ya pegado y envíala para que OpenWork verifique dónde la tomaste.
+OpenWork reviews each submission. For each approved poster, you earn US$1 in bitcoin via Lightning, up to US$5 per person.|OpenWork revisará cada envío. Por cada afiche aprobado recibirás el equivalente a US$1 en bitcoin a través de Lightning, hasta US$5 por persona.
+Withdraw from Earnings. If you use Binance, you can send the bitcoin there using a BTC Lightning deposit invoice from your account.|Retira el pago desde Ganancias. Si usas Binance, puedes enviarlo allí con una factura de depósito de BTC por Lightning generada en tu cuenta.
+Funded posters: {n}. Approved: {n}.|Afiches financiados: {n}. Aprobados: {n}.
+US$1 per approved handwritten poster. Currently funded: {n}.|US$1 por afiche escrito a mano y aprobado. Afiches financiados por ahora: {n}.
+Task 2 · Record a video testimonial|Tarea 2 · Graba un video testimonial
+After you’ve received your payment, record a short video about what it was like to receive the job, complete it and get paid from your phone. Tell it in your own words.|Una vez que hayas cobrado, graba un video corto contando cómo fue recibir la tarea, completarla y cobrar desde tu teléfono. Cuéntalo con tus propias palabras.
+One video per person. Honest feedback earns the same US$1. We’ll ask your permission before featuring your video and identify it as a paid testimonial.|Un video por persona. Recibirás el mismo US$1 por una opinión sincera. Si queremos publicar tu video, primero te pediremos permiso y diremos que es un testimonio pagado.
+Leo L. · US$1 per approved video · 5 spots|Leo L. · US$1 por video aprobado · 5 cupos
+Record a video|Grabar un video
+Submit video|Enviar video
+Or choose an MP4 or MOV (up to 32 MiB)|O elige un MP4 o MOV (hasta 32 MiB)
+Five paid video spots. Tell us how you completed the job and got paid from your phone.|Cinco cupos para videos pagados. Cuenta cómo completaste la tarea y cobraste desde tu teléfono.
+Swipe a job card, or use the buttons below.|Desliza una tarjeta o usa los botones de abajo.
 ← Swipe to pass|← Desliza para pasar
 Swipe to view →|Desliza para ver →
 Swipe to accept →|Desliza para aceptar →
