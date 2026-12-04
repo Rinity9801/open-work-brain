@@ -23,7 +23,7 @@ export function validateDraft(x,fail){
  return {title:x.title.trim(),details:x.details.trim(),reward:x.reward,key:x.requestKey,link,file,poster:posterConfig(x.poster,file,link,fail)}
 }
 export async function market(req,env,c,paymentServices={}){
- const {id,body,json,fail}=c,db=env.DB, url=new URL(req.url),method=req.method
+ let {id}=c;const {body,json,fail}=c,db=env.DB, url=new URL(req.url),method=req.method
  const open=req.headers.get('x-ow-work-enabled')==='yes'
  const match=url.pathname.match(/^\/api\/market(?:\/([0-9a-f-]{36})(?:\/(checkout|sync|media|claim|submit|review|work|placement|proof)(?:\/([0-9a-f-]{36}))?)?)?$/)
  if(!match)fail(404,'Task not found.')
@@ -31,7 +31,8 @@ export async function market(req,env,c,paymentServices={}){
  if(proofId&&action!=='proof'||action==='proof'&&!proofId)fail(404,'Task not found.')
  if(!key&&method==='GET'){
   await expireMarketClaims(db)
-  const [list,mine,assigned]=await Promise.all([db.prepare("SELECT "+fields+" FROM market_tasks WHERE state='published' ORDER BY published DESC,id LIMIT 100").all(),id?db.prepare('SELECT '+fields+' FROM market_tasks WHERE owner=? ORDER BY created DESC LIMIT 50').bind(id).all():{results:[]},id?db.prepare("SELECT "+fields+" FROM market_tasks WHERE id IN (SELECT task FROM market_attempts WHERE worker=? AND state IN ('claimed','submitted','accepted')) ORDER BY created DESC LIMIT 100").bind(id).all():{results:[]}])
+  const plannerId=id&&c.requester?await c.requester():null
+  const [list,mine,assigned]=await Promise.all([db.prepare("SELECT "+fields+" FROM market_tasks WHERE state='published' ORDER BY published DESC,id LIMIT 100").all(),id?db.prepare('SELECT '+fields+' FROM market_tasks WHERE owner IN (?,?) ORDER BY created DESC LIMIT 50').bind(id,plannerId).all():{results:[]},id?db.prepare("SELECT "+fields+" FROM market_tasks WHERE id IN (SELECT task FROM market_attempts WHERE worker=? AND state IN ('claimed','submitted','accepted')) ORDER BY created DESC LIMIT 100").bind(id).all():{results:[]}])
   return json({paidOpen:open,tasks:list.results.map(project),mine:mine.results.map(project),assigned:assigned.results.map(project)})
  }
  if(method==='POST'&&!open)fail(503,'Paid work is not open in this browser yet.')
@@ -46,6 +47,10 @@ export async function market(req,env,c,paymentServices={}){
  }
  if(!key||!uuid.test(key))fail(404,'Task not found.')
  const row=await db.prepare('SELECT '+fields+',owner FROM market_tasks WHERE id=?').bind(key).first()
+ // Only planner-created jobs have this reserved owner prefix. Their requester
+ // authority follows the verified Nostr key. All ordinary jobs and worker
+ // claims retain their existing browser session checks.
+ if(row?.owner.startsWith('planner:')&&c.requester&&await c.requester()===row.owner){id=row.owner;c={...c,id}}
  if(!row||(row.state==='draft'&&row.owner!==id))fail(404,'Task not found.')
  if(!action&&method==='GET')return json({task:project(row)})
  if(action==='proof')return proof(req,db,c,key,proofId)

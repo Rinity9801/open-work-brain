@@ -11,7 +11,8 @@
     "test": "node --test test/*.test.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "deploy:pilot": "mkdir -p front/dist && cp front/entry.js front/dist/_worker.js && cd front && wrangler pages deploy dist --project-name open-work-brain --branch main"
+    "deploy:pilot": "mkdir -p front/dist && cp front/entry.js front/dist/_worker.js && cd front && wrangler pages deploy dist --project-name open-work-brain --branch main",
+    "dev:planner": "node ops/dev-planner.mjs"
   },
   "devDependencies": {
     "wrangler": "4.133.0"

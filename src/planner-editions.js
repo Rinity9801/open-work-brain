@@ -1,0 +1,12 @@
+// Public catalogue facts and original page notes. PDF text and cover bytes stay in the private local database.
+const note=(page,en,es)=>({page,printed:String(page),en,es})
+export const shelfEditions=[
+ { id:'wlc-after-liberation-en',title:'After Liberation',language:'en',author:'World Liberty Congress',pages:138,sha256:'0eca3cfbe78ee4db5b9f8f20cd3e5dccfd63b17ef50864f10e5b86bb03740c39',
+ sourceUrl:'https://worldlibertycongress.org/handbook/',pdfUrl:'https://worldlibertycongress.org/wp-content/uploads/2025/11/AfterLiberation_2025_1.pdf',
+ description:{en:'A practical handbook on support and reintegration after release.',es:'Guía de apoyo y reintegración después de la liberación.'},
+ sources:[note(119,'Verify public resource listings before sharing them. Availability of support can change.','Comprueba los recursos en sus sitios oficiales. La disponibilidad de apoyo puede cambiar.'),note(120,'Distinguish the roles of public bodies and aid organizations when explaining available support.','Distingue las funciones de las instituciones públicas y de las entidades de apoyo.'),note(137,'Consider schooling, care and family needs in an ongoing support plan.','Incluye la educación, los cuidados y las necesidades familiares en la planificación del apoyo.')]},
+ {id:'hrf-bitcoin-nonprofits-en',title:'Bitcoin for Nonprofits',language:'en',author:'Human Rights Foundation',pages:68,sha256:'8eb4e0bc44ba0522773b073d9aed16e887ba6ba5c468446a736326569f22c29c',
+ sourceUrl:'https://hrf.org/wp-content/uploads/2026/05/BFN-Guide-Hyperlinked.pdf',pdfUrl:'https://hrf.org/wp-content/uploads/2026/05/BFN-Guide-Hyperlinked.pdf',
+ description:{en:'Bitcoin education and organizational practices for civil society groups.',es:'Formación sobre bitcoin y prácticas de organización para grupos de la sociedad civil.'},
+ sources:[note(25,'Help readers distinguish arrangements by who controls the wallet keys. A comparison can use public documentation.','Explica quién controla las claves en cada modalidad de custodia. Usa documentación pública para hacer la comparación.'),note(59,'Plan a small learning exercise before proposing an operational change.','Planifica un ejercicio de aprendizaje antes de proponer un cambio operativo.'),note(62,'Locate educational resources for beginners and check that they fit the organization’s training needs.','Verifica que los recursos para principiantes se ajusten a las necesidades de formación de la organización.')]},
+]

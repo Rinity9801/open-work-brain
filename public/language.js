@@ -519,6 +519,11 @@ Freedom to earn. Browse local jobs on OpenWork, from putting up a poster to phot
 Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
 OpenWork · Freedom to earn.|OpenWork · Libertad para ganar dinero.
 OpenWork home|Inicio de OpenWork
+Add|Añadir
+Add a Task|Añadir una tarea
+Plan a Campaign|Planificar una campaña
+Plan a campaign from a guide|Planificar con una guía
+Describe the goal and review the proposed work and rewards.|Describe el objetivo y revisa las tareas y recompensas propuestas.
 Post a Task|Publicar tarea
 More ways to work|Más formas de trabajar
 Task map|Mapa de tareas

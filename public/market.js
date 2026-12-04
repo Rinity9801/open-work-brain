@@ -60,6 +60,7 @@ function post(g,kind){for(const x of Object.keys(drafts))if(!Object.hasOwn(KINDS
 function postPick(g){
  head('What do you need done?','Pick a template or write your own. You pay only the workers, up front, with no fee. You review the work before its reward is released.');
  const list=el('div',undefined,'choices template-choices');
+ api('planner/availability').then(v=>{if(active(g)&&(v.enabled||v.signInRequired))list.prepend(choose('Plan a campaign from a guide','Describe the goal and review the proposed work and rewards.','/planner#brief'))}).catch(()=>{});
  const pick=(kind,primary=false)=>{
   const template=KINDS[kind];
   const link=choose(template.name,template.what,'#post/'+kind,primary);
@@ -142,6 +143,7 @@ async function checkout(id,g){
 async function taskDetail(id,g,fromBoard){head('Task','',fromBoard?'#home':'#tasks',fromBoard?'Jobs':'Openwork tasks');const panel=el('div',undefined,'stack');root.append(panel);panel.append(el('p','Loading task…','busy'));
  try{const [{task:t},w]=await Promise.all([api('market/'+id),api('market/'+id+'/work')]);if(!active(g))return;if(!t)throw Error('Task unavailable.');clear(panel);root.querySelector('h1').setAttribute('translate','no');root.querySelector('h1').textContent=t.title;document.title=t.title+' · OpenWork';const c=card();const r=el('div',undefined,'row');r.append(el('span',stateLabel(w.state||t.state),'state'),el('span',sats(t.reward)+' reward','reward'));c.append(r,original('p',t.details,'detail'));const media=mediaView(t);if(media&&!t.poster)c.append(media);panel.append(c);if(t.poster)panel.append(posterBrief(t));if(w.role==='requester'&&w.state!=='draft')panel.append(shareTask(t.id));if(t.poster&&(w.mine||w.role==='requester')&&(w.placements?.length||w.state==='claimed'||w.state==='submitted'))panel.append(proofList(t,w));
  const actionArea=card(),error=notice('',true);actionArea.classList.add('task-actions');panel.append(actionArea,error);let busy=false;
+ if(w.mine||w.role==='requester'){api('planner/work/'+id+'/files').then(data=>{if(!active(g)||!data.files?.length)return;const section=card();section.append(el('h2',document.documentElement.lang==='es'?'Materiales de trabajo':'Work materials'));for(const file of data.files)section.append(a(file.name,file.url,'small-link'));actionArea.before(section)}).catch(()=>{})}
  function act(label,route,getBody,secondary=false){const b=button(label,async()=>{if(busy)return;error.textContent='';busy=true;b.disabled=true;try{const payload=getBody();if(payload===null)return;await session();await api('market/'+id+'/'+route,payload);if(active(g))await render()}catch(e){if(active(g))error.textContent=errMsg(e)}finally{busy=false;b.disabled=false}},secondary);return b}
  if(w.role==='requester'){
    if(w.state==='draft'){actionArea.append(el('h2','Awaiting prepayment'),el('p','Your task is private until payment is confirmed.','hint'),actionLink('Open checkout','#pay/'+id))}

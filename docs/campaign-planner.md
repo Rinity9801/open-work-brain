@@ -1,0 +1,28 @@
+# Campaign planner
+
+Open **+ → Plan a Campaign** or go to [the planner](https://brain.openwork.works/planner#brief). Sign in with Nostr. Choose a handbook edition and describe the outcome. Review suggested rewards, quantities, fees, prerequisites and the worker’s deliverable. You can revise the whole plan in a sentence, check the changes and accept them together. Individual tasks remain editable. The hosted shelf contains reviewed notes and page references for two WLC handbooks, one HRF guide and the OpenWork sample. The full PDFs and original publisher cover images stay in the local workspace. A private local import can additionally suggest page numbers from its full text index. If it helps, add the public city or country in the brief.
+
+## Run it privately
+
+After installing the repository’s pinned dependencies, run `npm run dev:planner` and open [the local planner](http://127.0.0.1:8788/planner). This starts a loopback-only Worker and creates a separate development database. It binds no live wallet. The starter guide is included. Set `LOCAL_MODEL=1` to use the installed local Ollama model at port 11434. If inference is unavailable, the planner labels its reviewed-template fallback.
+
+To index a handbook you can use privately, run the importer in `ops/planner/import-guide.py` (use `--help` for its supported editions, owner-scoped custom imports and verified page annotations). Keep generated SQL outside the repo and the static site directory. Supply the importer’s SQL paths to `npm run dev:planner -- /path/to/import.sql`. For the locally held 2023 Spanish WLC edition, explicitly set `PRIVATE_WLC=1`. For a new guide, a [local annotation helper](../ops/planner/ANNOTATIONS.md) can suggest bilingual page summaries for the operator to review before import. No handbook, uploaded material, private database or payment credentials belong in source control.
+
+## How stages work
+
+- Approving a plan saves it privately. Choosing **Prepare jobs** reserves the specified units and creates ordinary unpaid OpenWork marketplace drafts. Each completion has its own marketplace checkout. No planner operation pays an invoice.
+- The organizer sees the agreed unit rate, total planned reward and fee allowance. An unresolved dollar amount must be confirmed in sats. A fee allowance is a planning amount, not an exchange-rate quote or a wallet fee guarantee.
+- Existing work can be marked **supplied by the organizer**. It earns no worker reward and cannot replace work that was already reserved. Marketplace work counts toward the plan only after OpenWork accepts its real submission.
+- **Needs you** identifies missing approvals, missing worker materials, jobs awaiting prepayment, and submissions awaiting review. Work advances when an organizer next opens the campaign. There is no polling of individuals or external notification.
+- Materials are private unless the organizer explicitly shares a particular file with named tasks. A completed job can supply a curated output to its dependents. Raw proof and private notes never become a handoff file. A worker receives the approved download after claiming the relevant job.
+- Hosted campaigns belong to the organizer’s signed-in Nostr account. Sign in with the same key to return to a plan from another browser. The local preview uses its separate local session.
+
+## Hosted configuration
+
+Apply planner migrations 0037, 0041 and 0042 and set `PLANNER_ENABLED=1` and `PLANNER_GUIDE_CATALOG=1`. Leave `PLANNER_LOCAL` and `PLANNER_PRIVATE_GUIDES` off. The hosted app can use its Workers AI binding to help draft suggestions. Hosted inference receives a limited set of topic labels and reviewed source notes. Organizer attachments and raw PDF text are excluded. Guide-based suggestions remain available without hosted inference.
+
+Run `npm test` for domain and integration coverage, including authentic marketplace state transitions using simulated funding. The independent browser flow in `test/planner-browser.mjs` works against a loopback preview and never starts checkout.
+
+## The handbook shelf
+
+The private shelf uses the actual first page of each locally indexed publisher edition as its cover. Swipe the shelf or use the keyboard to choose a handbook. The OpenWork sample has original cover art. To add the two verified example editions, download [After Liberation](https://worldlibertycongress.org/handbook/) from World Liberty Congress and [Bitcoin for Nonprofits](https://hrf.org/wp-content/uploads/2026/05/BFN-Guide-Hyperlinked.pdf) from the Human Rights Foundation into a private directory. For each PDF, run `python3 ops/planner/import-shelf.py --pdf "$PDF" --output "$PRIVATE_DIR/edition.sql"` and apply the resulting SQL only to the local planner database. The importer pins the edition and includes its cover and page index. Run the original WLC importer first for the existing Spanish edition, then the shelf importer for its thumbnail. Nothing is requested from publishers when an organizer opens the shelf.

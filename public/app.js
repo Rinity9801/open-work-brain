@@ -49,19 +49,26 @@ function you(me,afterTier=()=>{}){
 }
 // Earnings: balance, withdrawal, payouts and work history, shown on You.
 function earnings(s,w,id){const c=box();c.id='earnings';c.append(node('span','EARNINGS','eyebrow'));c.append(node('h2',w.available+' sats available'),node('p',s.pending+' submissions awaiting review.'));for(const pay of w.payouts||[])c.append(node('p',pay.amount+' sats · '+pay.state));if(w.available>0){const part=w.withdrawable||w.available;if(part<w.available)c.append(node('p','Withdraw up to '+part+' sats at a time. The rest stays available.'));closeCamera=withdrawForm(c,part,async(invoice,amount)=>{await api('wallet/pay',{invoice,amount});if(epoch===id)await render('Earnings')},w.amountlessSupported===true)}if((w.payouts||[]).some(p=>p.state!=='paid'&&p.state!=='failed'))c.append(btn('Check payment status',async()=>{try{await api('wallet/reconcile',{});await render('Earnings')}catch(e){N.textContent=e.message}},'secondary'));if(s.history.length)c.append(node('h3','Recent work'));const more=node('details');more.append(node('summary','Earlier work ('+Math.max(0,s.history.length-3)+')'));for(const [i,x] of s.history.entries()){const why={outside:'Outside the task area',boundary:'Location overlaps the edge of the task area',poor_fix:'Location was too imprecise',capture_time:'Capture time could not be verified',photo_uncertain:'Photo needs a second look',repeat:'Possible repeat photo',location_only:'Location verified',venue_and_photo:'Venue and photo verified'}[x.reviewReason];const row=node('p');row.append(node('span',({'campaign:caracas-50-v1':'Poster campaign','tester:venue-ten':'Venue test','demo:venue-one-v1':'Venue demonstration','room:posters-25':'Venue posters','leo:impressions':'First impressions video'})[x.mission]||(x.mission.startsWith('posted:')?'Posted task':x.mission)),' · ',node('span',x.state),' · '+x.amount+' sats');if(why)row.append(' · ',node('span',why));(i<3?c:more).append(row)}if(s.history.length>3)c.append(more);if(!s.history.length)c.append(node('small','Your work history will appear here.'));return c}
+// Keep sign-in returns on a fixed set of planner views.
+function plannerReturn(){
+ if(location.hash!=='#signin')return null;
+ const from=new URLSearchParams(location.search).get('from');
+ return from==='planner-brief'?'/planner#brief':from==='planner'?'/planner':null;
+}
 async function render(t=tab){
  const toEarnings=t==='Earnings';if(toEarnings)t='You';
  closeCamera();const id=++epoch;tab=t;H.textContent=t;V.replaceChildren();N.textContent='';for(const b of $('nav').children)b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
  try{const auth=await account().catch(()=>({signedIn:false,taskMap:false}));if(epoch!==id)return;
  if(t==='Sign in with Nostr'||!auth.signedIn){
-  if(auth.signedIn){location.replace('#you');return}
+  if(auth.signedIn){location.replace(plannerReturn()||'#you');return}
   H.textContent='Sign in with Nostr';const c=box(),panel=node('div',undefined,'profile-signer'),message=node('p');message.setAttribute('role','status')
   const go=btn('Sign in with Nostr',start);async function start(){
    go.disabled=true;
    await signIn(panel,message,async()=>{
     if(epoch!==id)return;
     if(!(await account()).signedIn)throw Error('Sign-in failed.');
-    if(toEarnings)await render('Earnings');
+    if(plannerReturn())location.replace(plannerReturn());
+    else if(toEarnings)await render('Earnings');
     else if(location.hash==='#you')await render('You');
     else location.replace('#you');
    });

@@ -27,6 +27,8 @@
   "vars": {
     "WORLD_MAP_REVIEWER_NPUB": "npub1qqqqqq0u2gj96tdfvqymdqn739k4s0h9rzdwyegfmalv28j7a5ssh5ntu2",
     "CAMPAIGN_ENABLED": "0",
+    "PLANNER_ENABLED": "0",
+    "PLANNER_GUIDE_CATALOG": "1",
     "CARACAS_AUTO_APPROVE": "0",
     "LIVE_PAYMENTS": "off",
     "PLACE_CHECK": "location"

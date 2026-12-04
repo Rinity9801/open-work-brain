@@ -29,3 +29,5 @@ A tap on **Record a video** opens the native picker. OpenWork can tell when a fi
 ## Other versions
 
 The [Stadeum worker snapshot](https://github.com/islandbitcoin/openwork/tree/stadeum/open-work-worker) preserves an earlier phone app that relies on the Stadeum host. It has a separate history from the Cloudflare application.
+
+See the [campaign planner](campaign-planner.md) for organizer access, local development, guide sources and job preparation.

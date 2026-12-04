@@ -1,3 +1,4 @@
+import {planner} from './planner-api.js'
 import {testerFunding,privateVenue} from './private-venue.js'
 import {pruneImpressionUploads} from './impression-chunks.js'
 import {impressionEvent,pruneImpressionEvents} from './impression-tracking.js'
@@ -34,12 +35,22 @@ async function body(req,limit){
  const r=req.body?.getReader();if(!r)fail(400,'Missing body.');let chunks=[],n=0;while(true){const {done,value}=await r.read();if(done)break;n+=value.byteLength;if(n>limit){await r.cancel();fail(413,'Image too large.')}chunks.push(value)}
  const a=new Uint8Array(n);let pos=0;for(const c of chunks){a.set(c,pos);pos+=c.length}try{const v=JSON.parse(new TextDecoder().decode(a));if(v&&typeof v==='object'&&!Array.isArray(v))return v}catch{}fail(400,'Invalid request.')
 }
+async function signedKey(env,id){
+ if(!id)return null
+ const now=Date.now(),person=await env.DB.prepare('SELECT pubkey FROM nostr_login WHERE worker=? AND until_ms>?').bind(id,now).first()
+ if(person?.pubkey)return person.pubkey
+ const reviewer=reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)
+ return reviewer&&await env.DB.prepare('SELECT pubkey FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,reviewer,now).first('pubkey')
+}
 async function identity(env,id){
- if(!id)return {signedIn:false,taskMap:false}
- const now=Date.now(),key=reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)
- const person=await env.DB.prepare('SELECT pubkey FROM nostr_login WHERE worker=? AND until_ms>?').bind(id,now).first()
- const prior=key&&await env.DB.prepare('SELECT 1 FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,key,now).first()
- return {signedIn:!!(person||prior),taskMap:!!(key&&(person?person.pubkey===key:prior))}
+ const key=await signedKey(env,id)
+ return {signedIn:!!key,taskMap:!!key&&key===reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)}
+}
+// An organizer is separate from a browser's ordinary worker/wallet. The same
+// verified key owns its planner drafts on another device and after a new login.
+async function plannerRequester(env,id){
+ const key=await signedKey(env,id)
+ return key?'planner:'+await hash('openwork:organizer:v1:'+key):null
 }
 function photo(s){if(typeof s!=='string'||s.length>420000||s.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(s))fail(400,'Invalid photo.');const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(b.length<16||b[0]!==255||b[1]!==216||b[2]!==255||b.at(-2)!==255||b.at(-1)!==217)fail(400,'Use a JPEG photo.');return b}
 export default {async scheduled(event,env,ctx){
@@ -57,6 +68,8 @@ export default {async scheduled(event,env,ctx){
  if(p==='/caracas-brief.mp4')return jobVideo(req,env.ASSETS);
  if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
  if(method==='POST'&&req.headers.get('origin')!==url.origin)fail(403,'Same-origin request required.');
+ if(env.PLANNER_LOCAL==='1'&&method==='POST'&&!p.startsWith('/api/planner/')&&p!=='/api/session')fail(403,'The private planner preview cannot start payments or publish work.');
+ if(p.startsWith('/api/planner/')){const id=await user(req,db);return await planner(req,env,{id,requester:()=>plannerRequester(env,id),body,json,fail})}
  if(p==='/api/review/fund-final-posters'&&method==='POST'){
   if(env.CAMPAIGN_ENABLED!=='1'||!env.REVIEW_TOKEN||req.headers.get('authorization')!=='Bearer '+env.REVIEW_TOKEN)fail(403,'Private operation.')
   return json(await finalPosterFunding(env,{create:true}))
@@ -79,7 +92,7 @@ export default {async scheduled(event,env,ctx){
  if(p.startsWith('/api/private-venue/'))return await privateVenue(req,env,{id:await user(req,db),json,fail,body,hash})
  if(p==='/api/impressions/events')return await impressionEvent(req,db,{body,fail})
  if(p==='/api/impressions'||p.startsWith('/api/impressions/'))return await impressions(req,env,{id:await user(req,db),json,fail,body,wait:ctx?.waitUntil?.bind(ctx)})
- if(p==='/api/market'||p.startsWith('/api/market/'))return await market(req,env,{id:await user(req,db),body,json,fail,hash});
+ if(p==='/api/market'||p.startsWith('/api/market/')){const id=await user(req,db);return await market(req,env,{id,requester:()=>plannerRequester(env,id),body,json,fail,hash})}
  if(p.startsWith('/api/place-review/')){if(env.PLACE_CHECK==='location')return json({error:'Photo review is disabled for this task.'},410);return await placeReview(req,env,{json,fail,body})}
  if(p==='/api/wallet/fund'||p==='/api/wallet/sync')return await funding(req,env,{json,fail});
  if(p.startsWith('/api/wallet/')){
@@ -104,7 +117,8 @@ export default {async scheduled(event,env,ctx){
  }
  if(p==='/api/session'&&method==='POST'){
   if(await user(req,db))return json({ok:true});
-  const t=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');await db.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').bind(crypto.randomUUID(),await hash(t),Date.now()).run();return json({ok:true},201,{'set-cookie':'ow_session='+t+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000'})
+  const t=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');await db.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,?)').bind(crypto.randomUUID(),await hash(t),Date.now()).run();const loopbackPreview=env.PLANNER_LOCAL==='1'&&url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname);
+  return json({ok:true},201,{'set-cookie':'ow_session='+t+'; HttpOnly; '+(loopbackPreview?'':'Secure; ')+'SameSite=Strict; Path=/; Max-Age=2592000'})
  }
  if(p==='/api/nostr/status'&&method==='GET')return json(await identity(env,await user(req,db)))
  if(['/api/nostr/challenge','/api/nostr/login'].includes(p)&&method==='POST'){
