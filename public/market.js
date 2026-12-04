@@ -339,6 +339,20 @@ const impressionLimit=96*1024*1024
 const impressionTypes='video/*,.mp4,.m4v,.mov,.webm,.3gp,.3gpp,.3g2,.3gp2,.3gpp2'
 const impressionStates=new Set(['pending','accepted','declined'])
 
+function newImpressionAttempt(){
+ try{
+  if(crypto.randomUUID)return crypto.randomUUID()
+  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128
+  const hex=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('')
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
+ }catch{return null}
+}
+// Best effort. No file details, account identifiers, or persistent browser identifiers.
+async function impressionEvent(attempt,event,reason){
+ if(!attempt)return
+ try{await fetch('/api/impressions/events',{method:'POST',credentials:'same-origin',mode:'same-origin',referrerPolicy:'origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({attempt,event,reason})})}catch{}
+}
+
 function impressionResult(panel,heading,d,focus=false){
  const state=impressionStates.has(d.mine)?d.mine:d.funded?'full':'unfunded'
  const [title,copy]={
@@ -362,7 +376,7 @@ function impressionUpload(panel,heading,g,d){
  panel.before(prompt,meta)
  const title=el('h2','Your video'),hint=el('p','MP4, MOV, WebM or 3GP · Up to 96 MiB','impression-note');title.tabIndex=-1
  const choices=el('div',undefined,'impression-choices');choices.id='impression-choices'
- const record=button('Record a video',()=>{tell('If your library opens, record in your Camera app, then choose the saved video here.');cam.click()}),choose=button('Choose a video',()=>pick.click(),true)
+ const record=button('Record a video',()=>{tell('If your library opens, record in your Camera app, then choose the saved video here.');openPicker(cam,'record_tapped')}),choose=button('Choose a video',()=>openPicker(pick,'choose_tapped'),true)
  record.classList.add('impression-record');choose.classList.add('impression-choose')
  const cam=el('input'),pick=el('input')
  for(const input of [cam,pick]){input.type='file';input.hidden=true;input.accept=impressionTypes}
@@ -380,7 +394,16 @@ function impressionUpload(panel,heading,g,d){
  const policy=el('div',undefined,'impression-policy')
  policy.append(el('p','One video per person. Honest feedback earns the same US$1.'),el('p','We’ll ask before publishing your video and label it as a paid testimonial.'))
  panel.append(title,hint,clip,actions,choices,status,meter,policy)
- let selected=null,url='',request=null,busy=false,disposed=false
+ let selected=null,selectedAttempt=null,retry=false,url='',request=null,busy=false,disposed=false
+ const pickerAttempts=new Map()
+ function openPicker(input,event){
+  if(busy||disposed)return
+  const attempt=newImpressionAttempt();pickerAttempts.set(input,attempt);impressionEvent(attempt,event)
+  input.click() // Keep the native camera/library in the original user gesture.
+ }
+ function pickerCancelled(e){
+  impressionEvent(pickerAttempts.get(e.target),'picker_cancelled');pickerAttempts.delete(e.target)
+ }
  function release(){preview.onerror=null;preview.removeAttribute('src');preview.load();if(url)URL.revokeObjectURL(url);url=''}
  function cleanup(){if(disposed)return;disposed=true;selected=null;if(request)request.abort();release()}
  stopPolling=cleanup
@@ -388,26 +411,31 @@ function impressionUpload(panel,heading,g,d){
  function outcome(result){cleanup();prompt.remove();meta.remove();impressionResult(panel,heading,result,true)}
  function fileChosen(e){
   const file=e.target.files?.[0];e.target.value=''
-  if(!file||busy)return
+  const attempt=pickerAttempts.get(e.target);pickerAttempts.delete(e.target)
+  if(!file||busy||disposed)return
+  impressionEvent(attempt,'video_selected')
   // Mobile pickers can omit the MIME type or give a generic type. Let the server check those bytes.
   const type=file.type.toLowerCase(),knownFormat=/\.(mp4|m4v|mov|webm|3gp|3gpp|3g2|3gp2|3gpp2)$/i.test(file.name)||/^video\/(mp4|x-m4v|quicktime|webm|3gpp2?)$/.test(type)
   const unsupported=!knownFormat&&/^(image|audio|video|text)\//.test(type)
-  const issue=!file.size?'This video is empty. Record or choose another one.':file.size>impressionLimit?'This video is over 96 MiB. Trim it on your phone or record a shorter clip.':unsupported?'Choose a video saved as MP4, MOV, WebM or 3GP.':null
-  if(issue){tell(issue,true);return}
-  release();selected=file;clip.hidden=actions.hidden=false;choices.hidden=true;hint.hidden=true;fallback.hidden=true;preview.hidden=false
+  const issue=!file.size?['empty_file','This video is empty. Record or choose another one.']:file.size>impressionLimit?['too_large','This video is over 96 MiB. Trim it on your phone or record a shorter clip.']:unsupported?['unsupported_format','Choose a video saved as MP4, MOV, WebM or 3GP.']:null
+  if(issue){impressionEvent(attempt,'validation_failed',issue[0]);tell(issue[1],true);return}
+  release();selected=file;selectedAttempt=attempt;retry=false;clip.hidden=actions.hidden=false;choices.hidden=true;hint.hidden=true;fallback.hidden=true;preview.hidden=false
   heading.textContent='Review your video';title.hidden=prompt.hidden=true;filename.textContent=file.name;change.setAttribute('aria-expanded','false');send.textContent='Submit video';tell('')
   preview.onerror=()=>{preview.hidden=true;fallback.hidden=false}
   url=URL.createObjectURL(file);preview.src=url;heading.focus()
  }
  pick.onchange=cam.onchange=fileChosen
- function upload(file){
+ pick.oncancel=cam.oncancel=pickerCancelled
+ function upload(file,attempt){
   return new Promise((resolve,reject)=>{
    const x=request=new XMLHttpRequest()
    x.open('POST','/api/impressions/submit');x.responseType='json';x.timeout=15*60*1000;x.setRequestHeader('X-OpenWork-Video-Bytes',String(file.size))
+   if(attempt)x.setRequestHeader('X-OpenWork-Attempt',attempt)
    x.upload.onprogress=e=>{if(disposed||!e.lengthComputable)return;const n=Math.min(100,Math.floor(100*e.loaded/e.total));bar.value=n;pct.textContent=n+'%'}
    x.upload.onload=()=>{if(!disposed){bar.value=100;pct.textContent='100%';tell('Confirming your submission…')}}
-   x.onload=()=>{if(x.status>=200&&x.status<300&&impressionStates.has(x.response?.mine))resolve(x.response);else reject(Object.assign(Error(),{status:x.status}))}
-   x.ontimeout=x.onerror=x.onabort=()=>reject(Error())
+   x.onload=()=>{const ok=x.status>=200&&x.status<300;if(ok&&impressionStates.has(x.response?.mine))resolve(x.response);else reject(Object.assign(Error(),{status:x.status,reason:ok?'invalid_response':'rejected'}))}
+   for(const [signal,reason] of [['ontimeout','timeout'],['onerror','network'],['onabort','aborted']])x[signal]=()=>reject(Object.assign(Error(),{reason}))
+   impressionEvent(attempt,'upload_started')
    x.send(file)
   })
  }
@@ -415,20 +443,25 @@ function impressionUpload(panel,heading,g,d){
   if(!selected||busy||disposed)return
   busy=true;choices.hidden=true;change.setAttribute('aria-expanded','false');send.disabled=change.disabled=pick.disabled=cam.disabled=record.disabled=choose.disabled=true
   meter.hidden=false;bar.removeAttribute('value');pct.textContent='';tell('Preparing upload…')
+  const attempt=retry?newImpressionAttempt():selectedAttempt
+  retry=true
   let attempted=false
   try{
    await session();if(disposed||!active(g))return
-   attempted=true;tell('Uploading your video…');const result=await upload(selected)
+   attempted=true;tell('Uploading your video…');const result=await upload(selected,attempt)
    if(!disposed&&active(g))outcome(result)
   }catch(e){
-   if(disposed||!active(g))return
+   const failure=attempted?e.reason||'network':'session'
+   if(disposed||!active(g)){if(attempted)impressionEvent(attempt,'upload_failed',failure);return}
    // If the reply was lost (or the spot was taken), check the contributor's own status before offering a retry.
    if(attempted&&![400,401,403,413,415].includes(e.status)){
     tell('Checking whether your video arrived…')
     const state=await api('impressions').catch(()=>null)
+    if(impressionStates.has(state?.mine)){if(!disposed&&active(g))outcome(state);return}
+    impressionEvent(attempt,'upload_failed',failure)
     if(disposed||!active(g))return
-    if(impressionStates.has(state?.mine)||(state?.funded===true&&state.remaining===0)||state?.funded===false){outcome(state);return}
-   }
+    if((state?.funded===true&&state.remaining===0)||state?.funded===false){outcome(state);return}
+   }else impressionEvent(attempt,'upload_failed',failure)
    tell(e.status===415?'Choose a video saved as MP4, MOV, WebM or 3GP.':e.status===413?'This video could not be accepted. Trim it on your phone or choose a smaller file.':attempted?'We couldn’t confirm your submission. Your video is still selected.':'Couldn’t start the upload. Your video is still selected.',true)
    if(e.status===413||e.status===415){actions.hidden=true;choices.hidden=false;hint.hidden=false}
    else send.textContent='Retry upload'

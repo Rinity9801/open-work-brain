@@ -20,6 +20,12 @@ The sample [Worker configuration](../wrangler.jsonc) contains a placeholder data
 
 Workers withdraw by scanning or pasting a Lightning invoice. A fixed-amount invoice can use part or all of the available balance. Amountless invoices depend on mint support. Use a fixed-amount invoice with Forge.
 
+## Testimonial activity
+
+Open [Jobs admin → Video testimonials](https://brain.openwork.works/#admin/first-impressions) with the authorized Nostr reviewer account. The activity panel counts attempts at each step over the past seven days. One attempt can reach several steps. The waiting count comes from private video submissions still pending review, regardless of age.
+
+A tap on **Record a video** opens the native picker. OpenWork can tell when a file comes back and when the server receives it. Some phones never tell the page why a picker closed, and an offline phone may be unable to report a failure. A gap between steps alone does not establish that an upload failed. Activity collection is separate from the paid job and cannot reserve a spot. The service limits diagnostic writes during bursts and removes attempt records after seven days. Confirmed receipts and the review queue come from the submission records.
+
 ## Other versions
 
 The [Stadeum worker snapshot](https://github.com/islandbitcoin/openwork/tree/stadeum/open-work-worker) preserves an earlier phone app that relies on the Stadeum host. It has a separate history from the Cloudflare application.

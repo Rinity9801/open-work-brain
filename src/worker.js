@@ -1,4 +1,5 @@
 import {testerFunding,privateVenue} from './private-venue.js'
+import {impressionEvent,pruneImpressionEvents} from './impression-tracking.js'
 import {impressions,syncImpressions} from './impressions.js'
 import {roomFunding} from './room.js'
 import {jobVideo} from './job-video.js'
@@ -41,6 +42,7 @@ async function identity(env,id){
 }
 function photo(s){if(typeof s!=='string'||s.length>420000||s.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(s))fail(400,'Invalid photo.');const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(b.length<16||b[0]!==255||b[1]!==216||b[2]!==255||b.at(-2)!==255||b.at(-1)!==217)fail(400,'Use a JPEG photo.');return b}
 export default {async scheduled(event,env,ctx){
+ if(new Date(event.scheduledTime).getUTCMinutes()===0)ctx.waitUntil(pruneImpressionEvents(env.DB).catch(()=>{}))
  ctx.waitUntil(syncMarketplace(env))
  if(env.CAMPAIGN_ENABLED==='1'){
   ctx.waitUntil(syncPosterGallery(env).catch(()=>console.warn('Poster gallery maintenance deferred.')))
@@ -73,7 +75,8 @@ export default {async scheduled(event,env,ctx){
   return await caracas(req,env,{id:await user(req,db),body,json,fail,hash,wait:ctx?.waitUntil?.bind(ctx)})
  }
  if(p.startsWith('/api/private-venue/'))return await privateVenue(req,env,{id:await user(req,db),json,fail,body,hash})
- if(p==='/api/impressions'||p.startsWith('/api/impressions/'))return await impressions(req,env,{id:await user(req,db),json,fail,body})
+ if(p==='/api/impressions/events')return await impressionEvent(req,db,{body,fail})
+ if(p==='/api/impressions'||p.startsWith('/api/impressions/'))return await impressions(req,env,{id:await user(req,db),json,fail,body,wait:ctx?.waitUntil?.bind(ctx)})
  if(p==='/api/market'||p.startsWith('/api/market/'))return await market(req,env,{id:await user(req,db),body,json,fail,hash});
  if(p.startsWith('/api/place-review/')){if(env.PLACE_CHECK==='location')return json({error:'Photo review is disabled for this task.'},410);return await placeReview(req,env,{json,fail,body})}
  if(p==='/api/wallet/fund'||p==='/api/wallet/sync')return await funding(req,env,{json,fail});

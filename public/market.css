@@ -346,6 +346,22 @@ poster-strip { display:block; min-width:0; padding-top:8px }
   .job-admin-counts { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
 
+.testimonial-tracking h3 { margin-top:1.15rem }
+.testimonial-tracking dl { margin-inline:0 }
+.testimonial-tracking dd { margin:0;font-weight:700;font-variant-numeric:tabular-nums }
+.tracking-queue,.tracking-reasons > div {
+  display:flex;align-items:baseline;justify-content:space-between;gap:.65rem;
+}
+.tracking-queue { margin-bottom:0;padding:.6rem .8rem;background:#edf3e6;border-radius:8px }
+.tracking-stages,.tracking-reasons { display:grid;column-gap:1.2rem;margin-bottom:0 }
+.tracking-stages > div,.tracking-reasons > div { border-bottom:1px solid var(--line);padding:.45rem 0 }
+.tracking-stages > div { display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;column-gap:.65rem }
+.testimonial-tracking .tracking-latest { grid-column:1 / -1;color:var(--muted);font-size:.8rem;font-weight:400 }
+.tracking-stage { display:block;font-size:.8rem;color:var(--muted) }
+@media(min-width:570px) {
+  .tracking-stages { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+
 /* The contributor has one task and one primary action at each step. */
 .impression-page { width:min(100%,33rem); margin:0 auto; padding-bottom:clamp(12px,3vh,30px) }
 .impression-page .back { margin-bottom:clamp(12px,2.8vh,25px) }

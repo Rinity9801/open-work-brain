@@ -53,6 +53,70 @@ function ledger(data) {
  return row;
 }
 
+// Browser activity and saved submissions have different sources. A picker tap cannot prove a recording.
+const trackingStages = [
+ ['record_tapped','Tapped “Record a video”'],['choose_tapped','Tapped “Choose a video”'],
+ ['picker_cancelled','Picker closed without a video'],['video_selected','Video selected'],
+ ['validation_failed','File check failed'],['upload_started','Upload started'],
+ ['upload_failed','Upload failed'],['received','Video received for review']
+];
+const failureReasons = {
+ empty_file:'The selected file was empty.',too_large:'The video exceeded 96 MiB.',
+ unsupported_format:'Unsupported video format.',session:'The upload session could not start.',
+ network:'The browser reported a connection error.',timeout:'The upload timed out.',
+ aborted:'The upload was interrupted.',invalid_response:'The browser could not confirm receipt.',
+ rejected:'The server did not accept the request.',reviewer:'The reviewer account cannot submit a video.',
+ availability:'The server could not check spot availability.',
+ no_spot:'No spot was available for this account.',file_size:'The server could not accept the file size.',
+ incomplete:'The upload was incomplete or its size changed.',storage:'The server could not store the video.',
+ save:'The server could not save the review entry.'
+};
+function trackingPanel(data) {
+ const panel = el('section',undefined,'card testimonial-tracking');
+ panel.setAttribute('aria-labelledby','testimonial-tracking-title');
+ const heading = el('h2','Testimonial activity');
+ heading.id = 'testimonial-tracking-title';
+ panel.append(heading);
+ if (!data) {
+  panel.append(el('p','Tracking is temporarily unavailable. Refresh the page to try again.','hint'));
+  return panel;
+ }
+ const {windowDays,counts,lastSeen,failures,pending} = data;
+ const queue = el('dl',undefined,'tracking-queue');
+ queue.append(el('dt','Videos awaiting review now'),el('dd',format.format(pending)));
+ panel.append(queue,el('p','Includes pending videos from any date.','hint'),
+  el('h3','Last '+windowDays+' days'),el('p','Each attempt counts once per step. The same attempt can appear in several steps.','hint'));
+ const list = el('dl',undefined,'tracking-stages');
+ for (const [key,label] of trackingStages) {
+  const row = el('div');
+  row.append(el('dt',label),el('dd',format.format(counts[key])));
+  if (counts[key]>0 && Number.isFinite(lastSeen?.[key])) {
+   const when = el('time');
+   when.dateTime = new Date(lastSeen[key]).toISOString();
+   when.setAttribute('data-local-minute','');
+   const latest = el('dd',undefined,'tracking-latest');latest.append(when);row.append(latest);
+  }
+  list.append(row);
+ }
+ panel.append(el('p','Times show the latest activity at each step in your time zone.','hint'),list,
+  el('p','Tapping Record requests the camera. OpenWork cannot tell whether the phone started recording.','hint'),
+  el('p','Attempt counts include only activity reported since tracking began. Videos received are counted from saved submissions.','hint'),
+  el('h3','Reported failures'));
+ if (failures.length) {
+  const reasons = el('dl',undefined,'tracking-reasons');
+  for (const {stage,reason,count} of failures) {
+   const row = el('div'), label = el('dt');
+   label.append(el('span',stage==='validation_failed'?'File check':'Upload','tracking-stage'),
+    el('span',Object.hasOwn(failureReasons,reason)?failureReasons[reason]:'Reason unavailable.'));
+   row.append(label,el('dd',format.format(count)));reasons.append(row);
+  }
+  panel.append(reasons);
+ } else {
+  panel.append(el('p','No failures were reported in this period.','hint'));
+ }
+ return panel;
+}
+
 function cardForJob(job) {
  const row = el('article',undefined,'job-admin-row');
  const info = el('div'), kind = el('p',kinds[job.kind],'state');
@@ -91,7 +155,7 @@ export async function showJobAdmin(root, id, {api,active}) {
    if (!active()) return;
    notice.textContent = '';
    body.replaceChildren();
-   if (id) describe(data.job);
+   if (id) describe(data.job,data.testimonialTracking);
    else overview(data);
    focus && body.querySelector(focus)?.focus();
   } catch (error) {
@@ -122,7 +186,7 @@ export async function showJobAdmin(root, id, {api,active}) {
   }
  }
 
- function overview({summary,jobs,pageSize}) {
+ function overview({summary,jobs,pageSize,testimonialTracking}) {
   const totals = el('div',undefined,'campaign-stats jobs-overview');
   totals.append(
    metric('Open jobs',summary.open),metric('Jobs in progress',summary.inProgress),
@@ -138,7 +202,7 @@ export async function showJobAdmin(root, id, {api,active}) {
   select.onchange = () => {filter = select.value;page = 1;select.disabled = true;void load('#job-admin-filter');};
   tools.append(label,select,button('Refresh',()=>load(),'action'));
   const pages = Math.ceil(summary.filteredCount / pageSize);
-  body.append(totals,ledger(summary),tools);
+  body.append(totals,ledger(summary),trackingPanel(testimonialTracking),tools);
   if (jobs.length) body.append(...jobs.map(cardForJob));
   else body.append(el('p','No jobs in this view.'));
   if (pages > 1) {
@@ -151,7 +215,7 @@ export async function showJobAdmin(root, id, {api,active}) {
   }
  }
 
- function describe(job) {
+ function describe(job,testimonialTracking) {
   const header = el('section',undefined,'card job-admin-detail');
   const row = el('div',undefined,'row');
   row.append(el('p',kinds[job.kind],'state'),el('span',states[job.state],'job-admin-stage'));
@@ -165,6 +229,7 @@ export async function showJobAdmin(root, id, {api,active}) {
   actions.append(link('View job',jobLink(job),'action'));
   if (job.kind === 'campaign') actions.append(link('Campaign reviewer dashboard','#poster-dashboard'));
   body.append(back(),header,counts,ledger(job),actions);
+  if (job.kind === 'testimonials') body.append(trackingPanel(testimonialTracking));
  }
 
  await load();

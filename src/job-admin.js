@@ -1,3 +1,4 @@
+import {testimonialTracking} from './impression-tracking.js';
 import {fundingState} from './campaign-pay.js';
 import {rewardSettlements} from './reward-settlements.js';
 
@@ -89,9 +90,9 @@ export async function jobAdmin(env, params, fail) {
  if (id !== null) {
   const job = await db.prepare(catalog + 'SELECT * FROM report WHERE id=?').bind(...common,id).first();
   if (!job) fail(404,'Job unavailable.');
-  return {job};
+  return id==='first-impressions'?{job,testimonialTracking:await testimonialTracking(db)}:{job};
  }
- const [metrics, list] = await db.batch([
+ const [[metrics, list], tracking] = await Promise.all([db.batch([
   db.prepare(catalog + `SELECT COUNT(*) AS jobs,COALESCE(SUM(state='open'),0) AS open,
    COALESCE(SUM(state='in_progress'),0) AS inProgress,COALESCE(SUM(state='completed'),0) AS completed,
    (SELECT COUNT(*) FROM market_tasks WHERE state='draft') AS drafts,
@@ -101,6 +102,6 @@ export async function jobAdmin(env, params, fail) {
    COALESCE(SUM(?='all' OR state=?),0) AS filteredCount FROM report`).bind(...common,filter,filter),
   db.prepare(catalog + `SELECT * FROM report WHERE ?='all' OR state=?
    ORDER BY date DESC,id LIMIT ? OFFSET ?`).bind(...common,filter,filter,pageSize,(page-1)*pageSize)
- ]);
- return {summary:metrics.results[0],jobs:list.results,filter,page,pageSize};
+ ]),testimonialTracking(db)]);
+ return {summary:metrics.results[0],jobs:list.results,filter,page,pageSize,testimonialTracking:tracking};
 }

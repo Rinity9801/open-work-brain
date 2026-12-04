@@ -14,12 +14,13 @@ export async function storeVideo(req,bucket,key,fail){
  if(!reader)fail(400,'Choose a video.')
  const invalid=()=>fail(415,'Choose an MP4, MOV, WebM or 3GP file with a video track.')
  const sizeError=()=>fail(400,'The upload was incomplete. Try again.')
+ const read=()=>reader.read().catch(sizeError)
  const stop=()=>reader.cancel().catch(()=>{})
  const first=[],prefix=new Uint8Array(32)
  let used=0,total=0
  try{
   while(used<prefix.length){
-   const {done,value}=await reader.read()
+   const {done,value}=await read()
    if(done)sizeError()
    if(!value.length)continue
    if(value.length>n-total)sizeError()
@@ -35,13 +36,13 @@ export async function storeVideo(req,bucket,key,fail){
    async pull(controller){
     let chunk
     if(next<first.length){chunk=first[next];first[next++]=null}
-    else{const part=await reader.read();if(part.done)sizeError();chunk=part.value}
+    else{const part=await read();if(part.done)sizeError();chunk=part.value}
     pos+=chunk.byteLength
     if(pos>n)sizeError()
     try{inspector.push(chunk)}catch{invalid()}
     // Validate before releasing the last bytes to storage or recording a spot.
     if(pos===n){
-     if(!(await reader.read()).done)sizeError()
+     if(!(await read()).done)sizeError()
      let result
      try{result=inspector.finish()}catch{invalid()}
      if(result!==mime)invalid()

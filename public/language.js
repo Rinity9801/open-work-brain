@@ -304,6 +304,44 @@ All jobs|Todos los trabajos
 Marketplace job|Trabajo del mercado
 Poster job|Trabajo de afiches
 Video testimonials|Testimonios en video
+Testimonial activity|Actividad de los testimonios
+Tracking is temporarily unavailable. Refresh the page to try again.|El seguimiento no está disponible por el momento. Actualiza la página para volver a intentarlo.
+Videos awaiting review now|Videos pendientes de revisión ahora
+Includes pending videos from any date.|Incluye videos pendientes de cualquier fecha.
+Last {n} days|Últimos {n} días
+Each attempt counts once per step. The same attempt can appear in several steps.|Cada intento se cuenta una vez por paso. Un mismo intento puede aparecer en varios pasos.
+Tapped “Record a video”|Tocaron «Grabar un video»
+Tapped “Choose a video”|Tocaron «Elegir un video»
+Picker closed without a video|Se cerró el selector sin elegir un video
+Video selected|Video seleccionado
+File check failed|Falló la verificación del archivo
+Upload started|Carga iniciada
+Upload failed|Falló la carga
+Video received for review|Video recibido para revisión
+Tapping Record requests the camera. OpenWork cannot tell whether the phone started recording.|Al tocar Grabar se solicita la cámara. OpenWork no puede saber si el teléfono empezó a grabar.
+Attempt counts include only activity reported since tracking began. Videos received are counted from saved submissions.|El recuento de intentos incluye solo la actividad reportada desde que comenzó el seguimiento. Los videos recibidos se cuentan a partir de los envíos guardados.
+Times show the latest activity at each step in your time zone.|Las horas indican la actividad más reciente en cada paso, en tu zona horaria.
+Reported failures|Fallos reportados
+No failures were reported in this period.|No se reportaron fallos en este período.
+File check|Verificación del archivo
+Upload|Carga
+The selected file was empty.|El archivo seleccionado estaba vacío.
+The video exceeded 96 MiB.|El video superaba los 96 MiB.
+Unsupported video format.|Formato de video no compatible.
+The upload session could not start.|No se pudo iniciar la sesión de carga.
+The browser reported a connection error.|El navegador reportó un error de conexión.
+The upload timed out.|Se agotó el tiempo de carga.
+The upload was interrupted.|La carga se interrumpió.
+The browser could not confirm receipt.|El navegador no pudo confirmar la recepción.
+The server did not accept the request.|El servidor no aceptó la solicitud.
+The reviewer account cannot submit a video.|La cuenta del revisor no puede enviar videos.
+The server could not check spot availability.|El servidor no pudo comprobar si había cupos disponibles.
+No spot was available for this account.|No había cupos disponibles para esta cuenta.
+The server could not accept the file size.|El servidor no pudo aceptar el tamaño del archivo.
+The upload was incomplete or its size changed.|La carga quedó incompleta o cambió el tamaño del archivo.
+The server could not store the video.|El servidor no pudo guardar el video.
+The server could not save the review entry.|El servidor no pudo registrar el video para revisión.
+Reason unavailable.|Motivo desconocido.
 Prepaid rewards|Recompensas prepagadas
 Funded rewards|Recompensas financiadas
 Participants|Participantes
@@ -727,10 +765,17 @@ export function setupLanguage(){
  }
  let lang=savedLanguage()||browserLang
  const skip='[translate="no"],script,style,textarea,code,pre,svg,canvas'
+ const clocks={}
  const attrs=['aria-label','placeholder','alt','title']
  function visit(node){
   if(node.nodeType===3){if(node.parentElement&&!node.parentElement.closest(skip)){const next=translate(node.data,lang);if(next!==node.data)node.data=next}return}
   if(node.nodeType!==1||node.closest(skip))return
+  if(node.tagName==='TIME'&&node.hasAttribute('data-local-minute')){
+   clocks[lang]??=new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
+   const text=clocks[lang].format(new Date(node.dateTime))
+   if(text!==node.textContent)node.textContent=text
+   return
+  }
   if(node.hasAttribute('lang')&&node!==b&&node.lang!==lang)node.lang=lang
   for(const key of attrs){if(node.hasAttribute(key)){const v=node.getAttribute(key),next=translate(v,lang);if(v!==next)node.setAttribute(key,next)}}
   for(const child of node.childNodes)visit(child)
