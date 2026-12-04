@@ -34,9 +34,15 @@ Open [Jobs admin → Video testimonials](https://brain.openwork.works/#admin/fir
 
 A tap on **Record a video** opens the native picker. OpenWork can tell when a file comes back and when the server receives it. Some phones never tell the page why a picker closed, and an offline phone may be unable to report a failure. A gap between steps alone does not establish that an upload failed. Activity collection is separate from the paid job and cannot reserve a spot. The service limits diagnostic writes during bursts and removes attempt records after seven days. Confirmed receipts and the review queue come from the submission records.
 
-## Completed poster map
+## Review the Venezuela poster campaign
 
-The Venezuela campaign reviewer signs in with Nostr and opens **You → Completed poster map**. The [direct map link](https://brain.openwork.works/#poster-map) returns to the map after sign-in. The assigned account is configured with `CARACAS_REVIEWER_NPUB`. It can read approximate locations of credited campaign posters and see which have been fully withdrawn. Nearby posters share a marker. Room rewards and work for other requesters are excluded. This access does not grant worldwide map access, Jobs admin access, or permission to approve submissions.
+Sign in with Primal or another Nostr signer, then open **You → Poster campaign dashboard**. The [reviewer link](https://brain.openwork.works/#poster-dashboard) also brings the assigned account back to the dashboard after sign-in. **Pending review** shows submissions that still need a decision or another check. **Completed photos** lists approved posters, including private submissions. A photo that has reached its retention limit remains in the history with an unavailable-photo notice.
+
+The same account can open [Completed poster map](https://brain.openwork.works/#poster-map). The map opens on Venezuela, groups nearby placements and distinguishes earnings credit from a completed Lightning withdrawal. The campaign reviewer is configured through `CARACAS_REVIEWER_NPUB`. Worldwide map and Jobs admin access are separately restricted.
+
+## Remove a posted task
+
+In [Jobs admin](https://brain.openwork.works/#admin), open a marketplace job, choose **Delete task**, then confirm the job title. Removal takes it off the public board and prevents new claims. Someone who already claimed it can still submit work for review. Funding, payment records, and submitted evidence are preserved. Removal sends no refund and triggers no payout. The control requires the admin’s personal Nostr sign-in. The built-in campaigns have separate funding and review flows.
 
 ## Other versions
 

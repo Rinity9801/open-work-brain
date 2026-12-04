@@ -2,7 +2,7 @@ import {account,signIn} from './account.js';
 
 const states = {
  open:'Open', in_progress:'In progress', in_review:'Awaiting review',
- completed:'Completed', awaiting_funding:'Awaiting funding'
+ completed:'Completed', removed:'Removed from board', awaiting_funding:'Awaiting funding'
 };
 const kinds = {
  marketplace:'Marketplace job', poster_job:'Poster job',
@@ -172,7 +172,7 @@ function trackingPanel(data) {
 
 function cardForJob(job) {
  const row=el('article',undefined,'rv-job'), info=el('div',undefined,'rv-job-meta'), type=el('span',kinds[job.kind],'rv-job-kind');
- type.prepend(typeIcon(job.kind));info.append(type,badge(job.state));
+ type.prepend(typeIcon(job.kind));info.append(type,badge(job.state));if(job.removed&&job.state!=='removed')info.append(badge('removed'));
  const heading=title(job,'h3'),open=link(job.title,'#admin/'+encodeURIComponent(job.id),'rv-job-title');
  if(heading.hasAttribute('translate'))open.setAttribute('translate','no');
  heading.replaceChildren(open);const edge=el('span',undefined,'rv-job-arrow');edge.append(icon('arrow'));open.append(edge);
@@ -268,9 +268,40 @@ export async function showJobAdmin(root,id,{api,active}) {
  }
  function describe(job,tracking){
   const header=el('section',undefined,'rv-detail-card'),type=el('span',kinds[job.kind],'rv-job-kind');type.prepend(typeIcon(job.kind));
-  const tags=el('div',undefined,'rv-job-meta');tags.append(type,badge(job.state));
-  const actions=el('div',undefined,'rv-actions');actions.append(withIcon(link('View job',jobLink(job),'rv-primary'),'arrow',true));
+  const tags=el('div',undefined,'rv-job-meta');tags.append(type,badge(job.state));if(job.removed&&job.state!=='removed')tags.append(badge('removed'));
+  const actions=el('div',undefined,'rv-actions');if(!job.removed)actions.append(withIcon(link('View job',jobLink(job),'rv-primary'),'arrow',true));
   if(job.kind==='campaign')actions.append(link('Campaign reviewer dashboard','#poster-dashboard','rv-quiet'));
+  if(job.canRemove===true&&!job.removed&&(job.kind==='marketplace'||job.kind==='poster_job')){
+   const initiate=button('Delete task',()=>{
+    const dialog=el('dialog',undefined,'rv-delete-dialog'),titleEl=blockTitle('h2','Delete this task?');
+    titleEl.id='rv-delete-heading';dialog.setAttribute('aria-labelledby',titleEl.id);
+    const taskTitle=title(job,'strong');
+    const info=el('p','This removes the listing and stops new claims. Anyone who already claimed it can finish. Prepaid funds stay reserved and payment records are kept.');
+    const error=el('p',undefined,'rv-notice');error.setAttribute('role','alert');
+    const controls=el('div',undefined,'rv-actions');
+    const cancel=button('Keep task',()=>dialog.close(),'rv-quiet');cancel.autofocus=true;
+    const confirm=button('Delete task',async()=>{
+     if(confirm.disabled)return;confirm.disabled=true;cancel.disabled=true;error.textContent='';
+     try{
+      await api('admin/jobs/remove',{job:job.id});
+      dialog.close();
+      if(active()){
+       await load('.rv-back');
+       if(active())notice.textContent='Task removed from the board.';
+      }
+     }catch(e){
+      if(!active())return;
+      error.textContent=e.status===401||e.status===403?e.message:'Could not delete the task. Try again.';
+      confirm.disabled=false;cancel.disabled=false;
+     }
+    },'rv-quiet rv-delete');
+    dialog.addEventListener('cancel',e=>{if(confirm.disabled)e.preventDefault();});
+    dialog.addEventListener('close',()=>{dialog.remove();if(initiate.isConnected)initiate.focus();},{once:true});
+    controls.append(cancel,confirm);dialog.append(titleEl,taskTitle,info,controls,error);
+    header.append(dialog);dialog.showModal();cancel.focus();
+   },'rv-quiet rv-delete');
+   actions.append(initiate);
+  }
   header.append(tags,title(job,'h2'),actions);
   const counts=el('section',undefined,'rv-detail-stats'),metrics=el('dl',undefined,'rv-detail-values');
   counts.append(blockTitle('h2','Submissions and rewards'));

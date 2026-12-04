@@ -3,10 +3,10 @@ import { requesterDeposit } from './market-pay.js'
 import { marketWork,expireMarketClaims } from './market-work.js'
 import {taskFileType,openAttachment,objectKey,discardAttachment,pruneAttachments,storageError} from './market-attachment.js'
 import {marketVideo,pruneMarketVideos} from './market-video.js'
-const fields='t.id,title,details,reward,state,created,published,link,coalesce(f.filename,t.filename) AS filename,coalesce(f.mime,t.mime) AS mime,f.size,poster'
-const fromTasks=' FROM market_tasks t LEFT JOIN market_task_files f ON f.task=t.id '
+const fields='t.id,title,details,reward,state,created,published,link,coalesce(f.filename,t.filename) AS filename,coalesce(f.mime,t.mime) AS mime,f.size,poster,(rm.task IS NOT NULL) AS removed'
+const fromTasks=' FROM market_tasks t LEFT JOIN market_task_files f ON f.task=t.id LEFT JOIN market_removals rm ON rm.task=t.id '
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const project=r=>({id:r.id,title:r.title,details:r.details,reward:r.reward,state:r.state,created:r.created,published:r.published,...(r.poster?{poster:JSON.parse(r.poster)}:{}),media:[
+const project=r=>({id:r.id,title:r.title,details:r.details,reward:r.reward,state:r.removed&&r.state==='published'?'removed':r.state,...(r.removed?{removed:true}:{}),created:r.created,published:r.published,...(r.poster?{poster:JSON.parse(r.poster)}:{}),media:[
  ...(r.filename?[{type:'file',name:r.filename,mime:r.mime,...(r.size?{size:r.size}:{}),url:'/api/market/'+r.id+'/media'}]:[]),
  ...(r.link?[{type:'link',name:'Supporting link',url:r.link}]:[])]})
 export function validateDraft(x,fail,streamFile=null){
@@ -42,7 +42,7 @@ export async function market(req,env,c,paymentServices={}){
  if(!key&&method==='GET'){
   await expireMarketClaims(db)
   const plannerId=id&&c.requester?await c.requester():null
-  const [list,mine,assigned]=await Promise.all([db.prepare("SELECT "+fields+fromTasks+"WHERE state='published' ORDER BY published DESC,id LIMIT 100").all(),id?db.prepare('SELECT '+fields+fromTasks+'WHERE owner IN (?,?) ORDER BY created DESC LIMIT 50').bind(id,plannerId).all():{results:[]},id?db.prepare("SELECT "+fields+fromTasks+"WHERE t.id IN (SELECT task FROM market_attempts WHERE worker=? AND state IN ('claimed','submitted','accepted')) ORDER BY created DESC LIMIT 100").bind(id).all():{results:[]}])
+  const [list,mine,assigned]=await Promise.all([db.prepare("SELECT "+fields+fromTasks+"WHERE state='published' AND rm.task IS NULL ORDER BY published DESC,id LIMIT 100").all(),id?db.prepare('SELECT '+fields+fromTasks+'WHERE owner IN (?,?) ORDER BY created DESC LIMIT 50').bind(id,plannerId).all():{results:[]},id?db.prepare("SELECT "+fields+fromTasks+"WHERE t.id IN (SELECT task FROM market_attempts WHERE worker=? AND state IN ('claimed','submitted','accepted')) ORDER BY created DESC LIMIT 100").bind(id).all():{results:[]}])
   return json({paidOpen:open,tasks:list.results.map(project),mine:mine.results.map(project),assigned:assigned.results.map(project)})
  }
  if(method==='POST'&&!open)fail(503,'Paid work is not open in this browser yet.')
@@ -81,6 +81,7 @@ export async function market(req,env,c,paymentServices={}){
  // claims retain their existing browser session checks.
  if(row?.owner.startsWith('planner:')&&c.requester&&await c.requester()===row.owner){id=row.owner;c={...c,id}}
  if(!row||(row.state==='draft'&&row.owner!==id))fail(404,'Task not found.')
+ if(row.removed&&row.owner!==id&&(!id||!await db.prepare("SELECT 1 FROM market_attempts WHERE task=? AND worker=? AND state IN ('claimed','submitted','accepted','rejected') LIMIT 1").bind(key,id).first()))fail(404,'Task not found.')
  if(!action&&method==='GET')return json({task:project(row)})
  if(action==='proof')return proof(req,db,c,key,proofId)
  if(action==='media'&&method==='GET'){

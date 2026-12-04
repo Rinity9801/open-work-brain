@@ -11,6 +11,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {schnorr} from '@noble/curves/secp256k1.js'
 import {bech32} from '@scure/base'
+import jpeg from 'jpeg-js'
 import worker from '../../src/worker.js'
 import {activateWalletLimit,campaignCheckout,campaignCredit} from '../../src/campaign-pay.js'
 import {Fake} from '../helpers/cashu.mjs'
@@ -39,9 +40,10 @@ async function fixture(){
  await campaignCheckout(env,{...options,create:true})
  mint.quotes.get('q1').state='PAID'
  assert.equal((await campaignCheckout(env,options)).status,'funded')
- const insert=d.prepare('INSERT INTO caracas_captures(id,worker,state,lat,lng,taken,uploaded,digest,ai_consent) VALUES(?,?,?,?,?,1,1,?,1)')
- for(const [id,who,lat,lng,state] of [['one','a',10.48123,-66.91123,'approved'],['two','b',8.12123,-63.54123,'approved'],['wait','a',10.23,-69.25,'review']]){
-  insert.run(id,who,state,lat,lng,id)
+ const sample=jpeg.encode({width:2,height:2,data:Buffer.alloc(16,100)}).data
+ const insert=d.prepare('INSERT INTO caracas_captures(id,worker,state,lat,lng,taken,uploaded,digest,ai_consent,jpeg) VALUES(?,?,?,?,?,1,1,?,1,?)')
+ for(const [id,who,lat,lng,state] of [['11111111-1111-4111-8111-111111111111','a',10.48123,-66.91123,'approved'],['22222222-2222-4222-8222-222222222222','b',8.12123,-63.54123,'approved'],['33333333-3333-4333-8333-333333333333','a',10.23,-69.25,'review']]){
+  insert.run(id,who,state,lat,lng,id,sample)
   if(state==='approved')campaignCredit(db,id).run()
  }
  // The test ledger requires reserved inputs for a settled reward, including a zero-fee one.
@@ -101,7 +103,7 @@ async function testRole(browser,engine,role,origin,{deep=false}={}){
   const page=await ctx.newPage();page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message))
   page.on('response',r=>{const p=new URL(r.url()).pathname;if(p.startsWith('/api/'))seen.push({p,status:r.status(),response:r})})
   const link=page.locator('a[href="/#poster-map"]'),worldLink=page.locator('.profile-links a[href="/dashboard"]'),jobs=page.locator('.profile-links a[href="/#admin"]')
-  const paid=page.locator('.poster-paid'),credited=page.locator('.poster-credited')
+  const atlas=page.locator('.campaign-atlas canvas#map')
   const profile=()=>page.goto(origin+'/league#you')
   const latestMap=()=>seen.filter(row=>row.p===endpoint).at(-1)
   const checkWidth=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page overflows the viewport')
@@ -109,10 +111,10 @@ async function testRole(browser,engine,role,origin,{deep=false}={}){
    if(process.env.MAP_SHOTS){await fs.mkdir(process.env.MAP_SHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.MAP_SHOTS,engine+'-'+name+'.png'),animations:'disabled'})}
   }
   const waitMap=async(s)=>{const response=page.waitForResponse(r=>new URL(r.url()).pathname===endpoint&&s.includes(r.status()));await page.goto(origin+mapUrl);await response}
-  if(deep){await waitMap([401]);assert.equal(await paid.count()+await credited.count(),0);await page.locator('main a[href*="#signin"]').click()}
+  if(deep){await waitMap([401]);assert.equal(await atlas.count(),0);await page.locator('main a[href*="#signin"]').click()}
   else{await profile();await page.getByRole('button',{name:/Nostr/i}).click()}
   await page.waitForURL(deep?'**/#poster-map':'**/league#you')
-  if(deep){await paid.waitFor();assert.equal(signatures.length,1);assert.equal(latestMap().status,200);assert.deepEqual(errors,[]);console.log(engine,role,'guest sign-in returns to map PASS');return}
+  if(deep){await atlas.waitFor();assert.equal(signatures.length,1);assert.equal(latestMap().status,200);assert.deepEqual(errors,[]);console.log(engine,role,'guest sign-in returns to map PASS');return}
   await page.locator('#earnings').waitFor()
   assert.equal(signatures.length,1,'normal profile sign-in must suffice')
   assert.equal(await worldLink.count(),role==='world'?1:0);assert.equal(await jobs.count(),role==='world'?1:0)
@@ -122,24 +124,37 @@ async function testRole(browser,engine,role,origin,{deep=false}={}){
    assert.equal(await link.innerText(),label)
    const rect=await link.boundingBox();assert(rect&&rect.y>=0&&rect.y+rect.height<=page.viewportSize().height&&rect.height>=44,'map link should be visible at a finger-friendly size')
    await checkWidth();await shot('leo-profile')
-   await link.click();await page.waitForURL('**/#poster-map');await paid.waitFor();await credited.waitFor()
-   assert.equal(await paid.count(),1);assert.equal(await credited.count(),1)
+   await link.click();await page.waitForURL('**/#poster-map');await atlas.waitFor()
+   const totals=page.locator('.campaign-atlas #totals dd')
+   await totals.first().waitFor();assert.deepEqual((await totals.allTextContents()).slice(0,3),['2','1','1'])
+   const region=page.locator('.campaign-atlas [data-view="venezuela"]'),fit=page.locator('.campaign-atlas [data-view="tasks"]')
+   assert.equal(await region.getAttribute('aria-pressed'),'true');await fit.click();assert.equal(await fit.getAttribute('aria-pressed'),'true');await region.click()
+   assert.equal(await page.locator('.campaign-atlas [data-view="world"],.campaign-atlas #sample').count(),0)
    assert.deepEqual((await latestMap().response.json()).posters.map(p=>[p.lat,p.lng,p.status]).sort(),[[10.5,-66.9,'paid'],[8.1,-63.5,'credited']].sort())
    assert(!seen.some(r=>r.p==='/api/task-map'||r.p==='/api/admin/jobs'||r.p==='/api/caracas/dashboard'))
    assert.equal(signatures.length,1,'opening the map must not prompt again')
-   const bounds=await page.locator('.poster-map').boundingBox();assert(bounds&&bounds.width>250&&bounds.height>200)
+   const bounds=await atlas.boundingBox();assert(bounds&&bounds.width>250&&bounds.height>200)
    await checkWidth();await shot('leo-map')
    await page.locator('main a[href="/league#you"]').click();await link.waitFor()
    await page.locator('#language-switch').click()
    assert.equal(await link.innerText(),profiles[engine==='webkit'?'chromium':'webkit'].label)
   }else if(role==='ordinary'){
    await waitMap([403]);await page.locator('main a').first().waitFor()
-   assert.equal(await paid.count()+await credited.count(),0);assert.equal('posters' in await latestMap().response.json(),false)
+   assert.equal(await atlas.count(),0);assert.equal('posters' in await latestMap().response.json(),false)
    await shot('ordinary-denied')
+   await page.goto(origin+'/dashboard');await page.waitForFunction(()=>document.querySelector('#status')?.textContent.match(/does not have access|no tiene acceso/i))
+   assert.equal(await page.locator('#totals dd').nth(1).innerText(),'0')
+   await page.locator('#sign').click();await page.waitForURL('**/league?from=task-map#signin')
+   await page.locator('main button').first().waitFor()
   }else{
    await worldLink.click();await page.locator('#sign[data-ready="1"]').waitFor();assert.equal(await page.locator('#totals dd').nth(1).innerText(),'3')
    await checkWidth()
    assert(seen.some(r=>r.p==='/api/task-map'&&r.status===200))
+   await page.route('**/api/task-map',r=>r.fulfill({status:503,json:{error:'Temporary outage'}}))
+   await page.locator('#sign').click();await page.locator('#sign[data-ready=retry]').waitFor()
+   assert.equal(await page.locator('#totals dd').nth(1).innerText(),'0')
+   await page.unroute('**/api/task-map');await page.locator('#sign').click();await page.locator('#sign[data-ready="1"]').waitFor()
+   assert.equal(await page.locator('#totals dd').nth(1).innerText(),'3')
    await waitMap([403]);assert.equal('posters' in await latestMap().response.json(),false)
   }
   assert.deepEqual(errors,[])
@@ -147,10 +162,80 @@ async function testRole(browser,engine,role,origin,{deep=false}={}){
  }finally{await ctx.close()}
 }
 
+// A bookmark saved before profile sign-in existed must work on a fresh phone
+// as well as a shared browser signed in to an unrelated account.
+async function testReviewerBookmark(browser,engine,origin){
+ const ctx=await browser.newContext({...pw.devices[profiles[engine].device],locale:profiles[engine].locale,ignoreHTTPSErrors:true})
+ let role='ordinary',calls=0
+ try{
+  await ctx.exposeBinding('fixtureSign',(_src,e)=>{calls++;return sign(e,keys[role])})
+  await ctx.addInitScript(()=>{window.nostr={signEvent:e=>window.fixtureSign(e)}})
+  const page=await ctx.newPage();page.setDefaultTimeout(6000)
+  await page.goto(origin+'/#leo-caracas')
+  await page.waitForURL('**/league?from=poster-dashboard#signin')
+  await page.waitForFunction(()=>document.querySelector('.profile-signer')?.nextElementSibling?.textContent?.length>0&&!document.querySelector('#view button')?.disabled)
+  assert.equal(calls,1);assert.equal((await (await ctx.request.get(origin+'/api/caracas/dashboard')).status()),403)
+  role='leo'
+  await page.getByRole('button',{name:/Nostr/i}).click()
+  await page.waitForURL('**/#poster-dashboard')
+  assert.equal((await ctx.request.get(origin+'/api/caracas/dashboard')).status(),200)
+  await page.goto(origin+'/#leo-caracas');await page.waitForURL('**/#poster-dashboard')
+  assert.equal(calls,2,'no extra signature for a returning reviewer')
+  await page.goto(origin+'/#leo-caracas/manage')
+  await page.locator('a[href="#poster-dashboard"]').waitFor()
+  console.log(engine,'old bookmark, wrong account retry and private sharing link PASS')
+ }finally{await ctx.close()}
+}
+
+// Exercise the actual browser return path after a phone switches to the signer. Only
+// the external Primal transport is substituted. The Worker verifies a real signature.
+async function testReviewerInbox(browser,engine,origin){
+ const ctx=await browser.newContext({...pw.devices[profiles[engine].device],locale:profiles[engine].locale,ignoreHTTPSErrors:true})
+ const errors=[],signed=[]
+ try{
+  await ctx.exposeBinding('fixtureSign',(_source,e)=>{signed.push(e);return sign(e,keys.leo)})
+  await ctx.route('**/*',async route=>{
+   const url=new URL(route.request().url())
+   if(url.origin!==origin){errors.push('Unexpected external request');return route.abort()}
+   if(url.pathname==='/vendor/primal/primal.js'){
+    return route.fulfill({contentType:'text/javascript',body:`export function connect(){return {uri:'nostrconnect://test?relay=wss%3A%2F%2Fexample.invalid',start:async()=>{await new Promise(resolve=>{window.releaseSigner=resolve});return {signEvent:e=>window.fixtureSign(e),close:async()=>{}}}}}`})
+   }
+   return route.continue()
+  })
+  const p=await ctx.newPage();p.setDefaultTimeout(8000);p.on('pageerror',e=>errors.push(e.message))
+  await p.goto(origin+'/#poster-dashboard')
+  await p.locator('main a[href*="from=poster-dashboard"]').click()
+  await p.locator('a[href^="primalconnect:"]').waitFor()
+  await p.waitForFunction(()=>!!window.releaseSigner)
+  await p.evaluate(()=>window.releaseSigner())
+  await p.waitForURL('**/#poster-dashboard')
+  const list=p.locator('.cr-photo-list'),pending=p.locator('.cr-photo-tabs [data-filter="pending"]'),completed=p.locator('.cr-photo-tabs [data-filter="approved"]')
+  await pending.waitFor();assert.equal(await pending.getAttribute('aria-pressed'),'true','pending submissions are the initial inbox')
+  async function validPhotos(n){
+   await p.waitForFunction(n=>document.querySelectorAll('.cr-photo-list img').length===n,n)
+   await list.locator('img').first().scrollIntoViewIfNeeded()
+   await p.waitForFunction(n=>document.querySelectorAll('.cr-photo-list img').length===n&&document.querySelector('.cr-photo-list img')?.naturalWidth>0,n)
+   for(const src of await list.locator('img').evaluateAll(els=>els.map(el=>el.src))){
+    const r=await ctx.request.get(src);assert.equal(r.status(),200);assert.match(r.headers()['cache-control'],/no-store/);assert.match(r.headers()['content-type'],/image\/jpeg/)
+   }
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  }
+  await validPhotos(1)
+  if(process.env.MAP_SHOTS)await p.screenshot({path:path.join(process.env.MAP_SHOTS,engine+'-leo-review-queue.png')})
+  await completed.click();await validPhotos(2)
+  if(process.env.MAP_SHOTS)await p.screenshot({path:path.join(process.env.MAP_SHOTS,engine+'-leo-completed-photos.png')})
+  await p.goto(origin+'/league#you')
+  await p.locator('.profile-links a[href="/#poster-dashboard"]').click()
+  await pending.waitFor()
+  assert.equal(signed.length,1);assert.deepEqual(errors,[])
+  console.log(engine,'reviewer signs once, sees pending and completed private photos, returns from You PASS')
+ }finally{await ctx.close()}
+}
+
 const {env,d}=await fixture(),server=await serve(env)
 try{
  for(const engine of (process.env.MAP_ENGINES||'webkit,chromium').split(',')){
   const browser=await pw[engine].launch({headless:true,executablePath:process.env[engine.toUpperCase()+'_BIN']})
-  try{for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true})}finally{await browser.close()}
+  try{for(const role of ['ordinary','world','leo'])await testRole(browser,engine,role,server.origin);await testRole(browser,engine,'leo',server.origin,{deep:true});await testReviewerInbox(browser,engine,server.origin);await testReviewerBookmark(browser,engine,server.origin)}finally{await browser.close()}
  }
 }finally{await server.close();d.close()}

@@ -1,6 +1,6 @@
 import {privateVenuePhoto} from './private-venue.js'
 import {publishPosterThumbnail} from './poster-gallery.js'
-import {reviewerKey,reviewerLogin} from './reviewer.js'
+import {reviewerLogin,signedKey,campaignReviewer} from './reviewer.js'
 import {roomWork,roomStatus,roomFunding} from './room.js'
 import {campaignDashboard} from './caracas-admin.js'
 import {demoFundingState,demoCheckout,demoCredit} from './demo-pay.js'
@@ -54,8 +54,8 @@ export async function caracas(req,env,c,svc={}){
  const db=env.DB,{id,fail,json,body,hash}=c,funds=svc.fundingState||fundingState,checkout=svc.checkout||campaignCheckout,credit=svc.credit||campaignCredit
  const [op='',pid]=new URL(req.url).pathname.slice('/api/caracas'.length).replace(/^\//,'').split('/'),post=req.method==='POST'
  const now=Date.now(),row=await job(db),owner=!!id&&row.owner===id,rule=JSON.parse(row.rule)
- const npub=env.CARACAS_REVIEWER_NPUB, key=reviewerKey(npub)
- const reviewer=npub?!!(id&&key&&await one(db,'SELECT 1 FROM reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?',id,key,now)):owner
+ const npub=env.CARACAS_REVIEWER_NPUB, activeKey=npub?await signedKey(env,id):null
+ const reviewer=npub?await campaignReviewer(env,id,activeKey):owner
  const member=id?await one(db,'SELECT joined FROM caracas_members WHERE worker=?',id):null
  const readfund=()=>funds(env)
  const capacity=f=>f.status==='funded'&&Number.isSafeInteger(f.totalSats)&&Number.isSafeInteger(f.unitSats)&&f.unitSats>0?Math.min(row.poster_goal,Math.floor(f.totalSats/f.unitSats)):0
@@ -87,7 +87,7 @@ export async function caracas(req,env,c,svc={}){
  }
  if(op==='room'&&req.method==='GET')return json(await roomStatus(db,id))
  if(op==='dashboard'&&req.method==='GET'){
-  if(!reviewer)fail(403,'Sign in as the campaign reviewer to open this dashboard.')
+  if(!reviewer)fail(npub&&!activeKey?401:403,'Sign in as the campaign reviewer to open this dashboard.')
   const f=await readfund()
   return json(await campaignDashboard(db,new URL(req.url).searchParams,{
    funded:capacity(f),goal:row.poster_goal,unitSats:f.unitSats,

@@ -4,6 +4,20 @@ const hex=b=>Array.from(b,n=>n.toString(16).padStart(2,'0')).join('')
 export function reviewerKey(npub){
  try{const {prefix,words}=bech32.decode(npub),bytes=bech32.fromWords(words);return prefix==='npub'&&bytes.length===32?hex(bytes):null}catch{return null}
 }
+export async function signedKey(env,id){
+ if(!id)return null
+ const now=Date.now(),person=await env.DB.prepare('SELECT pubkey FROM nostr_login WHERE worker=? AND until_ms>?').bind(id,now).first()
+ if(person?.pubkey)return person.pubkey
+ const reviewer=reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)
+ return reviewer&&await env.DB.prepare('SELECT pubkey FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,reviewer,now).first('pubkey')
+}
+// An active personal account takes precedence over a legacy campaign-only login.
+export async function campaignReviewer(env,id,activeKey){
+ const assigned=reviewerKey(env.CARACAS_REVIEWER_NPUB)
+ if(!id||!assigned)return false
+ if(activeKey)return activeKey===assigned
+ return !!await env.DB.prepare('SELECT 1 FROM reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,assigned,Date.now()).first()
+}
 export async function reviewerLogin({db,id,npub,scope,op,req,now,fail,body,json,hash}){
  const personal=scope==='personal';let key=reviewerKey(npub);if(!personal&&!key)fail(503,'Reviewer sign-in has not been configured.')
  const map=scope==='world',table=personal?'nostr_login':map?'map_reviewer_login':'reviewer_login'

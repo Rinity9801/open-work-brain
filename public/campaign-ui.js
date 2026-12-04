@@ -83,6 +83,8 @@ function verifyCombinedQuote(r,invoice=r.invoice){const total=r.invoiceSats??r.t
 function fundingSplit(r={}){const lines=n('ul',undefined,'funding-split');for(const [title,usd,sats] of [['50 colocaciones de Venezuela','US$50',r.campaignPrincipalSats],['Una colocación en la sede','US$1',r.demoPrincipalSats],['Reserva para comisiones','aprox. US$9',r.feePoolSats]])lines.append(n('li',title+' · '+usd+(integer(sats)?' · '+money(sats):'')));return lines}
 const money=v=>integer(v)?Number(v).toLocaleString('es')+' sats':'';
 export async function showCampaign(root,ownerMode,{api,session,active,onLeave,key}){
+ const manage=ownerMode&&key==='manage'
+ if(manage)key=null
  let venue=null,focusCamera=false,justSent=false,timer=null,camera=null,alive=true,busy=false,bill=null,version=0,editing=false;
  const visible=()=>alive&&active();function disposeCamera(){camera?.();camera=null}
  function leave(){alive=false;clearTimeout(timer);disposeCamera();document.removeEventListener('visibilitychange',visibility)}
@@ -193,17 +195,13 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
   about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?'US$1 por afiche aprobado. Afiches financiados por ahora: '+d.fundedCount+'.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(overview);
 
+  if(ownerMode&&d.nostrReview&&!owner&&!manage){
+   location.replace(d.reviewer?'/#poster-dashboard':'/league?from=poster-dashboard#signin');return
+  }
   if(ownerMode&&d.nostrReview&&!d.reviewer){
-   const {connect}=await import('./vendor/primal/primal.js'),{renderQR}=await import('./market-qr.js')
-   if(!visible()||g!==version)return
-   const {uri,start}=connect(),open=link('Abrir Primal y firmar',uri.replace(/^nostrconnect:/,'primalconnect:'),'action')
-   const panel=card(),qr=n('canvas'),hint=n('p','Aprueba la conexión y la firma en Primal. Luego vuelve a esta página.'),more=n('details'),copy=btn('Copiar enlace de conexión',async()=>{try{await navigator.clipboard.writeText(uri);hint.textContent='Enlace copiado.'}catch{const field=n('textarea');field.readOnly=true;field.value=uri;more.append(field);field.select()}})
-   let started=false
-   function listen(){if(started)return;started=true;void safe(async()=>{let remote,timeout;try{remote=await start();if(!visible())return;await session();const challenge=await api('caracas/reviewer-challenge',{});const event=await Promise.race([remote.signEvent(challenge),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Firma vencida.')),115000)})]);if(!visible())return;await api('caracas/reviewer-login',{event});await load()}catch(e){if(visible()){await load();alert.textContent=e.status===403?'This sign-in did not match the campaign reviewer or expired.':'No se completó la firma. Vuelve a abrir Primal.'}}finally{clearTimeout(timeout);if(remote)await remote.close()}})}
-   open.addEventListener('click',listen)
-   more.append(n('summary','¿No se abrió Primal?'),n('p','Abre esta página en Safari o Chrome. Desde una computadora también puedes escanear este QR con Primal.'),qr,copy)
-   more.addEventListener('toggle',()=>{if(more.open)listen()})
-   panel.append(n('p','Use the Nostr account assigned to this campaign.'),open,hint,more,link('Jobs admin','#admin','action secondary'));body.replaceChildren(panel);await renderQR(qr,uri);return
+   const panel=card()
+   panel.append(n('p','Use the Nostr account assigned to this campaign.'),link('Sign in with Nostr','/league?from=poster-dashboard#signin','action'))
+   body.replaceChildren(panel);return
   }
   if(ownerMode&&d.nostrReview&&d.reviewer&&!owner){if(!d.reviews?.length)body.append(n('p','No hay afiches pendientes de revisión.'));about.prepend(link('Completed poster map','#poster-map','action'),link('Abrir panel de la campaña','#poster-dashboard','action secondary'));reviews(body,d.reviews,true,d.autoApprove);body.append(btn('Actualizar estado',refresh));return}
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}

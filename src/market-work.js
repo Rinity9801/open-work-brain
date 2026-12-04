@@ -13,7 +13,7 @@ export async function expireMarketClaims(db, now=Date.now(), task=null){
  }
 }
 async function workView(db,c,task){
- const t=await db.prepare('SELECT owner,state,reward,poster FROM market_tasks WHERE id=?').bind(task).first()
+ const t=await db.prepare('SELECT owner,state,reward,poster,EXISTS(SELECT 1 FROM market_removals WHERE task=t.id) AS removed FROM market_tasks t WHERE id=?').bind(task).first()
  if(!t||(t.state==='draft'&&t.owner!==c.id))c.fail(404,'Task not found.')
  const owner=t.owner===c.id
  const q=owner
@@ -21,7 +21,7 @@ async function workView(db,c,task){
   :c.id?db.prepare("SELECT id,worker,state,expires,answer FROM market_attempts WHERE task=? AND worker=? ORDER BY created DESC,rowid DESC LIMIT 1").bind(task,c.id):null
  const a=q?await q.first():null
  const active=!!a&&['claimed','submitted','accepted'].includes(a.state)
- const v={role:owner?'requester':a?'worker':'visitor',state:t.state,mine:!!(a&&a.worker===c.id&&active),reward:t.reward}
+ const v={role:owner?'requester':a?'worker':'visitor',state:t.removed&&t.state==='published'?'removed':t.state,mine:!!(a&&a.worker===c.id&&active),reward:t.reward}
  if(t.poster){
   const rule=JSON.parse(t.poster);v.required=rule.count
   if(owner||v.mine)v.placements=a?await placements(db,a.id):[]

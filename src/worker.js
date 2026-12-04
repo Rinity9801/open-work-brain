@@ -13,9 +13,9 @@ import {locationResult,placeReview} from './place-review.js'
 import {forge} from './forge.js'
 import {funding} from './funding.js'
 import {league} from './league.js'
-import {reviewerKey,reviewerLogin} from './reviewer.js'
+import {reviewerKey,reviewerLogin,signedKey,campaignReviewer} from './reviewer.js'
 import {taskMap} from './task-map.js'
-import {jobAdmin} from './job-admin.js'
+import {jobAdmin,removeMarketJob} from './job-admin.js'
 const json=(o,status=200,headers={})=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const hash=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof x==='string'?new TextEncoder().encode(x):x)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -35,23 +35,10 @@ async function body(req,limit){
  const r=req.body?.getReader();if(!r)fail(400,'Missing body.');let chunks=[],n=0;while(true){const {done,value}=await r.read();if(done)break;n+=value.byteLength;if(n>limit){await r.cancel();fail(413,'Image too large.')}chunks.push(value)}
  const a=new Uint8Array(n);let pos=0;for(const c of chunks){a.set(c,pos);pos+=c.length}try{const v=JSON.parse(new TextDecoder().decode(a));if(v&&typeof v==='object'&&!Array.isArray(v))return v}catch{}fail(400,'Invalid request.')
 }
-async function signedKey(env,id){
- if(!id)return null
- const now=Date.now(),person=await env.DB.prepare('SELECT pubkey FROM nostr_login WHERE worker=? AND until_ms>?').bind(id,now).first()
- if(person?.pubkey)return person.pubkey
- const reviewer=reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)
- return reviewer&&await env.DB.prepare('SELECT pubkey FROM map_reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,reviewer,now).first('pubkey')
-}
 async function identity(env,id,includeCampaign=false){
  const key=await signedKey(env,id)
  const auth={signedIn:!!key,taskMap:!!key&&key===reviewerKey(env.WORLD_MAP_REVIEWER_NPUB)}
- if(includeCampaign){
-  // A campaign reviewer session may open this map only. The active account
-  // takes precedence if the person has switched accounts on a shared browser.
-  const assigned=env.CAMPAIGN_ENABLED==='1'&&reviewerKey(env.CARACAS_REVIEWER_NPUB)
-  auth.campaignMap=!!(assigned&&id&&(key?key===assigned:
-   await env.DB.prepare('SELECT 1 FROM reviewer_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(id,assigned,Date.now()).first()))
- }
+ if(includeCampaign)auth.campaignMap=env.CAMPAIGN_ENABLED==='1'&&await campaignReviewer(env,id,key)
  return auth
 }
 // An organizer is separate from a browser's ordinary worker/wallet. The same
@@ -86,12 +73,21 @@ export default {async scheduled(event,env,ctx){
   if(env.CAMPAIGN_ENABLED!=='1'||!env.REVIEW_TOKEN||req.headers.get('authorization')!=='Bearer '+env.REVIEW_TOKEN)fail(403,'Private operation.')
   try{return json(await activateWalletLimit(env))}catch(e){if(e.status)throw e;fail(503,'Activation failed: '+String(e.message).slice(0,180))}
  }
- if(p==='/api/admin/jobs'){
-  if(method!=='GET')fail(405,'Unsupported request.')
-  const auth=await identity(env,await user(req,db))
+ if(p==='/api/admin/jobs'||p==='/api/admin/jobs/remove'){
+  const removing=p==='/api/admin/jobs/remove'
+  if(method!==(removing?'POST':'GET'))fail(405,'Unsupported request.')
+  const admin=await user(req,db),auth=await identity(env,admin)
   if(!auth.signedIn)fail(401,'Sign in with Nostr to open the admin dashboard.')
   if(!auth.taskMap)fail(403,'This Nostr account does not have admin access.')
-  return json(await jobAdmin(env,url.searchParams,fail))
+  // Legacy sign-ins for viewing the map cannot authorize a destructive action.
+  const canRemove=(removing||url.searchParams.has('job'))&&!!await db.prepare('SELECT 1 FROM nostr_login WHERE worker=? AND pubkey=? AND until_ms>?').bind(admin,reviewerKey(env.WORLD_MAP_REVIEWER_NPUB),Date.now()).first()
+  if(removing){
+   if(!canRemove)fail(403,'Sign in with the admin Nostr account to delete a task.')
+   return json(await removeMarketJob(db,(await body(req,256))?.job,admin,fail))
+  }
+  const data=await jobAdmin(env,url.searchParams,fail)
+  if(data.job)data.job.canRemove=canRemove&&['marketplace','poster_job'].includes(data.job.kind)&&!data.job.removed
+  return json(data)
  }
  if(p==='/api/caracas/completed-map'){
   if(env.CAMPAIGN_ENABLED!=='1')fail(404,'Not open.')

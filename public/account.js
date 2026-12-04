@@ -3,7 +3,8 @@ export async function account(){
  const data=await r.json(),link=document.querySelector('[data-account]')
  if(link){
   const full=data.signedIn?'You':'Sign in with Nostr'
-  link.href=data.signedIn?'/league#you':'/league#signin'
+  const from=location.pathname==='/dashboard'?'?from=task-map':['#leo-caracas','#poster-dashboard'].includes(location.hash)?'?from=poster-dashboard':location.hash==='#poster-map'?'?from=poster-map':''
+  link.href=data.signedIn?'/league#you':'/league'+from+'#signin'
   link.setAttribute('aria-label',full)
   const long=link.querySelector('.account-full'),short=link.querySelector('.account-short')
   if(long&&short){long.textContent=full;short.textContent=data.signedIn?'You':'Sign in'}
@@ -18,8 +19,18 @@ export async function signIn(panel,status,done){
   status.textContent='Approve the request in your Nostr signer.'
   if(window.nostr?.signEvent){await authenticate(e=>window.nostr.signEvent(e));return}
   const {connect}=await import('./vendor/primal/primal.js'),{renderQR}=await import('./market-qr.js'),{uri,start}=connect()
-  const link=document.createElement('a'),qr=document.createElement('canvas');link.className='action';link.href=uri.replace(/^nostrconnect:/,'primalconnect:');link.textContent='Open Primal';panel.replaceChildren(link,qr);await renderQR(qr,uri)
+  const link=document.createElement('a'),qr=document.createElement('canvas')
+  link.className='action';link.href=uri.replace(/^nostrconnect:/,'primalconnect:');link.textContent='Open Primal'
+  // Listen before exposing either the QR or the deep link. Some phones suspend
+  // the browser as soon as the app opens. A QR render error must not cancel mobile sign-in.
+  const waiting=start()
+  panel.replaceChildren(link,qr)
+  void renderQR(qr,uri).catch(()=>qr.remove())
   status.textContent='Open Primal on this phone or scan the QR with Primal on another device.'
-  const remote=await start();try{await authenticate(e=>remote.signEvent(e))}finally{await remote.close()}
+  const remote=await waiting
+  let timeout
+  try{
+   await authenticate(e=>Promise.race([remote.signEvent(e),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Signature expired.')),115000)})]))
+  }finally{clearTimeout(timeout);await remote.close()}
  }catch{panel.replaceChildren();status.textContent='Sign-in failed or expired. Try again.'}
 }

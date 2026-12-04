@@ -18,9 +18,9 @@ test('the landing headline matches the app and both task buttons translate back 
   const html=readFileSync(new URL(file,import.meta.url),'utf8')
   const heading=html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].replace(/<[^>]+>/g,'').trim()
   assert.equal(heading,'Freedom to earn.')
-  assert.equal(translate(heading,'es'),'Libertad para ganar dinero.')
-  assert.equal(translate('Libertad para ganar dinero.','en'),heading)
-  assert.equal(translate('OpenWork · '+heading,'es'),'OpenWork · Libertad para ganar dinero.')
+  assert.equal(translate(heading,'es'),'Libertad para ganar')
+  assert.equal(translate('Libertad para ganar','en'),heading)
+  assert.equal(translate('OpenWork · '+heading,'es'),'OpenWork · Libertad para ganar')
  }
  for (const source of ['Source','Browse jobs','Post a task','Photograph the opening hours at a neighborhood shop.']) {
   const spanish=translate(source,'es')

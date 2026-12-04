@@ -1,5 +1,22 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Field atlas|Atlas de campo
+const pairs = `Map of completed posters in Venezuela. Drag or use arrow keys to move, scroll or + and − to zoom.|Mapa de afiches completados en Venezuela. Arrastra o usa las flechas para moverte y usa la rueda o los botones + y − para cambiar el zoom.
+Delete task|Eliminar tarea
+Sign in with the admin Nostr account to delete a task.|Inicia sesión con la cuenta Nostr de administración para eliminar una tarea.
+Delete this task?|¿Eliminar esta tarea?
+Keep task|Conservar tarea
+Removed from board|Retirada del tablero
+Task removed from the board.|Se retiró la tarea del tablero.
+This removes the listing and stops new claims. Anyone who already claimed it can finish. Prepaid funds stay reserved and payment records are kept.|La tarea dejará de aparecer en el tablero y nadie más podrá aceptarla. Quien ya la aceptó podrá terminarla. El dinero prepagado seguirá reservado y se conservará el historial de pagos.
+Could not delete the task. Try again.|No se pudo eliminar la tarea. Vuelve a intentarlo.
+Field atlas|Atlas de campo
+Mapped|En el mapa
+Without a location|Sin ubicación
+Locations are approximate. Some posters share a map area about 11 km across.|Las ubicaciones son aproximadas. Algunos afiches comparten una zona del mapa de unos 11 km.
+This account does not have access to the worldwide task map.|Esta cuenta no tiene acceso al mapa mundial de tareas.
+Sign in with the worldwide map reviewer account.|Inicia sesión con la cuenta de revisión del mapa mundial.
+Could not load completed work. Try again.|No se pudieron cargar las tareas completadas. Vuelve a intentarlo.
+Retry loading map|Volver a cargar el mapa
+Load real tasks|Cargar tareas reales
 Map preview|Vista previa
 Reviewer data|Datos de revisión
 Sample data|Datos de ejemplo
@@ -517,7 +534,7 @@ Put up a poster calling for the release of political prisoners · OpenWork|Coloc
 US$1 per response|US$1 por respuesta
 AI example|Ejemplo IA
 A woman holds up her phone to record a selfie video.|Una mujer sostiene su teléfono para grabarse en video.
-Freedom to earn.|Libertad para ganar dinero.
+Freedom to earn.|Libertad para ganar
 An open-source job marketplace|Trabajos locales · Código abierto
 Find paid work nearby, or post a job that needs someone on the ground.|Encuentra trabajo cerca de ti o publica una tarea que se haga en persona.
 Earn bitcoin over Lightning when your work is approved.|Cobra en bitcoin por Lightning cuando aprueben tu trabajo.
@@ -528,9 +545,9 @@ A person holds up a phone to photograph the opening hours posted in a shop windo
 Primary|Navegación principal
 Skip to content|Saltar al contenido
 Source|Código
-Freedom to earn. Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|Libertad para ganar dinero. En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
+Freedom to earn. Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|Libertad para ganar. En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
 Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
-OpenWork · Freedom to earn.|OpenWork · Libertad para ganar dinero.
+OpenWork · Freedom to earn.|OpenWork · Libertad para ganar
 OpenWork home|Inicio de OpenWork
 Add|Añadir
 Add a Task|Añadir una tarea
@@ -845,6 +862,23 @@ No fee: you pay only the worker, and the reward is released when you accept the 
 One worker puts up all {n} posters for the whole reward: about {n} sats a poster. No fee: you pay only the worker, and the reward is released when you accept the work.|Una sola persona coloca los {n} afiches por la recompensa completa: unos {n} sats por afiche. Sin comisión: pagas solo a la persona, y la recompensa se libera cuando aceptas el trabajo.
 Attach your video or paste a link to it.|Adjunta tu video o pega su enlace.
 Shorten the details: together with what the result must show, keep them under 4,000 characters.|Acorta los detalles: junto con lo que debe mostrar el resultado, no deben superar 4.000 caracteres.
+Pending review|Pendientes de revisión
+Completed photos|Fotos completadas
+Campaign photos|Fotos de la campaña
+Manage shared photos|Gestionar fotos compartidas
+Photos|Fotos
+No photos are waiting for review.|No hay fotos pendientes de revisión.
+No posters have been approved yet.|Todavía no se ha aprobado ningún afiche.
+Photo is no longer available.|La foto ya no está disponible.
+Open full-size poster photo|Abrir la foto del afiche en tamaño completo
+Reject this placement and remove its proof photo?|¿Rechazar esta colocación y eliminar la foto de comprobación?
+Approve this poster and credit its reward?|¿Aprobar este afiche y acreditar su recompensa?
+Confirm|Confirmar
+Verification updated.|Verificación actualizada.
+Placement rejected.|Colocación rechazada.
+Verification in progress. Refresh shortly.|La verificación está en curso. Actualiza en unos momentos.
+No verification attempts remain. You can request a new photo by rejecting this placement.|Se agotaron los intentos de verificación. Para solicitar otra foto, rechaza esta colocación.
+Sign in with another account|Iniciar sesión con otra cuenta
 Reviewer workspace|Espacio de revisión
 Last updated|Última actualización
 Reviewer access|Acceso de revisión

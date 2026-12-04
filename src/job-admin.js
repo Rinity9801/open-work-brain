@@ -3,10 +3,10 @@ import {fundingState} from './campaign-pay.js';
 import {rewardSettlements} from './reward-settlements.js';
 
 const jobId = /^(?:caracas-posters|first-impressions|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
-const statuses = ['all','open','in_progress','in_review','completed','awaiting_funding','needs_review'];
+const statuses = ['all','open','in_progress','in_review','completed','awaiting_funding','needs_review','removed'];
 const pageSize = 20;
 // Pending submissions span job states, including open campaigns and partially filled video jobs.
-const matches = "(?='all' OR state=? OR (?='needs_review' AND review>0))";
+const matches = "(?='all' OR state=? OR (?='needs_review' AND review>0) OR (?='removed' AND removed=1))";
 
 // Only published marketplace task titles enter the catalog. Drafts are counted separately.
 const catalog = `WITH
@@ -39,17 +39,18 @@ const catalog = `WITH
   SELECT t.id,t.title,'posted:'||t.id AS mission,
    CASE WHEN t.poster IS NULL THEN 'marketplace' ELSE 'poster_job' END AS kind,
    CASE t.state WHEN 'claimed' THEN 'in_progress' WHEN 'submitted' THEN 'in_review'
-    WHEN 'completed' THEN 'completed' ELSE 'open' END AS state,
+    WHEN 'completed' THEN 'completed' ELSE CASE WHEN rm.task IS NULL THEN 'open' ELSE 'removed' END END AS state,
+   (rm.task IS NOT NULL) AS removed,
    t.published AS date,d.amount AS fundedSats,1 AS fundedSlots,
    COALESCE(m.participants,0) AS participants,COALESCE(m.submitted,0) AS submitted,
    COALESCE(m.review,0) AS review,COALESCE(m.approved,0) AS approved,COALESCE(m.rejected,0) AS rejected
   FROM market_tasks t JOIN market_deposits d ON d.task=t.id AND d.state='funded'
-  LEFT JOIN marketplace m ON m.task=t.id WHERE t.state!='draft'
+  LEFT JOIN market_removals rm ON rm.task=t.id LEFT JOIN marketplace m ON m.task=t.id WHERE t.state!='draft'
   UNION ALL
   SELECT 'caracas-posters','Coloca un afiche por la libertad de los presos políticos','campaign:caracas-50-v1','campaign',
    CASE WHEN COALESCE(p.approved,0)>=j.poster_goal THEN 'completed'
     WHEN COALESCE(p.approved,0)>=MIN(j.poster_goal,f.slots) THEN 'awaiting_funding'
-    WHEN p.submitted-COALESCE(p.rejected,0)>=MIN(j.poster_goal,f.slots) THEN 'in_review' ELSE 'open' END,
+    WHEN p.submitted-COALESCE(p.rejected,0)>=MIN(j.poster_goal,f.slots) THEN 'in_review' ELSE 'open' END,0,
    COALESCE(p.last_activity,(SELECT created FROM bundle_deposits LIMIT 1)),
    MIN(j.poster_goal,f.slots)*f.unit,MIN(j.poster_goal,f.slots),(SELECT COUNT(*) FROM caracas_members),
    p.submitted,COALESCE(p.review,0),COALESCE(p.approved,0),COALESCE(p.rejected,0)
@@ -58,7 +59,7 @@ const catalog = `WITH
   SELECT 'first-impressions','Task 2 · Record a video testimonial','leo:impressions','testimonials',
    CASE WHEN COALESCE(i.approved,0)>=5 THEN 'completed'
     WHEN d.state IS NOT 'funded' THEN 'awaiting_funding'
-    WHEN i.submitted-COALESCE(i.rejected,0)>=5 THEN 'in_review' ELSE 'open' END,
+    WHEN i.submitted-COALESCE(i.rejected,0)>=5 THEN 'in_review' ELSE 'open' END,0,
    COALESCE(i.last_activity,p.quoted),CASE WHEN d.state='funded' THEN d.amount ELSE 0 END,
    CASE WHEN d.state='funded' THEN 5 ELSE 0 END,i.submitted,
    i.submitted,COALESCE(i.review,0),COALESCE(i.approved,0),COALESCE(i.rejected,0)
@@ -71,7 +72,7 @@ const catalog = `WITH
   FROM resolved_rewards WHERE mission IN (SELECT mission FROM jobs) GROUP BY mission
  ),
  report AS (
-  SELECT j.id,j.title,j.kind,j.state,j.date,j.fundedSats,j.fundedSlots,j.participants,j.submitted,
+  SELECT j.id,j.title,j.kind,j.state,j.removed,j.date,j.fundedSats,j.fundedSlots,j.participants,j.submitted,
    j.review,j.approved,j.rejected,COALESCE(r.creditedSats,0) AS creditedSats,COALESCE(r.withdrawnSats,0) AS withdrawnSats
   FROM jobs j LEFT JOIN reward_totals r ON r.mission=j.mission
  )
@@ -101,9 +102,21 @@ export async function jobAdmin(env, params, fail) {
    COALESCE(SUM(state='awaiting_funding'),0) AS awaitingFunding,
    COALESCE(SUM(review),0) AS toReview,COALESCE(SUM(fundedSats),0) AS fundedSats,
    COALESCE(SUM(creditedSats),0) AS creditedSats,COALESCE(SUM(withdrawnSats),0) AS withdrawnSats,
-   COALESCE(SUM(${matches}),0) AS filteredCount FROM report`).bind(...common,filter,filter,filter),
+   COALESCE(SUM(${matches}),0) AS filteredCount FROM report`).bind(...common,filter,filter,filter,filter),
   db.prepare(catalog + `SELECT * FROM report WHERE ${matches}
-   ORDER BY date DESC,id LIMIT ? OFFSET ?`).bind(...common,filter,filter,filter,pageSize,(page-1)*pageSize)
+   ORDER BY date DESC,id LIMIT ? OFFSET ?`).bind(...common,filter,filter,filter,filter,pageSize,(page-1)*pageSize)
  ]),testimonialTracking(db)]);
  return {summary:metrics.results[0],jobs:list.results,filter,page,pageSize,testimonialTracking:tracking};
+}
+
+// Keep the hold, evidence and any active work intact. INSERT..SELECT and the
+// unique task key make retries and simultaneous deletes safe.
+export async function removeMarketJob(db, id, admin, fail) {
+ if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) fail(400,'Only posted marketplace jobs can be deleted here.');
+ const record = await db.prepare(`INSERT INTO market_removals(task,at,admin)
+   SELECT t.id,?,? FROM market_tasks t JOIN market_deposits d ON d.task=t.id
+   WHERE t.id=? AND t.state!='draft' AND d.state='funded'
+   ON CONFLICT(task) DO NOTHING RETURNING task`).bind(Date.now(),admin,id).first();
+ if (!record && !await db.prepare('SELECT task FROM market_removals WHERE task=?').bind(id).first()) fail(404,'Job unavailable.');
+ return {removed:true};
 }

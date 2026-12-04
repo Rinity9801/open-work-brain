@@ -14,7 +14,7 @@ const RAD = Math.PI / 180
 const mercX = lng => lng * RAD
 const mercY = lat => Math.log(Math.tan(Math.PI / 4 + projectLat(lat) * RAD / 2))
 const zoomOf = k => Math.log2(k * 2 * Math.PI / 256)      // same scale as web map zoom levels
-const VIEWS = {world:WORLD,tasks:WORLD,venezuela: [0.6, 12.3, -73.4, -59.7], caracas: [10.2, 10.65, -67.25, -66.55]} // south, north, west, east
+const BASE_VIEWS = {world:WORLD,tasks:WORLD,venezuela: [0.6, 12.3, -73.4, -59.7], caracas: [10.2, 10.65, -67.25, -66.55]} // south, north, west, east
 const CARACAS_BOX = [10.22, 10.62, -67.21, -66.65]          // extent of caracas-roads.json
 const CITIES = [
  ['Caracas', 10.4806, -66.9036, 0.42, .045], ['Maracaibo', 10.6427, -71.6125, .1, .07], ['Valencia', 10.162, -68.0077, .09, .05],
@@ -27,17 +27,43 @@ const CITIES = [
 const C = {sea: '#0e292b', land: '#244641', state: '#57796c', country: '#668a78', label: '#f2f9e2', stateLabel: '#b7cebf', halo: '#213c36',
  roads: ['#ae7760', '#a9a199', '#bebdb1']}
 const DENSITY = [[87,157,143],[103,189,152],[139,216,149],[180,233,138],[217,248,126],[243,255,191]]   // lime → pine
-const OUTCOMES = ['approved', 'pending', 'rejected']
-const OUTCOME_RGB = [[47, 122, 82], [211, 154, 31], [187, 81, 58]]
+const WORLD_OUTCOMES = ['approved', 'pending', 'rejected']
+const WORLD_RGB = [[47, 122, 82], [211, 154, 31], [187, 81, 58]]
 const CELL = 1                                               // CSS pixels per bin
-const CELL_DEG = 0.01                                        // tasks are rounded to 2 decimals (~1 km)
-const K_MAX = 100 / (CELL_DEG * RAD)                         // deepest zoom: one cell ≈ 100 px (~zoom 13.8)
 
-const $ = id => document.getElementById(id)
+// Mounted independently so the campaign route never starts worldwide authentication,
+// requests worldwide points, or creates sample data. All layout is static UI copy.
+function mountAtlas(root, campaign=false) {
+ root.innerHTML=`<section class="map-layout">
+  <div class="map-frame">
+   <canvas id="map" tabindex="0" aria-label="${campaign?'Map of completed posters in Venezuela. Drag or use arrow keys to move, scroll or + and − to zoom.':'Map of completed tasks worldwide. Drag or use arrow keys to move, scroll or + and − to zoom.'}"></canvas>
+   <div class="bearing" aria-hidden="true">▲<br>N</div><div class="map-buttons">
+    <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
+    <button type="button" data-zoom="-1" aria-label="Zoom out">−</button>
+   </div>
+   <output id="tip" class="map-tip" hidden></output>
+  </div>
+  <div class="map-console">
+   <div class="view-buttons">
+    <button type="button" data-view="tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="3"/></svg><span>Fit completed work</span></button>
+    <button type="button" data-view="${campaign?'venezuela':'world'}"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>${campaign?'Venezuela':'World'}</span></button>
+   </div>
+   <div id="legend" class="legend"></div>
+  </div>
+ </section>
+ <section class="overview"><span class="kicker">Completion summary</span><dl id="totals" class="totals"></dl></section>`
+ const VIEWS={...BASE_VIEWS}
+ const OUTCOMES=campaign?['paid','credited','other']:WORLD_OUTCOMES
+ const OUTCOME_RGB=campaign?[[111,245,154],[164,177,178],[164,177,178]]:WORLD_RGB
+ const CELL_DEG=campaign?.1:.01
+ const K_MAX=100/(CELL_DEG*RAD)
+ const $=id=>root.querySelector('#'+id)
+ const events=new AbortController()
+ let disposed=false
 const canvas = $('map'), ctx = canvas.getContext('2d'), tip = $('tip')
 const off = document.createElement('canvas'), offCtx = off.getContext('2d')
 let xs = new Float64Array(0), ys = new Float64Array(0), cats = new Uint8Array(0)
-let view = null, kMin = 1, mode = 'density', frame = 0, last = null, streets = null, streetsLoading = false
+let view = null, kMin = 1, mode = campaign?'outcome':'density', frame = 0, last = null, streets = null, streetsLoading = false
 // Twinkle: the map is drawn once per view into caches; only the glows animate.
 const staticLayer = document.createElement('canvas'), labelLayer = document.createElement('canvas')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -50,7 +76,7 @@ function glowSprite([r, g, b], core = `rgba(${r},${g},${b},1)`) {
  grad.addColorStop(.5, `rgba(${r},${g},${b},.3)`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`)
  x.fillStyle = grad; x.fillRect(0, 0, 64, 64); return c
 }
-const GLOW = {density: glowSprite([203,255,130]), outcome: [[64, 190, 110], [240, 180, 40], [225, 95, 65]].map(color => glowSprite(color))}
+const GLOW = {density: glowSprite([203,255,130]), outcome: (campaign?OUTCOME_RGB:[[64, 190, 110], [240, 180, 40], [225, 95, 65]]).map(color => glowSprite(color))}
 // Cache the in-between hues so a twinkle still needs just one draw per light.
 const STAR_HUES = [[165, 255, 153], [255, 231, 136], [133, 246, 255]]
 const STAR_GLOWS = Array.from({length: 18}, (_, index) =>
@@ -90,7 +116,8 @@ function tracePath(lines, W, H, close) {
 function loadStreets() {
  if (streets || streetsLoading) return
  streetsLoading = true
- fetch('/caracas-roads.json').then(r => { if (!r.ok) throw Error(); return r.json() }).then(data => {
+ fetch('/caracas-roads.json',{signal:events.signal}).then(r => { if (!r.ok) throw Error(); return r.json() }).then(data => {
+  if(disposed)return
   streets = {
    classes: data.roads.map(group => group.map(line => {
     const pts = project(line.map(([lat, lng]) => [lng, lat]))
@@ -104,13 +131,13 @@ function loadStreets() {
  }).catch(() => { streetsLoading = false })
 }
 
-function setPoints(points) {
+function setPoints(points,stats) {
  xs = new Float64Array(points.length); ys = new Float64Array(points.length); cats = new Uint8Array(points.length)
- VIEWS.tasks=taskBounds(points);show('tasks')
+ VIEWS.tasks=campaign&&!points.length?VIEWS.venezuela:taskBounds(points);show(campaign?'venezuela':'tasks')
  const totals = [0, 0, 0]
  points.forEach(([lat, lng, outcome], i) => { xs[i] = mercX(lng); ys[i] = mercY(lat); cats[i] = Math.max(0, OUTCOMES.indexOf(outcome)); totals[cats[i]]++ })
  const dl = $('totals'); dl.replaceChildren()
- for (const [label, n] of [['Approved', totals[0]], ['Total', points.length], ['In view', 0]]) {
+ for (const [label, n] of (stats||[['Approved', totals[0]], ['Total', points.length], ['In view', 0]])) {
   const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = n.toLocaleString(); if (label === 'In view') dd.id = 'in-view'; const group=document.createElement('div');group.append(dt,dd);dl.append(group)
  }
  schedule()
@@ -266,6 +293,7 @@ function renderStatic(W, H, dpr) {
 
 function render(now) {
  frame = 0
+ if(disposed)return
  const {w: W, h: H} = size(), dpr = devicePixelRatio || 1
  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); dirty = true }
  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -282,7 +310,7 @@ function render(now) {
    if (s.approved) {
     const pulse = (1 + wave) / 2
     const hueCycle = (cycle / 2.7 + s.hueOffset) % 1
-    sprite = STAR_GLOWS[Math.floor(hueCycle * STAR_GLOWS.length)]
+    sprite = campaign?s.sprite:STAR_GLOWS[Math.floor(hueCycle * STAR_GLOWS.length)]
     ctx.globalAlpha = .16 + .8 * pulse ** 2
     size *= .85 + .15 * pulse
    } else {
@@ -296,8 +324,8 @@ function render(now) {
  ctx.drawImage(labelLayer, 0, 0)
  if (animate) frame = requestAnimationFrame(render)
 }
-const schedule = () => { dirty = true; if (!frame) frame = requestAnimationFrame(render) }
-reducedMotion.addEventListener('change', schedule)
+const schedule = () => { if(disposed)return; dirty = true; if (!frame) frame = requestAnimationFrame(render) }
+reducedMotion.addEventListener('change', schedule,{signal:events.signal})
 
 function zoomAt(sx, sy, factor) { markView(null);
  const {w: W, h: H} = size(), k = Math.min(K_MAX, Math.max(kMin, view.k * factor))
@@ -305,12 +333,16 @@ function zoomAt(sx, sy, factor) { markView(null);
  view = {cx: x - (sx - W / 2) / k, cy: y + (sy - H / 2) / k, k}; schedule()
 }
 function panBy(dx, dy) { markView(null); view.cx -= dx / view.k; view.cy += dy / view.k; schedule() }
-function markView(name){fitName=name;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)))}
+function markView(name){fitName=name;root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)))}
 function show(name) { markView(name);view = fitView(VIEWS[name]); schedule() }
 
 function legend() {
  const box = $('legend'); box.replaceChildren()
- if (mode === 'density') {
+ if(campaign){
+  for(const [name,cls] of [['Paid by Lightning','is-paid'],['Credited to Earnings','is-credited']]){
+   const row=document.createElement('span'),sw=document.createElement('i'),label=document.createElement('span');row.className='key '+cls;label.textContent=name;row.append(sw,label);box.append(row)
+  }
+ } else if (mode === 'density') {
   const ramp = document.createElement('div'), ends = document.createElement('div'); ramp.className = 'ramp'; ends.className = 'ends'
   ramp.style.background = `linear-gradient(90deg, ${DENSITY.map(c => `rgb(${c})`).join(', ')})`
   for (const t of ['Fewer tasks', 'More']) { const s = document.createElement('span'); s.textContent = t; ends.append(s) }
@@ -331,14 +363,18 @@ function hover(e) {
  }
  const t = sum[0] + sum[1] + sum[2]
  if (!t) return tip.hidden = true
- tip.textContent = `${t} task${t === 1 ? '' : 's'} · Approved: ${sum[0]} · Pending: ${sum[1]} · Rejected: ${sum[2]}`
+ if(campaign)tip.textContent=document.documentElement.lang==='es'?`${t} · Pagados: ${sum[0]} · Acreditados: ${sum[1]}`:`${t} · Paid: ${sum[0]} · Credited: ${sum[1]}`
+ else tip.textContent = `${t} task${t === 1 ? '' : 's'} · Approved: ${sum[0]} · Pending: ${sum[1]} · Rejected: ${sum[2]}`
  tip.style.left = sx + 'px'; tip.style.top = sy + 'px'; tip.hidden = false
 }
 
+function listen(target,type,fn,opts={}){target.addEventListener(type,fn,{...opts,signal:events.signal})}
+const onCanvas=(type,fn,opts)=>listen(canvas,type,fn,opts)
+
 // Pointer: drag to pan, two fingers to pinch-zoom
 const pointers = new Map()
-canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); canvas.classList.add('dragging'); tip.hidden = true })
-canvas.addEventListener('pointermove', e => {
+onCanvas('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); canvas.classList.add('dragging'); tip.hidden = true })
+onCanvas('pointermove', e => {
  if (!pointers.has(e.pointerId)) return hover(e)
  const prev = pointers.get(e.pointerId), others = [...pointers].filter(([id]) => id !== e.pointerId)
  if (others.length === 1) {
@@ -348,48 +384,73 @@ canvas.addEventListener('pointermove', e => {
  } else panBy(e.clientX - prev[0], e.clientY - prev[1])
  pointers.set(e.pointerId, [e.clientX, e.clientY])
 })
-for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { pointers.delete(e.pointerId); if (!pointers.size) canvas.classList.remove('dragging') })
-canvas.addEventListener('pointerleave', () => { tip.hidden = true })
-canvas.addEventListener('wheel', e => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * .0015)) }, {passive: false})
-canvas.addEventListener('dblclick', e => { const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, 2) })
-canvas.addEventListener('keydown', e => {
+for (const type of ['pointerup', 'pointercancel']) onCanvas(type, e => { pointers.delete(e.pointerId); if (!pointers.size) canvas.classList.remove('dragging') })
+onCanvas('pointerleave', () => { tip.hidden = true })
+onCanvas('wheel', e => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * .0015)) }, {passive: false})
+onCanvas('dblclick', e => { const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, 2) })
+onCanvas('keydown', e => {
  const {w, h} = size(), moves = {ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60]}
  if (moves[e.key]) panBy(...moves[e.key]); else if (e.key === '+' || e.key === '=') zoomAt(w / 2, h / 2, 1.5); else if (e.key === '-') zoomAt(w / 2, h / 2, 1 / 1.5); else return
  e.preventDefault()
 })
-document.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => { const {w, h} = size(); zoomAt(w / 2, h / 2, b.dataset.zoom > 0 ? 1.5 : 1 / 1.5) }))
-document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)))
-document.querySelectorAll('input[name=mode]').forEach(i => i.addEventListener('change', () => { mode = i.value; legend(); schedule() }))
-new ResizeObserver(() => { kMin = fitView(WORLD).k; if(fitName)show(fitName);else schedule() }).observe(canvas)
+root.querySelectorAll('[data-zoom]').forEach(b => listen(b,'click', () => { const {w, h} = size(); zoomAt(w / 2, h / 2, b.dataset.zoom > 0 ? 1.5 : 1 / 1.5) }))
+root.querySelectorAll('[data-view]').forEach(b => listen(b,'click', () => show(b.dataset.view)))
+root.querySelectorAll('input[name=mode]').forEach(i => listen(i,'change', () => { mode = i.value; legend(); schedule() }))
+const observer=new ResizeObserver(()=>{if(disposed)return;kMin=fitView(campaign?VIEWS.venezuela:WORLD).k;if(fitName)show(fitName);else schedule()})
+ observer.observe(canvas)
+ view=fitView(campaign?VIEWS.venezuela:WORLD);kMin=view.k;legend()
+ function destroy(){disposed=true;events.abort();observer.disconnect();cancelAnimationFrame(frame);frame=0;pointers.clear();grid=null;last=null;sparks=[];xs=ys=cats=null}
+ return {setPoints,destroy}
+}
 
-// Authentication stays on this origin. Only the configured map reviewer can load points.
+export function mountPosterAtlas(root,posters) {
+ const atlas=mountAtlas(root,true), points=[];
+ for(const p of posters)if(Number.isFinite(p.lat)&&Number.isFinite(p.lng))points.push([p.lat,p.lng,p.status==='paid'?'paid':'credited'])
+ const paid=posters.filter(p=>p.status==='paid').length
+ atlas.setPoints(points,[['Approved posters',posters.length],['Paid by Lightning',paid],['Credited to Earnings',posters.length-paid],['In view',0]])
+ return atlas.destroy
+}
+
+
+function startWorldwide(){
+ const $=id=>document.getElementById(id)
+ const {setPoints}=mountAtlas($('world-atlas'))
+// Use the same verified identity as You. A reload must also clear any stale
+// private points if the session expires or the signed-in account changes.
 let requestId=0
-const status=$('status'),sign=$('sign'),panel=$('signer')
-async function api(path,body){
- const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'})
- if(!r.ok)throw Object.assign(Error('Request failed'),{status:r.status})
- return r.json()
-}
-async function load(quiet=false){
+const status=$('status'),sign=$('sign'),panel=$('signer'),source=$('source')
+async function load(){
  const seq=++requestId
- try{const {points}=await api('task-map');if(seq!==requestId)return;$('source').textContent='Reviewer data';setPoints(points);panel.replaceChildren();sign.textContent='Refresh tasks';sign.dataset.ready='1';status.textContent=points.length===1?'1 task loaded.':points.length?points.length.toLocaleString()+' tasks loaded.':'No completed work with a location yet.'}
- catch(e){if(seq!==requestId)return;delete sign.dataset.ready;sign.textContent='Sign in with Nostr';if(!quiet||![401,403].includes(e.status))status.textContent='Reviewer sign-in required.'}
-}
-async function authenticate(signEvent){
- await api('session',{});const challenge=await api('task-map/challenge',{});await api('task-map/login',{event:await signEvent(challenge)});await load();await account()
-}
-sign.onclick=async()=>{
- if(sign.dataset.ready)return load()
- panel.replaceChildren();sign.disabled=true;status.textContent='Approve the request in your Nostr signer.'
+ sign.disabled=true;status.textContent='Loading map…'
  try{
- if(window.nostr?.signEvent){await authenticate(e=>window.nostr.signEvent(e));return}
- const {connect}=await import('./vendor/primal/primal.js');const {renderQR}=await import('./market-qr.js')
- const {uri,start}=connect(),link=document.createElement('a'),qr=document.createElement('canvas');link.className='action';link.href=uri.replace(/^nostrconnect:/,'primalconnect:');link.textContent='Open Primal';panel.append(link,qr);await renderQR(qr,uri)
- status.textContent='Open Primal on this phone or scan the QR with Primal on another device.'
- const remote=await start();try{await authenticate(e=>remote.signEvent(e))}finally{await remote.close()}
- }catch{status.textContent='Sign-in failed or expired. Use the authorized Nostr account and try again.';panel.replaceChildren()}finally{sign.disabled=false}
+  const r=await fetch('/api/task-map',{cache:'no-store',credentials:'same-origin'})
+  if(!r.ok)throw Object.assign(Error('Request failed'),{status:r.status})
+  const {points,withoutLocation=0}=await r.json()
+  if(!Array.isArray(points)||!Number.isSafeInteger(withoutLocation)||withoutLocation<0)throw Error('Invalid response')
+  if(seq!==requestId)return
+  source.textContent='Reviewer data'
+  setPoints(points,[['Mapped',points.length],['Total',points.length+withoutLocation],['Without a location',withoutLocation],['In view',0]])
+  panel.replaceChildren();sign.textContent='Refresh tasks';sign.dataset.ready='1'
+  status.textContent=points.length===1?'1 task loaded.':points.length?points.length.toLocaleString()+' tasks loaded.':'No completed work with a location yet.'
+ }catch(e){
+  if(seq!==requestId)return
+  setPoints([]);source.textContent='Map preview';panel.replaceChildren();delete sign.dataset.ready
+  if(e.status===401||e.status===403){
+   const who=e.status===403?await account().catch(()=>null):null
+   if(seq!==requestId)return
+   sign.textContent=who?.signedIn?'Sign in with another account':'Sign in with Nostr'
+   status.textContent=who?.signedIn?'This account does not have access to the worldwide task map.':'Sign in with the worldwide map reviewer account.'
+   if(who?.campaignMap){const link=document.createElement('a');link.href='/#poster-map';link.className='action secondary';link.textContent='Completed poster map';panel.append(link)}
+  }else{sign.textContent='Retry loading map';sign.dataset.ready='retry';status.textContent='Could not load completed work. Try again.'}
+ }finally{if(seq===requestId)sign.disabled=false}
 }
-$('sample').onclick=()=>{++requestId;$('source').textContent='Sample data';setPoints(samplePoints());status.textContent='Showing generated sample data, not real tasks.'}
+sign.onclick=()=>sign.dataset.ready?load():location.assign('/league?from=task-map#signin')
+$('sample').onclick=()=>{++requestId;sign.disabled=false;sign.dataset.ready='retry';sign.textContent='Load real tasks';source.textContent='Sample data';panel.replaceChildren();setPoints(samplePoints());status.textContent='Showing generated sample data, not real tasks.'}
+window.addEventListener('pageshow',e=>{if(e.persisted&&!new URLSearchParams(location.hash.slice(1)).has('sample'))load()})
+window.addEventListener('pagehide',()=>{++requestId;setPoints([]);panel.replaceChildren();source.textContent='Map preview';status.textContent='';delete sign.dataset.ready;sign.disabled=false})
 function samplePoints(){return [[10.48,-66.9],[18,-76.8],[37.8,-122.4],[-1.29,36.82],[35.68,139.65]].flatMap(([lat,lng],j)=>Array.from({length:100},(_,i)=>[lat+.25*Math.sin(i+j),lng+.2*Math.cos(i*3+j),'approved']))}
-view=fitView(WORLD);kMin=view.k;legend();setPoints([]);setupLanguage();account().catch(()=>{})
-if(new URLSearchParams(location.hash.slice(1)).has('sample'))$('sample').click();else load(true)
+setPoints([]);setupLanguage();account().catch(()=>{})
+if(new URLSearchParams(location.hash.slice(1)).has('sample'))$('sample').click();else load()
+
+}
+if(document.querySelector('body.task-map-page #world-atlas'))startWorldwide()

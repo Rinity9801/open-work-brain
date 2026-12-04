@@ -1,5 +1,5 @@
 import {locationHint} from './location.js'
-import {locate,placementCamera,mapInto} from './poster-ui.js'
+import {locate,placementCamera} from './poster-ui.js'
 import {renderQR} from './market-qr.js'
 const el=(tag,txt='')=>Object.assign(document.createElement(tag),{textContent:txt})
 const a=(txt,href)=>Object.assign(el('a',txt),{href,className:'action secondary'})
@@ -8,7 +8,7 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
  const mapOnly=route==='poster-map'
  const h=el('h1',mapOnly?'Completed poster map':route==='room-screen'?'Earn US$1 in this room':route==='venue-test'?'Private venue tests':route==='room'?'Photograph a room poster':'Poster campaign dashboard')
  const msg=el('p'),body=el('section');msg.setAttribute('role','status');body.className='card stack';root.replaceChildren(h,msg,body)
- let timer,dispose=()=>{},busy=false,view='activity',filter='all',page=1
+ let timer,dispose=()=>{},busy=false,view='inbox',filter='inbox',page=1
  if(route==='poster-dashboard'||mapOnly){
   root.classList.add('campaign-review-page')
   msg.classList.add('cr-message');msg.classList.add('inline-status')
@@ -104,6 +104,9 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
   }
   if(!activity.rows.length)host.append(tile('p','cr-empty','No submissions in this view.'))
   else host.append(list)
+  paginate(host,activity)
+ }
+ function paginate(host,activity){
   const lastPage=Math.ceil(activity.total/activity.pageSize)
   if(lastPage>1){
    const pagination=tile('div','campaign-pagination cr-pagination')
@@ -112,37 +115,84 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    pagination.append(prev,el('span',activity.page+' of '+lastPage),next);host.append(pagination)
   }
  }
- function showMap(host,posters){
-  const map=tile('div','cr-map'),groups=new Map()
-  for(const r of posters){
-   if(!Number.isFinite(r.lat)||!Number.isFinite(r.lng))continue
-   const key=r.lat+','+r.lng,group=groups.get(key)||{lat:r.lat,lng:r.lng,n:0,paid:0}
-   group.n++
-   if(r.status==='paid')group.paid++
-   groups.set(key,group)
+ function photoView(host,activity,summary){
+  const pending=activity.filter==='pending',counts=summary.counts
+  const nav=tile('div','cr-photo-tabs');nav.setAttribute('role','group');nav.setAttribute('aria-label','Campaign photos')
+  for(const [tab,label,n] of [['pending','Pending review',counts.review+counts.pass+counts.checking],['approved','Completed photos',counts.approved]]){
+   const b=button('',safe(async()=>{filter=tab;view='inbox';page=1;await dashboard();body.querySelector('.cr-photo-tabs [aria-pressed=true]')?.focus()}))
+   b.setAttribute('aria-pressed',String(activity.filter===tab));b.dataset.filter=tab
+   b.append(el('span',label),el('strong',n));nav.append(b)
   }
-  const legend=tile('div','cr-legend')
-  legend.append(tile('span','cr-paid','Paid by Lightning'),tile('span','cr-credited','Credited to Earnings'))
-  host.append(legend,map,el('p','Green glow shows a settled Lightning payment. Gray shows a credit awaiting full withdrawal. Poster locations are approximate.'))
-  mapInto(map,{city:'venezuela',mapLabel:'Completed poster map',zoomSnap:0.25,markers:[...groups.values()].map(g=>({...g,paid:g.paid>0,label:g.paid+' paid of '+g.n+' completed'}))})
-  if(!groups.size)host.append(tile('p','cr-empty','No approved posters with a map location yet.'))
+  host.append(nav)
+  if(!activity.rows.length){
+   host.append(tile('p','cr-empty',pending?'No photos are waiting for review.':'No posters have been approved yet.'));return
+  }
+  const list=tile('ul','cr-photo-list');list.dataset.filter=activity.filter
+  for(const row of activity.rows){
+   const item=el('li'),src='/api/caracas/proof/'+encodeURIComponent(row.id)
+   const unavailable=()=>tile('p','cr-photo-missing','Photo is no longer available.')
+   if(row.hasPhoto){
+    const image=el('img'),open=el('a');open.href=src;open.target='_blank';open.rel='noopener noreferrer';open.className='cr-photo-link'
+    open.setAttribute('aria-label','Open full-size poster photo')
+    image.alt='Placement photo';image.loading='lazy';image.decoding='async';image.src=src
+    image.onerror=()=>{const retry=a('Open full-size poster photo',src);retry.target='_blank';retry.rel='noopener noreferrer';open.replaceWith(retry)}
+    open.append(image);item.append(open)
+   }else item.append(unavailable())
+   const caption=tile('div','cr-photo-caption')
+   const state=tile('strong','cr-badge',row.approvalSource==='automatic'?'Approved by AI':row.approvalSource==='reviewer'?'Approved by reviewer':statusNames(summary)[row.status]);state.dataset.state=row.status
+   const date=new Date(row.uploaded),time=el('time',date.toISOString().slice(0,10));time.dateTime=date.toISOString();time.dataset.localMinute=''
+   caption.append(state,time);item.append(caption)
+   if(pending){
+    if(row.reason)item.append(tile('p','cr-reason',row.reason))
+    const actions=tile('div','cr-photo-actions')
+    function act(label,op,decision){
+     const run=safe(async()=>{
+      await api('caracas/'+op,{id:row.id,...(decision?{decision}:{})})
+      if(!active())return
+      await dashboard()
+      if(active()){goToActivity();msg.textContent=decision==='accept'?'Placement approved.':decision==='reject'?'Placement rejected.':'Verification updated.'}
+     })
+     if(!decision){actions.append(button(label,run));return}
+     const confirm=tile('details','cr-confirm'),title=el('summary',label)
+     const cancel=button('Cancel',async()=>{confirm.open=false;title.focus()});cancel.classList.add('secondary')
+     confirm.append(title,el('p',decision==='accept'?'Approve this poster and credit its reward?':'Reject this placement and remove its proof photo?'),button('Confirm',run),cancel);actions.append(confirm)
+    }
+    if(row.status==='pass')act('Approve and credit','review','accept')
+    if(row.retryState==='ready')act('Retry verification','retry')
+    if(row.retryState==='wait')actions.append(el('small','Verification in progress. Refresh shortly.'))
+    if(row.retryState==='exhausted')actions.append(el('small','No verification attempts remain. You can request a new photo by rejecting this placement.'))
+    act('Reject placement','review','reject');item.append(actions)
+   }
+   list.append(item)
+  }
+  host.append(list);paginate(host,activity)
+ }
+ async function showMap(host,posters){
+  const {mountPosterAtlas}=await import('./task-map.js')
+  if(!active()||!host.isConnected)return
+  const atlas=tile('section','campaign-atlas');atlas.setAttribute('aria-label','Completed poster map');host.append(atlas)
+  dispose=mountPosterAtlas(atlas,posters)
+  const note=el('p','Green glow shows a settled Lightning payment. Gray shows a credit awaiting full withdrawal. Poster locations are approximate.');note.className='map-caption'
+  const credits=el('p');credits.className='map-caption'
+  const osm=el('a','© OpenStreetMap contributors');osm.href='https://www.openstreetmap.org/copyright';osm.rel='noreferrer';osm.target='_blank';osm.translate=false
+  const sources=el('a','Map data');sources.href='/poster-map-sources.txt';credits.append(osm,' · ',el('span','States and highways: Natural Earth'),' · ',sources)
+  atlas.append(note,credits)
+  if(!posters.some(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)))atlas.append(tile('p','cr-empty','No approved posters with a map location yet.'))
  }
  async function completedMap(){
   const profile=()=>a('Back to profile','/league#you')
   try{
    const {posters}=await api('caracas/completed-map')
    if(!active())return
+   dispose();dispose=()=>{}
    body.className='campaign-admin cr-board'
-   const region=section('Venezuela','cr-ledger')
-   const paid=posters.filter(p=>p.status==='paid').length
-   const tally=tile('p','cr-footnote')
-   tally.append(el('span','Approved posters'),' · ',el('strong',posters.length),'　',el('span','Paid by Lightning'),' · ',el('strong',paid))
-   region.append(tally)
-   body.replaceChildren(region)
-   showMap(region,posters)
-   const actions=tile('div','cr-links');actions.append(profile(),refresh());body.append(actions)
+   body.replaceChildren(el('h2','Venezuela'))
+   await showMap(body,posters)
+   if(!active())return
+   const actions=tile('div','cr-links');actions.append(profile(),a('Campaign reviewer dashboard','#poster-dashboard'),refresh());body.append(actions)
   }catch(e){
    if(!active())return
+   dispose();dispose=()=>{}
    body.className='cr-gate'
    const guest=e.status===401,denied=e.status===403
    body.replaceChildren(el('p',guest?'Sign in to see your campaign map.':denied?'This map is private to the Venezuela poster campaign.':'Could not load the map. Try again.'))
@@ -158,17 +208,21 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
   let data
   try{data=await api(path)}catch(e){
    if(active()){
+    dispose();dispose=()=>{}
     body.className='cr-gate'
     body.replaceChildren(el('h2',e.status===403||e.status===401?'Reviewer access':'Dashboard unavailable'),
      el('p',e.status===403||e.status===401?'Use the Nostr account assigned to this campaign.':'Try refreshing the dashboard.'))
     const actions=tile('div','cr-gate-actions')
-    if(e.status===403||e.status===401)actions.append(a('Open reviewer sign-in','#leo-caracas'))
-    actions.append(refresh());body.append(actions)
+    if(e.status===401||e.status===403)actions.append(a(e.status===401?'Sign in with Nostr':'Sign in with another account','/league?from=poster-dashboard#signin'))
+    if(e.status===403)actions.append(a('Back to profile','/league#you'))
+    if(e.status!==401&&e.status!==403)actions.append(refresh())
+    body.append(actions)
    }
-   throw e
+   return
   }
   if(!active())return
-  const {activity,summary,posters}=data,counts=summary.counts
+  dispose();dispose=()=>{}
+  const {activity,summary,posters}=data,counts=summary.counts;page=activity.page;if(view==='inbox')filter=activity.filter
   body.className='campaign-admin cr-board'
   body.replaceChildren()
   const hero=tile('section','cr-hero')
@@ -189,24 +243,28 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    b.append(el('span',statuses[key]),el('strong',counts[key]));stages.append(b)
   }
   const actions=tile('div','cr-queue-actions')
-  actions.append(a('Review and sharing','#leo-caracas'),refresh())
+  actions.append(refresh())
   queue.append(stages,actions);body.append(queue)
   const rewards=section('Reward payments','cr-rewards')
   const wallet=tile('div','cr-wallet')
   wallet.append(metric('Credited to Earnings',sats(summary.creditedSats),summary.unitSats?sats(summary.unitSats)+' per approved poster':'Awaiting funding'),
    metric('Withdrawn over Lightning',sats(summary.withdrawnSats),summary.fullyWithdrawn+' fully withdrawn'))
   rewards.append(wallet,tile('p','cr-footnote',summary.partlyWithdrawn+' partially withdrawn'));body.append(rewards)
-  const ledger=section('Submission activity','cr-ledger'),nav=tile('div','campaign-tabs cr-tabs')
+  const ledger=section(view==='inbox'?'Campaign photos':'Submission activity','cr-ledger')
+  const nav=tile('div','campaign-tabs cr-tabs cr-other-views')
   nav.setAttribute('role','group');nav.setAttribute('aria-label','Submission activity')
-  for(const [v,name] of [['activity','Submissions'],['map','Map']]){
-   const b=button(name,safe(async()=>{view=v;await dashboard();body.querySelector('.campaign-tabs [aria-pressed=true]')?.focus()}))
+  for(const [v,name] of [['inbox','Photos'],['activity','Submissions'],['map','Map']]){
+   const b=button(name,safe(async()=>{view=v;filter=v==='inbox'?'inbox':'all';page=1;await dashboard();body.querySelector('.campaign-tabs [aria-pressed=true]')?.focus()}))
    b.setAttribute('aria-pressed',String(view===v));nav.append(b)
   }
-  ledger.append(nav);body.append(ledger)
-  if(view==='activity')showActivity(ledger,activity,summary,posters)
-  else showMap(ledger,posters)
+  ledger.append(nav)
+  if(view==='inbox')photoView(ledger,activity,summary)
+  else if(view==='activity')showActivity(ledger,activity,summary,posters)
+  // The review inbox is the first section a reviewer reaches on a phone.
+  body.prepend(ledger)
+  if(view==='map'){await showMap(ledger,posters);if(!active())return}
   const links=tile('div','cr-links')
-  links.append(a('View job','#caracas-posters'))
+  links.append(a('Manage shared photos','#leo-caracas/manage'),a('View job','#caracas-posters'),a('Back to profile','/league#you'))
   if(summary.canFundRoom)links.append(a('Show audience QR','#room-screen'))
   body.append(links)
   if(summary.canFundRoom)roomFundingControls()

@@ -13,7 +13,7 @@ const jobs=[
  {id:'11111111-1111-4111-8111-111111111111',title:'Verify the venue’s accessible entrance',kind:'marketplace',state:'in_review',participants:1,submitted:1,review:1,approved:0,rejected:0,fundedSlots:1,fundedSats:3000,creditedSats:0,withdrawnSats:0,date:now-2000}
 ];
 const activityRows=[
- {id:'22222222-2222-4222-8222-222222222222',status:'review',uploaded:now,reason:'Please check the image.',hasPhoto:true},
+ {id:'22222222-2222-4222-8222-222222222222',status:'review',uploaded:now,retryState:'ready',reason:'Please check the image.',hasPhoto:true},
  {id:'33333333-3333-4333-8333-333333333333',status:'approved',uploaded:now-60000,approvalSource:'automatic',hasPhoto:true},
  {id:'44444444-4444-4444-8444-444444444444',status:'approved',uploaded:now-120000,approvalSource:'reviewer',hasPhoto:true}];
 const posters=[{id:activityRows[1].id,lat:10.5,lng:-66.9,status:'paid',sats:1900,withdrawnSats:1900},{id:activityRows[2].id,lat:9.5,lng:-69.5,status:'partial',sats:1900,withdrawnSats:700}];
@@ -24,10 +24,17 @@ const compact=s=>s.replace(/[.,\s]/g,'');
 async function test(engine,name,width){
  const small=width<=400,locale=width===320?'es-VE':'en-US',es=locale.startsWith('es');
  const ctx=await engine.newContext({locale,viewport:{width,height:small?780:900},reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'America/Caracas'});
- const errors=[],requests=[];let auth=200,empty=false,busy=false,unlock,sawLoading,loadingGate;
+ const errors=[],requests=[],decisions=[];let pendingState='review';let auth=200,empty=false,busy=false,unlock,sawLoading,loadingGate;
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),p=url.pathname;
+  // Exercise every reviewer action against an intercepted endpoint; no external request or payment.
+  if(url.origin===base&&req.method()==='POST'&&['/api/caracas/retry','/api/caracas/review'].includes(p)){
+   const payload=req.postDataJSON();assert.equal(payload.id,activityRows[0].id);decisions.push({p,payload})
+   pendingState=p.endsWith('/retry')?'pass':payload.decision==='accept'?'approved':'rejected'
+   return route.fulfill({json:{ok:true}})
+  }
   if(url.origin!==base || req.method()!=='GET') {errors.push('Unexpected request '+req.method()+' '+p);return route.abort()}
+  if(p.startsWith('/api/caracas/proof/')){requests.push(p);return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jc/EAAAAASUVORK5CYII=','base64')})}
   if(p==='/api/nostr/status')return route.fulfill({json:{signedIn:auth===200}});
   if(p==='/api/admin/jobs'||p==='/api/caracas/dashboard'){
    requests.push(url.pathname+url.search);
@@ -38,8 +45,9 @@ async function test(engine,name,width){
     const rows=(empty?[]:jobs).filter(j=>filter==='all'||(filter==='needs_review'?j.review>0:j.state===filter));
     return route.fulfill({json:id?{job:jobs.find(j=>j.id===id),testimonialTracking:tracking}:{summary:{...fixture,filteredCount:rows.length},jobs:rows,pageSize:20,page:1,filter,testimonialTracking:tracking}});
    }
-   const rows=(empty?[]:activityRows).filter(j=>filter==='all'||j.status===filter);
-   return route.fulfill({json:{activity:{filter,page:1,pageSize:30,total:rows.length,rows},summary:campaign,posters}});
+   const selected=filter==='inbox'?'pending':filter;
+   const rows=(empty?[]:activityRows.map((r,i)=>i===0?{...r,status:pendingState,retryState:pendingState==='review'?'ready':null}:r)).filter(j=>selected==='all'||j.status===selected||(selected==='pending'&&['checking','review','pass'].includes(j.status)));
+   return route.fulfill({json:{activity:{filter:selected,page:1,pageSize:30,total:rows.length,rows},summary:campaign,posters}});
   }
   if(p.startsWith('/api/')){errors.push('Unexpected API '+p);return route.abort()}
   const file=path.resolve(assets,'.'+(p==='/'?'/market.html':p));
@@ -71,18 +79,29 @@ async function test(engine,name,width){
   const titleBefore=await pg.locator('main h1').textContent();await language();await pg.waitForFunction(t=>document.querySelector('main h1')?.textContent!==t,titleBefore);await layout('jobs after language change');await pg.locator('#language-switch').click();
   await pg.locator('a[href="#admin/first-impressions"]').last().click();await pg.locator('a[href="#first-impressions"]').waitFor();await layout('testimonial detail');await shot('job-detail');
   await pg.goto(base+'/#admin');await filter.waitFor();empty=true;await filter.selectOption('completed');await pg.getByText(/No jobs in this view|No hay trabajos en esta vista/i).waitFor();empty=false;
-  await pg.goto(base+'/#poster-dashboard');const cfilter=pg.locator('#campaign-filter');await cfilter.waitFor();await layout('campaign');await shot('campaign');
+  await pg.goto(base+'/#poster-dashboard');const cfilter=pg.locator('#campaign-filter'),tabs=pg.locator('.cr-photo-tabs');
+  await tabs.waitFor();await pg.locator('.cr-photo-list[data-filter=pending] li').waitFor();
+  assert.equal(await pg.locator('.cr-photo-list img').count(),1);await target(tabs.locator('[data-filter=approved]'));
+  const reject=pg.locator('.cr-photo-list details>summary');await reject.click();assert.equal(await pg.locator('.cr-photo-list details[open]').count(),1);await pg.locator('.cr-photo-list details[open] button.secondary').click();assert.equal(decisions.length,0);
+  await pg.locator('.cr-photo-actions>button').click();await pg.locator('.cr-photo-list strong[data-state=pass]').waitFor();
+  await pg.locator('.cr-photo-list details').first().locator('summary').click();await pg.locator('.cr-photo-list details[open] button').first().click();await pg.locator('.cr-photo-list').waitFor({state:'detached'});
+  assert.deepEqual(decisions.map(x=>x.payload.decision||'retry'),['retry','accept']);
+  // Reset the synthetic fixture and exercise rejected/retake separately.
+  pendingState='review';await pg.reload();await pg.locator('.cr-photo-list details>summary').click();await pg.locator('.cr-photo-list details[open] button').first().click();
+  await pg.locator('.cr-photo-list').waitFor({state:'detached'});assert.equal(decisions.at(-1).payload.decision,'reject');pendingState='review';
+  await tabs.locator('[data-filter=approved]').click();await pg.locator('.cr-photo-list[data-filter=approved]').waitFor();assert.equal(await pg.locator('.cr-photo-list img').count(),2);
+  await shot('completed-photos');await pg.locator('.cr-other-views button').nth(1).click();await cfilter.waitFor();await layout('campaign');await shot('campaign');
   const cbody=compact(await pg.locator('main').innerText());for(const metric of ['250','47','52','98800','24700'])assert(cbody.includes(metric),'campaign missing '+metric);
-  assert.equal(await pg.locator('.campaign-activity li').count(),3);assert.equal(requests.some(p=>p.includes('/proof')),false);
+  assert.equal(await pg.locator('.campaign-activity li').count(),3);assert(requests.some(p=>p.includes('/proof/')),'reviewer should see protected thumbnails');
   await target(cfilter);await cfilter.selectOption('review');await pg.waitForFunction(()=>document.querySelectorAll('.campaign-activity li').length===1);
   await language();await layout('campaign after language change');await pg.locator('#language-switch').click();
   const map=pg.getByRole('button',{name:es?'Mapa':'Map',exact:true});await target(map);await map.click();
-  await pg.locator('.poster-paid').waitFor({state:'attached'});await pg.locator('.poster-credited').waitFor({state:'attached'});await layout('campaign map');await shot('campaign-map');
+  await pg.locator('.campaign-atlas canvas#map').waitFor();assert.deepEqual((await pg.locator('.campaign-atlas #totals dd').allTextContents()).slice(0,3),['2','1','1']);await layout('campaign map');await shot('campaign-map');
   for(const state of [401,403,503]){
    auth=state;await pg.goto(base+'/#admin');await pg.reload();const action=state===503?pg.getByRole('button',{name:/Try again|Reintentar|Intentar de nuevo|Volver a intentar/i}):pg.getByRole('button',{name:/Sign in with Nostr|Inici.*Nostr/i});
    await target(action);assert.equal(await pg.locator('#job-admin-filter').count(),0);assert(!compact(await pg.locator('main').innerText()).includes('487500'));
    await pg.goto(base+'/#poster-dashboard');await pg.waitForFunction(()=>!document.querySelector('#campaign-filter')&&document.querySelector('main a,main button'));await layout('campaign authorization');
-   assert.equal(await pg.locator('.campaign-activity li,.poster-paid').count(),0);
+   assert.equal(await pg.locator('.campaign-activity li,.campaign-atlas canvas').count(),0);
   }
   assert.deepEqual(errors,[]);console.log(name,width,locale,'queue, overview, detail, filters, map, language, loading, empty view, denied/error states and 44px controls PASS')
  }finally {await ctx.close()}

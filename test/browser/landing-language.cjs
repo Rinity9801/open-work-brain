@@ -21,7 +21,7 @@ const profiles = [
   ['laptop', chromium, 'Desktop Chrome', 1280, 720],
   ['desktop', chromium, 'Desktop Chrome', 1440, 900],
 ]
-const title = {en:'Freedom to earn.', es:'Libertad para ganar dinero.'}
+const title = {en:'Freedom to earn.', es:'Libertad para ganar'}
 const names = {
   en:['Source','Browse jobs','Post a task'],
   es:['Código','Explorar trabajos','Publicar una tarea'],

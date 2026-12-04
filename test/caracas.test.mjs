@@ -417,7 +417,7 @@ test('Private capture status offers retries only after the cooldown or stale loc
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })
 
-test('completed poster map accepts only the assigned Nostr identity and returns campaign map cells only',async()=>{
+test('one personal sign-in opens the assigned campaign dashboard, proofs, review queue and coarse map only',async()=>{
  const {raw,env,send,fund}=setup(),{schnorr}=await import('@noble/curves/secp256k1.js'),{bech32}=await import('@scure/base')
  const {default:worker}=await import('../src/worker.js')
  const leo=schnorr.utils.randomSecretKey(),admin=schnorr.utils.randomSecretKey(),other=schnorr.utils.randomSecretKey()
@@ -427,7 +427,7 @@ test('completed poster map accepts only the assigned Nostr identity and returns 
  fund();await send('claim','worker',{})
  const photo={aiConsent:true,permitted:true,takenAt:Date.now(),lat:10.49321,lng:-66.89123,accuracy:5}
  const {id}=await(await send('placement','worker',{...photo,jpeg:frame(0)})).json()
- await send('placement','worker',{...photo,lat:10.4976,jpeg:frame(1)},'review')
+ const {id:pending}=await(await send('placement','worker',{...photo,lat:10.4976,jpeg:frame(1)},'review')).json()
  await send('placement','worker',{...photo,lat:10.5016,jpeg:frame(2)},'reject')
  assert.equal(raw.prepare('SELECT state FROM caracas_captures WHERE id=?').get(id).state,'approved')
  const origin='https://local.test'
@@ -445,10 +445,13 @@ test('completed poster map accepts only the assigned Nostr identity and returns 
  const who=cookie=>api('nostr/status',cookie).then(r=>r.json()),map=cookie=>api('caracas/completed-map',cookie)
  const ordinary=await session(),scoped=await session()
  assert.equal((await map('')).status,401);assert.equal((await map(ordinary)).status,401)
+ assert.equal((await api('caracas/dashboard',ordinary)).status,401)
  for(const [secret,isAdmin] of [[other,false],[admin,true]]){
   await login(ordinary,secret)
   assert.deepEqual(await who(ordinary),{signedIn:true,taskMap:isAdmin,campaignMap:false})
   assert.equal((await map(ordinary)).status,403)
+  assert.equal((await api('caracas/dashboard',ordinary)).status,403);assert.equal((await api('caracas/proof/'+id,ordinary)).status,404)
+  assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'reject'})).status,403)
  }
  await login(ordinary,leo)
  assert.deepEqual(await who(ordinary),{signedIn:true,taskMap:false,campaignMap:true})
@@ -456,15 +459,24 @@ test('completed poster map accepts only the assigned Nostr identity and returns 
  assert.deepEqual(await result.json(),{posters:[{lat:10.5,lng:-66.9,status:'credited'}]})
  assert.equal((await api('task-map',ordinary)).status,403)
  assert.equal((await api('admin/jobs',ordinary)).status,403)
- assert.equal((await api('caracas/dashboard',ordinary)).status,403)
+ const queue=await api('caracas/dashboard?filter=pending',ordinary);assert.equal(queue.status,200)
+ assert.deepEqual((await queue.json()).activity.rows.map(r=>r.id),[pending])
+ const completed=await (await api('caracas/dashboard?filter=approved',ordinary)).json()
+ assert.deepEqual(completed.activity.rows.map(r=>r.id),[id])
+ assert.equal(completed.summary.canFundRoom,false)
  // Deleting the precise fix at retention leaves the stored, rounded cell usable.
  raw.prepare('UPDATE caracas_captures SET lat=NULL,lng=NULL WHERE id=?').run(id)
  assert.deepEqual(await (await map(ordinary)).json(),{posters:[{lat:10.5,lng:-66.9,status:'credited'}]})
  // Historical completions without a cell are counted, never placed at a made-up location.
  raw.prepare('DELETE FROM poster_map_cells WHERE capture=?').run(id)
  assert.deepEqual(await (await map(ordinary)).json(),{posters:[{lat:null,lng:null,status:'credited'}]})
- assert.equal((await api('caracas/proof/'+id,ordinary)).status,404)
- assert.equal((await api('caracas/review',ordinary,{id,decision:'reject'})).status,403)
+ for(const capture of [id,pending]){
+  const proof=await api('caracas/proof/'+capture,ordinary);assert.equal(proof.status,200);assert.equal(proof.headers.get('content-type'),'image/jpeg')
+  assert.match(proof.headers.get('cache-control'),/no-store/);assert.ok((await proof.arrayBuffer()).byteLength>0)
+ }
+ assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'accept'})).status,409,'retains the vision requirement')
+ assert.equal((await api('caracas/review',ordinary,{id:pending,decision:'reject'})).status,200)
+ assert.equal(raw.prepare('SELECT state FROM caracas_captures WHERE id=?').get(pending).state,'rejected')
  assert.equal((await api('caracas/room-checkout',ordinary,{})).status,403)
  assert.equal((await api('caracas/completed-map',ordinary,{})).status,405)
  assert.equal((await api('caracas/completed-map/other',ordinary)).status,404)
@@ -473,11 +485,30 @@ test('completed poster map accepts only the assigned Nostr identity and returns 
  await login(scoped,leo,'campaign')
  assert.deepEqual(await who(scoped),{signedIn:false,taskMap:false,campaignMap:true});assert.equal((await map(scoped)).status,200)
  assert.equal((await api('league',scoped)).status,401);assert.equal((await api('admin/jobs',scoped)).status,401)
+ assert.equal((await api('caracas/dashboard',scoped)).status,200)
  await login(scoped,other);assert.equal((await map(scoped)).status,403)
+ assert.equal((await api('caracas/dashboard',scoped)).status,403);assert.equal((await api('caracas/proof/'+id,scoped)).status,404)
  raw.exec('UPDATE nostr_login SET until_ms=0;UPDATE reviewer_login SET until_ms=0')
  assert.equal((await map(ordinary)).status,401);assert.equal((await map(scoped)).status,401)
  await login(ordinary,leo);env.CAMPAIGN_ENABLED='0'
  assert.equal((await who(ordinary)).campaignMap,false);assert.equal((await map(ordinary)).status,404)
  env.CAMPAIGN_ENABLED='1';delete env.CARACAS_REVIEWER_NPUB
  assert.equal((await who(ordinary)).campaignMap,false);assert.equal((await map(ordinary)).status,403)
+})
+
+test('worldwide map keeps a pending poster private through GPS purge, moves only approvals onto the coarse map, and never invents missing locations',async()=>{
+ const {send,fund,raw,key,env}=setup(),{taskMap}=await import('../src/task-map.js')
+ await send('owner','leo',{key});fund();await send('claim','worker',{});await send('claim','other',{})
+ const photo={aiConsent:true,jpeg:frame(0),takenAt:Date.now(),lat:10.49264,lng:-66.89244,accuracy:5}
+ const good=await(await send('placement','worker',photo)).json(),rejected=await(await send('placement','other',{...photo,lat:10.495,jpeg:frame(1)},'review')).json()
+ raw.exec("UPDATE caracas_captures SET lat=NULL,lng=NULL")
+ assert.equal(raw.prepare('SELECT count(*) AS n FROM pending_poster_map_cells').get().n,2)
+ assert.deepEqual(await taskMap(env.DB),{points:[],withoutLocation:0})
+ assert.equal((await send('review','leo',{id:rejected.id,decision:'reject'})).status,200)
+ assert.equal((await send('review','leo',{id:good.id,decision:'accept'})).status,200)
+ assert.equal(raw.prepare('SELECT count(*) AS n FROM pending_poster_map_cells').get().n,0)
+ assert.deepEqual(await taskMap(env.DB),{points:[[10.5,-66.9,'approved']],withoutLocation:0})
+ raw.prepare('DELETE FROM poster_map_cells WHERE capture=?').run(good.id)
+ assert.deepEqual(await taskMap(env.DB),{points:[],withoutLocation:1})
+
 })
