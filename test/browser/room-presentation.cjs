@@ -9,11 +9,11 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
  let submitted=0,kind='invalid',errors=[];page.on('pageerror',e=>errors.push(e.message));
  await ctx.addInitScript(()=>{const geo=Object.getPrototypeOf(navigator.geolocation),fix=()=>({coords:{latitude:37.8,longitude:-122.4,accuracy:4},timestamp:Date.now()});geo.getCurrentPosition=ok=>ok({...fix(),timestamp:Date.now()-95000});geo.watchPosition=ok=>setTimeout(()=>ok(fix()),200);geo.clearWatch=id=>clearTimeout(id);Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices),'getUserMedia',{value:async()=>{const c=document.createElement('canvas');c.width=320;c.height=480;const g=c.getContext('2d');window.__cameraCount=(window.__cameraCount||0)+1;setInterval(()=>{g.fillStyle='#529b3c';g.fillRect(0,0,c.width,c.height);g.fillStyle='#eee';g.fillRect(20,40,150,230)},60);return c.captureStream(12)}})});
 
- let auth=true;const posts=[];
+ let auth=true,room={funded:true,credited:0,remaining:25,unitSats:1900};const posts=[];
  await page.route('**/api/**',async r=>{
   const p=new URL(r.request().url()).pathname, j=v=>r.fulfill({json:v});
   if(r.request().method()==='POST')posts.push(p);
-  if(p.endsWith('/room'))return j({funded:true,credited:0,remaining:25,unitSats:1900});
+  if(p.endsWith('/room'))return j(room);
   if(p.endsWith('/session'))return j({});
   if(p.endsWith('/room-claim'))return j({holdUntil:Date.now()+900000});
   if(p.endsWith('/room-photo')){const x=r.request().postDataJSON();assert(x.jpeg&&x.aiConsent&&x.accuracy===4);return j({credited:true,earnedSats:1900})}
@@ -24,12 +24,12 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
   }):r.fulfill({status:403,json:{error:'Private dashboard.'}});
   return r.fulfill({status:404,json:{error:'Missing fixture'}})
  });
- await page.goto(origin+'/#room-screen');await page.getByText('25 available · 0 of 25 credited').waitFor();
- await page.addScriptTag({url:origin+'/vendor/jsqr/jsQR.js'});const decoded=await page.evaluate(()=>{const c=document.querySelector('.room-qr');return jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height).data});assert.equal(decoded,origin+'/#room');assert.deepEqual(posts,[]);
- await page.goto(decoded);await page.getByText('When your phone asks for your location, tap Allow.').waitFor();await page.getByRole('button',{name:'Cambiar a español'}).click();await page.getByText('Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.').waitFor();await page.getByRole('button',{name:'Switch to English'}).click();assert.deepEqual(posts,[]);
+ await page.goto(origin+'/#room-screen');await page.waitForURL(origin+'/');await page.locator('#content h1').waitFor();assert.equal(await page.locator('.room-qr').count(),0);assert.deepEqual(posts,[]);
+ if(process.env.ROOM_SCREEN_ONLY==='1'){console.log(name+' opened the regular job board from the retired projector link without a QR or a claim.');continue}
+ await page.goto(origin+'/#room');await page.getByText('When your phone asks for your location, tap Allow.').waitFor();await page.getByRole('button',{name:'Cambiar a español'}).click();await page.getByText('Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.').waitFor();await page.getByRole('button',{name:'Switch to English'}).click();assert.deepEqual(posts,[]);
  await page.getByRole('button',{name:'Open camera'}).click();await page.getByRole('button',{name:'Take photo'}).waitFor();await page.waitForFunction(()=>document.querySelector('video')?.videoWidth>0);await page.getByRole('button',{name:'Take photo'}).click();await page.getByRole('button',{name:'Send photo for review'}).click();await page.getByText('1900 sats are available in Earnings.').waitFor();assert.equal(posts.filter(p=>p.endsWith('/room-photo')).length,1);
  await page.goto(origin+'/#poster-dashboard');await page.getByText('AI auto-approval on',{exact:true}).waitFor();assert.equal(await page.locator('.campaign-metric').filter({hasText:'Participants'}).locator('strong').textContent(),'85');assert.equal(await page.locator('.campaign-activity li').count(),2);await page.getByRole('button',{name:'Map',exact:true}).click();await page.locator('.campaign-atlas canvas#map').waitFor();assert.deepEqual((await page.locator('.campaign-atlas #totals dd').allTextContents()).slice(0,3),['2','1','1']);
  if(process.env.REHEARSAL_SCREEN&&name==='chromium'){await page.setViewportSize({width:1060,height:850});await page.evaluate(()=>{const cue=document.createElement('p');cue.textContent='LOCAL REHEARSAL · SAMPLE DATA';document.querySelector('main').prepend(cue)});await page.screenshot({path:process.env.REHEARSAL_SCREEN})}
- auth=false;await page.reload();await page.getByText('Private dashboard.').waitFor();assert.equal(await page.locator('.campaign-atlas canvas,.campaign-activity li').count(),0);assert.deepEqual(errors,[]);console.log(name+' passed room QR, bilingual permission guidance, capture, receipt, list, map, and requester-only dashboard checks.')
+ auth=false;await page.reload();await page.getByText('Private dashboard.').waitFor();assert.equal(await page.locator('.campaign-atlas canvas,.campaign-activity li').count(),0);assert.deepEqual(errors,[]);console.log(name+' passed the direct website entry, bilingual permission guidance, capture, receipt, list, map, and requester-only dashboard checks.')
  }finally{await b.close()}}
  }finally{server.closeAllConnections();server.close()}})().catch(e=>{console.error(e);process.exit(1)})

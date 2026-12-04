@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {assertVenueCount} from './helpers/venue-approvals.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -22,7 +23,9 @@ test('one private prepayment, multiple phones and exactly ten shared venue credi
  await assert.rejects(job('claim',{venuePosition:{...shot(0),lat:0},takenAt:Date.now()}),/422/);await assert.rejects(job('demo',{...shot(0),lat:0}),/422/);
  const members=d.prepare('SELECT count(*) n FROM caracas_members').get().n
  assert.equal((await job('claim',{venuePosition:shot(0),takenAt:Date.now()})).privateTest,true)
+ await assertVenueCount(db,0)
  for(let i=0;i<10;i++){assert.equal((await (i%2?call('photo','a',shot(i)):job('demo',shot(i)))).earnedSats,1925);if(i===0)await assert.rejects(call('photo','a',shot(0)),/409/)}
+ await assertVenueCount(db,10)
  assert.equal(d.prepare('SELECT count(*) n FROM caracas_members').get().n,members);assert.equal(d.prepare('SELECT count(*) n FROM campaign_credit').get().n,0);assert.equal(d.prepare('SELECT count(*) n FROM caracas_demo_winner').get().n,0);
  assert.equal(d.prepare("SELECT count(DISTINCT worker) AS n FROM submissions WHERE mission='tester:venue-ten'").get().n,2);await assert.rejects(job('demo',shot(12)),/409/);
  assert.equal((await call('status','a')).remaining,0);await assert.rejects(call('photo','a',shot(11)),/409/);assert.equal(d.prepare("SELECT sum(amount) AS n FROM submissions WHERE state='accepted' AND mission='tester:venue-ten'").get().n,19250)

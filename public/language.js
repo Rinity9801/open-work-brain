@@ -351,10 +351,9 @@ Show a thumbnail on the public job page (optional). Your pay stays the same.|Mos
 Publish thumbnail without faces or personal details|Publicar miniatura sin rostros ni datos personales
 Withdraw photo sharing permission|Retirar permiso para mostrar la foto
 When your phone asks for your location, tap Allow.|Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.
-Earn US$1 in this room|Gana US$1 en esta sala
+Open the job board|Abrir la lista de tareas
 Photograph a room poster|Fotografía un afiche de la sala
 Completed posters in Venezuela|Afiches completados en Venezuela
-Scan. Photograph any of the three posters. Earn US$1.|Escanea el código. Fotografía uno de los tres afiches y gana US$1.
 One reward per worker account.|Una recompensa por cuenta.
 Open the room job|Abrir la tarea de la sala
 Awaiting room funding. Rewards are not open yet.|Falta el prepago. Las recompensas aún no están disponibles.
@@ -367,7 +366,6 @@ You’ve earned your room reward|Ya ganaste tu recompensa de la sala
 US$1 credited|US$1 acreditado
 {n} sats are available in Earnings.|Tienes {n} sats disponibles en Ganancias.
 Open Earnings to withdraw|Abre Ganancias para retirar
-Show audience QR|Mostrar el QR al público
 List|Lista
 Map|Mapa
 Poster campaign dashboard|Panel de la campaña de afiches

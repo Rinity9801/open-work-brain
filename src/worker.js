@@ -93,6 +93,13 @@ export default {async scheduled(event,env,ctx){
   if(data.job)data.job.canRemove=canRemove&&['marketplace','poster_job'].includes(data.job.kind)&&!data.job.removed
   return json(data)
  }
+ if(p==='/api/venue/approvals'){
+  if(method!=='GET')fail(405,'Unsupported request.')
+  // One snapshot of committed venue rewards. Polling never touches worker sessions or payment flows.
+  const count=await db.prepare(`SELECT (SELECT count(*) FROM room_credits)
+    + (SELECT count(*) FROM tester_credits) + (SELECT count(*) FROM demo_credit) AS n`).first('n')
+  return json({count})
+ }
  if(p==='/api/caracas/completed-map'){
   if(env.CAMPAIGN_ENABLED!=='1')fail(404,'Not open.')
   if(method!=='GET')fail(405,'Unsupported request.')

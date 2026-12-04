@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import front from '../front/entry.js'
+import worker from '../src/worker.js'
 const token='0'.repeat(64), origin='https://brain.openwork.works'
 async function hit(path,opts,env={}){return front.fetch(new Request(origin+path,opts),{BRAIN:{fetch:r=>new Response(r.headers.get('cookie')+' / '+r.headers.get('x-ow-pilot'))},PILOT_TOKEN:token,...env})}
 test('paid work stays closed, authorized pilot reaches same backend, token removed',async()=>{
@@ -46,4 +47,12 @@ test('only a read of the exact campaign map reaches its account check while paid
  assert.equal((await hit('/api/caracas/completed-map',{method:'POST'})).status,503)
  assert.equal((await hit('/api/caracas/completed-map',{method:'HEAD'})).status,503)
  assert.equal((await hit('/api/caracas/completed-map/other')).status,503)
+})
+
+test('spectators can only read the exact venue count and load its display assets while the market is paused',async()=>{
+ for(const path of ['/api/venue/approvals','/venue-celebration.js','/venue-celebration.css'])assert.equal((await hit(path)).status,200)
+ for(const method of ['POST','PUT','DELETE','HEAD'])assert.equal((await hit('/api/venue/approvals',{method})).status,503)
+ assert.equal((await hit('/api/venue/approvals/private')).status,503)
+ const open={OPEN_FOR_WORK:'yes',BRAIN:{fetch:r=>worker.fetch(r,{})}}
+ for(const method of ['POST','PUT','DELETE','HEAD'])assert.equal((await hit('/api/venue/approvals',{method,headers:{origin}},open)).status,405)
 })

@@ -89,7 +89,10 @@ export async function caracas(req,env,c,svc={}){
   const count=await one(db,"SELECT count(*) n FROM caracas_captures WHERE state='approved'")
   return json({approved:count.n,photos:(await list(db,"SELECT g.public_id FROM poster_gallery g JOIN caracas_captures c ON c.id=g.capture WHERE c.gallery_ok=1 AND c.state='approved' AND c.jpeg IS NOT NULL AND c.checked>=? ORDER BY c.uploaded DESC,g.public_id",now-14*day)).map(r=>r.public_id)})
  }
- if(op==='room'&&req.method==='GET')return json(await roomStatus(db,id))
+ if(op==='room'&&req.method==='GET'){
+  const [room,venue]=await Promise.all([roomStatus(db,id),tester()])
+  return json({...room,venueRewardsAvailable:venue?.funded?Math.max(0,10-venue.used):0})
+ }
  if(op==='dashboard'&&req.method==='GET'){
   if(!reviewer)fail(npub&&!activeKey?401:403,'Sign in as the campaign reviewer to open this dashboard.')
   const f=await readfund()

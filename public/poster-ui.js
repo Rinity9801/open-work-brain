@@ -126,18 +126,18 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
  let stream=null,disposed=false,step=0,image=null,fix=null,time=0,venueMatch=false,venueClaimed=false;
  const active=()=>!disposed&&alive()&&box.isConnected;
  function stop(){if(stream)for(const t of stream.getTracks())t.stop();stream=null;v.srcObject=null;v.hidden=true}
- function cleanup(){step++;disposed=true;stop();document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',cleanup)}
+ function cleanup(){step++;disposed=true;delete box.dataset.venueBusy;stop();document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',cleanup)}
  function hidden(){if(document.hidden&&stream){step++;stop();if(active()){startUI();status.textContent='Cámara en pausa. Ábrela cuando estés listo.'}}}
  document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',cleanup);
  const start=button('Abrir cámara',async()=>{
   if(sitePermission&&!sitePermission.checked){status.textContent='Confirma el permiso del lugar antes de abrir la cámara.';sitePermission.focus();return}if(!navigator.mediaDevices?.getUserMedia){status.textContent='Abre esta página en un navegador con acceso a la cámara.';return}
-  const s=++step;start.disabled=true;status.textContent='Abriendo cámara…';
+  const s=++step;box.dataset.venueBusy='';start.disabled=true;status.textContent='Abriendo cámara…';
   try{const incoming=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});if(s!==step||!active()){incoming.getTracks().forEach(t=>t.stop());return}stream=incoming;v.hidden=false;v.srcObject=stream;controls.replaceChildren(take,cancel);take.disabled=true;
    try{await v.play()}catch(e){if(e.name!=='NotAllowedError')throw e;controls.replaceChildren(button('Iniciar vista previa',async()=>{try{await v.play();if(active()){controls.replaceChildren(take,cancel);take.disabled=false;status.textContent='Encuadra el afiche en el lugar.'}}catch{status.textContent='La vista previa no pudo iniciarse.'}}),cancel);status.textContent='Toca Iniciar vista previa para ver la cámara.';return}
    if(active()&&s===step){take.disabled=false;status.textContent='Encuadra el afiche en el lugar.'}
   }catch{if(active()&&s===step){stop();startUI();status.textContent='No se pudo abrir la cámara. Revisa el permiso de cámara del sitio.'}}finally{start.disabled=false}
  },false);
- function startUI(){share.checked=false;image=fix=null;time=0;venueMatch=venueClaimed=false;preview.hidden=true;preview.width=preview.height=0;controls.replaceChildren(start);start.disabled=false}
+ function startUI(){delete box.dataset.venueBusy;share.checked=false;image=fix=null;time=0;venueMatch=venueClaimed=false;preview.hidden=true;preview.width=preview.height=0;controls.replaceChildren(start);start.disabled=false}
  const cancel=button('Cerrar cámara',()=>{step++;stop();startUI();status.textContent=''}),redo=button('Volver a tomar',()=>{step++;stop();startUI();start.click()});
  const take=button('Tomar foto',async()=>{
   if(!stream||!v.videoWidth){status.textContent='La cámara todavía se está preparando.';return}

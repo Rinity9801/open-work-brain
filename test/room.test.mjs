@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {assertVenueCount} from './helpers/venue-approvals.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {Fake} from './helpers/cashu.mjs'
@@ -21,14 +22,18 @@ test('separate room prepayment buys exactly 25 simultaneous rewards, excluding d
  const claims=await Promise.allSettled(Array.from({length:26},(_,n)=>call('room'+n,'claim')));assert.equal(claims.filter(x=>x.status==='fulfilled').length,25)
  const photo=n=>({...point,takenAt:t,aiConsent:true,jpeg:frame(n)})
  assert.equal((await call('room0','photo',photo(0),'reject')).credited,false)
+ await assertVenueCount(db,0)
  assert.equal((await call('room0','photo',photo(0))).earnedSats,1280)
+ await assertVenueCount(db,1)
  assert.equal((await call('room0','photo',photo(1))).already,true)
  await assert.rejects(call('room1','photo',photo(0)),/already used/)
+ await assertVenueCount(db,1)
  for(let n=1;n<24;n++)assert.equal((await call('room'+n,'photo',photo(n))).credited,true)
  t+=16*60000;point.takenAt=t
  await assert.rejects(call('room24','photo',photo(24)),/Reserve/)
  assert.equal((await roomStatus(db,'room25',t)).remaining,1);await call('room25','claim');await call('room25','photo',photo(25))
  assert.deepEqual([(await roomStatus(db,null,t)).remaining,(await roomStatus(db,null,t)).credited],[0,25])
+ await assertVenueCount(db,25)
  assert.equal(d.prepare("SELECT sum(amount) n FROM submissions WHERE mission='room:posters-25' AND state='accepted'").get().n,32000)
  assert.equal(d.prepare("SELECT count(*) n FROM campaign_credit").get().n,0)
  assert.deepEqual(await completedPosters(db),[]);assert.equal(w.issues,1)

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/poster-map.css">
 <link rel="stylesheet" href="/task-map.css">
 <link rel="stylesheet" href="/header.css">
+<link rel="stylesheet" href="/venue-celebration.css">
 </head>
 <body class="market-page">
 <div class="shell">
@@ -17,7 +18,21 @@
 <h1 class="deck-intro">Freedom to earn.</h1><p>Loading the task board…</p>
 <noscript>Enable JavaScript to browse or post a task.</noscript>
 </main>
+<div id="venue-area" translate="no" hidden>
+  <span class="venue-heading"><span lang="en">Venue poster approvals</span><span lang="es">Afiches aprobados en la sede</span></span>
+  <div id="venue-celebration" hidden aria-hidden="true">
+    <span class="venue-mark">✳</span>
+    <div class="venue-message"><strong lang="en"></strong><span lang="es"></span></div>
+  </div>
+  <button id="venue-sound" type="button" aria-pressed="false">
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="venue-on" d="M17 8q4 4 0 8m3-11q7 7 0 14"/><path class="venue-off" d="m17 10 4 4m0-4-4 4"/></svg>
+    <span lang="en"><span class="venue-off">Turn sound on</span><span class="venue-on">Mute sound</span></span>
+    <span lang="es"><span class="venue-off">Activar sonido</span><span class="venue-on">Silenciar</span></span>
+  </button>
+  <span id="venue-live" role="status" aria-live="polite" aria-atomic="true"></span>
+</div>
 <footer><span class="footmark" aria-hidden="true">✳</span> OpenWork</footer>
 </div>
 <script type="module" src="/market.js"></script>
+<script type="module" src="/venue-celebration.js"></script>
 <script type="module" src="/header-menu.js"></script></body></html>

@@ -163,7 +163,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   function claimButton(atVenue){
    const label=atVenue?'Comprobar disponibilidad en la sede':'Aceptar trabajo'
    const accept=btn(label,()=>safe(async()=>{
-    accept.disabled=true;accept.textContent='Comprobando ubicación…'
+    accept.dataset.venueBusy='';accept.disabled=true;accept.textContent='Comprobando ubicación…'
     try{
      const position=await locate();if(!visible())return
      const takenAt=Date.now();let useVenue=atVenue
@@ -174,7 +174,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
      if(!visible())return
      if(useVenue){if(result.venue!==true||result.paid!==true)throw Error('No hay una recompensa financiada en esta sede.');venue=result}
      focusCamera=true;await load()
-    }finally{accept.textContent=label;accept.disabled=false}
+    }finally{delete accept.dataset.venueBusy;accept.textContent=label;accept.disabled=false}
    }),!atVenue)
    return accept
   }

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {assertVenueCount} from './helpers/venue-approvals.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
@@ -60,6 +61,7 @@ test('Caracas campaign requires funding, successful location check and authorize
  const {posters}=await(await send('dashboard','leo')).json();assert.equal(posters.length,1);assert.deepEqual([posters[0].lat,posters[0].lng,posters[0].status],[10.5,-66.9,'credited']);assert.ok(!('worker' in posters[0]))
  const pub=await (await send('',null)).json();assert.deepEqual(pub.mine,[]);assert.deepEqual(pub.reviews,[]);assert(!JSON.stringify(pub).includes('-66.89'))
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,1);assert.equal(raw.prepare("SELECT amount FROM submissions WHERE worker='worker' AND state='accepted'").get().amount,2000)
+ await assertVenueCount(env.DB,0)
  const lg=await board(env,'worker');assert.equal(lg.me.xp,10);assert.deepEqual(lg.rows.map(r=>[r.name,r.xp]),[['You',10]])
 })
 test('Passing proofs auto-credit once, while unclear and rejected photos stay uncredited',async()=>{
@@ -139,8 +141,11 @@ test('One eligible demo phone earns once and can recover its receipt without usi
  assert.equal((await reserve.json()).paid,true)
  assert.equal((await (await send('demo','worker',x,'reject')).json()).credited,false)
  const inconclusive=await (await send('demo','worker',x,'review')).json();assert.equal(inconclusive.credited,false);assert.equal(inconclusive.rewardMode,'eligible')
+ await assertVenueCount(env.DB,0)
  assert.equal((await (await send('demo','worker',x)).json()).earnedSats,2000)
+ await assertVenueCount(env.DB,1)
  assert.equal((await (await send('demo','worker',x)).json()).replayed,true)
+ await assertVenueCount(env.DB,1)
  assert.equal((await send('demo','worker',{...x,jpeg:frame(8)})).status,409)
  const s=await (await send('demo-status','worker')).json();assert(s.minePaid);assert(s.credited)
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_captures').get().n,0)
