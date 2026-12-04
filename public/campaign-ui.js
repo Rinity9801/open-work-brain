@@ -23,6 +23,11 @@ const reasons={
  'Photograph the poster attached to a wall or a board secured to a wall.':'Fotografía el afiche sujeto a una pared o una cartelera fijada a la pared.',
  'The supplied design appears mounted on a wall or wall-mounted board.':'El afiche parece estar fijado a la pared o a una cartelera montada en ella.'
 };
+export function posterAvailability(remaining){
+ if(remaining===0)return 'No funded posters left';
+ if(remaining===1)return '1 funded poster left';
+ return remaining+' funded posters left';
+}
 export function campaignVideo(){
  const video=n('video',undefined,'campaign-video');video.controls=true;video.playsInline=true;video.preload='none';video.poster='/caracas-brief.jpg';video.src='/caracas-brief.mp4';video.setAttribute('aria-label','Video del trabajo en Venezuela');video.append(link('Abrir video','/caracas-brief.mp4'));const group=n('div');group.append(video,document.createElement('poster-strip'));return group
 }
@@ -123,28 +128,33 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(!venue?.privateTest&&'myVenueHoldUntil' in d)venue=Number.isFinite(d.myVenueHoldUntil)&&d.myVenueHoldUntil>Date.now()?{paid:true,holdUntil:d.myVenueHoldUntil}:null
   if(published||complete){bill=null;clearTimeout(timer)}
   const used=d.myPlacementsUsed??(d.mine||[]).filter(r=>r.status!=='rejected').length;
-  const about=card(),approved=Number(d.approved)||0,count=d.count;
-  about.classList.add('campaign-overview');
+  const overview=card(),about=n('div',undefined,'campaign-copy stack'),approved=Number(d.approved)||0;
+  overview.classList.add('campaign-overview');
+  overview.append(about);
   about.append(n('p',d.requester||'Leo L.','kicker'),n('p','La meta es pegar hasta 250 afiches en Venezuela antes de las 2:00 p. m., hora de Caracas. Máximo cinco por persona.'),n('p','Afiches financiados: '+d.fundedCount+'. Aprobados: '+approved+'.','state'));
-  if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Todos los cupos están ocupados.':d.seatsRemaining+' de '+(d.seatCap||50)+' cupos disponibles para participantes.','state'));
-  if(!ownerMode&&!venue&&(d.privateTestsRemaining>0||(!d.claimed&&published&&d.seatsRemaining!==0&&d.placementsRemaining!==0)||(d.venueOpen&&(!d.claimed||d.placementsRemaining===0||used>=5)))){
-   const accept=btn('Aceptar trabajo',()=>safe(async()=>{
+  const open=published&&d.placementsRemaining>0;
+  if((published||complete||d.state==='awaiting_funding')&&Number.isInteger(d.placementsRemaining))about.append(n('p',posterAvailability(d.placementsRemaining),'state'));
+  if(d.claimed)about.append(n('p','Has enviado '+used+' de los 5 afiches permitidos por persona.','state'));
+  else if(open)about.append(n('p','Puedes aceptar el trabajo mientras queden afiches financiados. Aceptarlo no reserva un afiche.','hint'));
+  if(!ownerMode&&!venue&&((!d.claimed&&open)||d.privateTestsRemaining>0||(d.venueOpen&&(!d.claimed||!open||used>=5)))){
+   const venueOnly=!open||d.claimed;
+   const label=venueOnly?'Comprobar disponibilidad en la sede':'Aceptar trabajo';
+   const accept=btn(label,()=>safe(async()=>{
     accept.disabled=true;accept.textContent='Comprobando ubicación…'
     try{
     const position=await locate();if(!visible())return
     const {insideVenezuela}=await import('./poster-geo.js')
-    const local=insideVenezuela(position.lat,position.lng,position.accuracy)
+    const local=!venueOnly&&insideVenezuela(position.lat,position.lng,position.accuracy)
     await session();const result=await api('caracas/claim',local?{}:{venuePosition:position,takenAt:Date.now()})
     if(!visible())return
     if(!local&&(result.venue!==true||result.paid!==true))throw Error('No hay una recompensa financiada en esta sede.')
     venue=result.venue===true?result:null;focusCamera=true;await load()
-    }finally{accept.textContent='Aceptar trabajo';accept.disabled=false}
+    }finally{accept.textContent=label;accept.disabled=false}
    }),true);about.append(n('p',locationHint,'hint'),accept)
   }
-  if(d.placementsRemaining===0&&!complete)about.append(n('p','Por ahora no quedan afiches financiados disponibles.','notice'));
-  about.append(campaignVideo());
+  const media=campaignVideo();overview.append(...media.children);
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
-  about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?'US$1 por afiche aprobado. Afiches financiados por ahora: '+d.fundedCount+'.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
+  about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?'US$1 por afiche aprobado. Afiches financiados por ahora: '+d.fundedCount+'.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(overview);
 
   if(ownerMode&&d.nostrReview&&!d.reviewer){
    const {connect}=await import('./vendor/primal/primal.js'),{renderQR}=await import('./market-qr.js')
@@ -160,7 +170,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   }
   if(ownerMode&&d.nostrReview&&d.reviewer&&!owner){if(!d.reviews?.length)body.append(n('p','No hay afiches pendientes de revisión.'));about.prepend(link('Abrir panel de la campaña','#poster-dashboard','action'));reviews(body,d.reviews,true,d.autoApprove);body.append(btn('Actualizar estado',refresh));return}
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
-  if(published)share(about);
+  if(published)share(overview);
   const guide=card();guide.append(n('h2','Tarea 1 · Haz y pega un afiche'));const ol=n('ol');for(const t of ["Mira el video de arriba.", "Haz un afiche que pida la libertad de los presos políticos.", "Pégalo en una pared que dé a la calle.", "En OpenWork, toca Aceptar trabajo. Cuando el teléfono te pida acceso a tu ubicación, toca Permitir. Toma una foto del afiche ya pegado y envíala para que OpenWork verifique dónde la tomaste.", "OpenWork revisará cada envío. Por cada afiche aprobado recibirás el equivalente a US$1 en bitcoin a través de Lightning, hasta US$5 por persona.", "Retira el pago desde Ganancias. Si usas Binance, puedes enviarlo allí con una factura de depósito de BTC por Lightning generada en tu cuenta."])ol.append(n('li',t));guide.append(ol);const original=link('Descargar ejemplo (opcional)','/afiche-libertad.jpg','action secondary');original.download='afiche-libertad.jpg';guide.append(original);body.append(guide);areaEditor(body,d);
   if(d.owner)about.prepend(link('Abrir panel de la campaña','#poster-dashboard','action'));
   if(owner){reviews(body,d.reviews,true,d.autoApprove);if(d.state==='draft'&&!bill){const fund=card();fund.append(n('h2','Financiar la campaña y la demo'),n('p','Al continuar se solicita la misma factura única de US$60 que en el enlace privado de financiación. El trabajo se publica al confirmar el pago.'),fundingSplit(),btn('Preparar factura de US$60',()=>safe(makeInvoice),true));body.append(fund)}
@@ -171,7 +181,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(Array.isArray(d.mine)&&d.mine.some(r=>r.status==='approved'))body.append(link('Ver mis ganancias','/league#earnings','action secondary'));
    if(!venue&&d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
    else if(!venue&&published&&!d.claimed){/* Claim control is at the top. */}
-   else if(venue||(published&&d.claimed&&approved<count&&used<5&&d.placementsRemaining!==0)){
+   else if(venue||(open&&d.claimed&&used<5)){
     if(venue?.privateTest)body.append(n('p','Venue rewards remaining: '+d.privateTestsRemaining,'notice'));else if(venue)body.append(n('p','Tu recompensa de US$1 está reservada por 15 minutos.','notice'))
     camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result;if(result?.credited)venue=null;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
   }

@@ -120,7 +120,7 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
   const stats=Object.assign(el('div'),{className:'campaign-stats'})
   stats.append(
    metric('Funded placements',summary.funded,summary.placementsRemaining+' available · '+summary.goal+' target'),
-   metric('Participant slots',summary.claimed+' / '+summary.seatCap,summary.seatsRemaining+' available'),
+   metric('Participants',summary.participantCount,''),
    metric('Photos submitted',summary.submitted,''),
    metric('Approved posters',summary.counts.approved,summary.fullyWithdrawn+' fully withdrawn')
   )

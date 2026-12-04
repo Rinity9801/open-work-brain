@@ -22,7 +22,7 @@ async function check(name,engine){
    if(resource==='caracas'&&campaign){
     if(id==='gallery'&&action)return route.fulfill({contentType:'image/png',body:thumbnail});
     if(id==='gallery')return route.fulfill({json:{approved:18,photos:gallery}});
-    return route.fulfill({json:{state:'published',placementsRemaining:242,seatsRemaining:29,seatCap:51}});
+    return route.fulfill({json:{state:'published',placementsRemaining:242,participantCount:120}});
    }
    if(resource==='session')return route.fulfill({json:{}});
    if(resource!=='market')return route.fulfill({status:404,json:{}});
@@ -101,6 +101,7 @@ async function check(name,engine){
   const strip=page.locator('.job-slide:not([aria-hidden]) poster-strip');
   const count=strip.getByText('18 posters have already been put up.',{exact:true});
   await count.waitFor();
+  await activeSlide.getByText('242 funded posters left',{exact:true}).waitFor();
   const rail=strip.locator('.poster-rail');
   assert.equal(await rail.isVisible(),false);
 
@@ -122,6 +123,7 @@ async function check(name,engine){
   assert.equal(await page.locator('.job-position').textContent(),'1 of 2');
   await control('Cambiar a español').tap();
   await strip.getByText('Ya se colocaron 18 afiches.',{exact:true}).waitFor();
+  await activeSlide.getByText('Quedan 242 afiches financiados',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 
   // Two originals fit on the phone. A full viewport of silent repeats must still

@@ -5,13 +5,17 @@ const video=fs.readFileSync(path.join(__dirname,'../fixtures/first-impression.mp
 const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jAvsAAAAASUVORK5CYII=','base64');
 const ids=Array.from({length:4},(_,i)=>'44444444-4444-4444-8444-44444444444'+i);
 const longText='Read the full opening hours on the notice at the market entrance. '.repeat(60).trim();
-const jobs=ids.map((id,i)=>({id,title:['Photograph the market hours','A long title describing the notice at the entrance and the information that should appear in a clear photograph','Read a sign','Check a place'][i],
+const posterTitle={en:'Put up a poster calling for the release of political prisoners',es:'Coloca un afiche por la libertad de los presos políticos'};
+const longTitle='Photograph the opening hours posted at the market entrance and include the whole notice in a clear photo for our records';
+const longWord='communitynoticeboard'.repeat(6);
+assert.equal(longTitle.length,120);assert.equal(longWord.length,120);
+const jobs=ids.map((id,i)=>({id,title:['Photograph the market hours',longTitle,'Read a sign',longWord][i],
  details:i===1?longText:'Read the market opening hours.',reward:1000,state:'published',media:i<2?[{type:'file',mime:i?'video/mp4':'image/png',name:i?'brief.mp4':'notice.png',url:'/api/market/'+id+'/media'}]:i===2?[{type:'link',url:'https://example.invalid/notice.jpg'}]:[]}));
 const gallery=ids.concat(ids);
 
 async function check(engineName,engine){
  const browser=await engine.launch({executablePath:process.env[engineName.toUpperCase()+'_BIN']});
- try{for(const [width,height,locale,motion] of [[320,568,'es-VE','reduce'],[390,844,'en-US','no-preference'],[1280,900,'en-US','reduce']]){
+ try{for(const [width,height,locale,motion] of [[320,568,'es-VE','reduce'],[320,568,'en-US','no-preference'],[390,844,'en-US','no-preference'],[1280,900,'en-US','reduce'],[1280,900,'es-VE','reduce']]){
   const page=await browser.newPage({viewport:{width,height},locale,reducedMotion:motion,isMobile:width<500,hasTouch:width<500});
   const errors=[],external=[],loaded=[],writes=[];
   let releaseGallery;const gate=new Promise(resolve=>{releaseGallery=resolve});
@@ -44,8 +48,27 @@ async function check(engineName,engine){
   });
   const fits=(child,parent)=>child.x>=parent.x-.5&&child.y>=parent.y-.5&&child.x+child.w<=parent.x+parent.w+.5&&child.y+child.h<=parent.y+parent.h+.5;
   const stable=(before,after)=>{for(const k of Object.keys(before))for(const f of Object.keys(before[k]))assert(Math.abs(before[k][f]-after[k][f])<1,engineName+' '+width+' '+k+'.'+f+' changed')};
+  const fullTitle=async text=>{
+   const heading=slide.getByRole('heading',{name:text,exact:true});
+   await heading.waitFor();
+   const result=await heading.evaluate(h=>{
+    const range=document.createRange();range.selectNodeContents(h);
+    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};
+    return {box:rect(h),card:rect(h.closest('article')),lines:Array.from(range.getClientRects(),r=>({x:r.x,y:r.y,w:r.width,h:r.height})),
+     clamp:getComputedStyle(h).webkitLineClamp};
+   });
+   assert.equal(result.clamp,'none');
+   assert(result.lines.length>0);
+   for(const line of result.lines){
+    // Typographic ascenders can extend a pixel beyond a tight line box.
+    assert(fits(line,{x:result.box.x,y:result.box.y-3,w:result.box.w,h:result.box.h+6}),'clipped title '+text+' '+JSON.stringify(result));
+    assert(fits(line,result.card),'title outside card '+text);
+   }
+  };
   await page.goto(process.env.DECK_PREVIEW_URL);
   await slide.locator('video[controls][playsinline]').waitFor();await page.locator('.job-position').waitFor();
+  const lang=locale.startsWith('es')?'es':'en';
+  await fullTitle(posterTitle[lang]);
   const initial=await measured();
   assert(Math.abs(initial.frame.w/initial.frame.h-9/16)<.01);assert(fits(initial.frame,initial.card));
   releaseGallery();await slide.locator('.poster-rail img').first().waitFor();
@@ -55,11 +78,14 @@ async function check(engineName,engine){
   }
   assert((await slide.locator('.poster-strip-heading').boundingBox()).y<(await slide.locator('.poster-rail').boundingBox()).y);
   assert.equal(await slide.locator('video').evaluate(e=>getComputedStyle(e).objectFit),'contain');
-  assert.equal(await page.locator('html').getAttribute('lang'),locale.startsWith('es')?'es':'en');
+  assert.equal(await page.locator('html').getAttribute('lang'),lang);
+  const toggle=page.locator('#language-switch');
+  await toggle.click();await fullTitle(posterTitle[lang==='es'?'en':'es']);
+  await toggle.click();await fullTitle(posterTitle[lang]);stable(initial,await measured());
   await snap('campaign');
   for(let i=0;i<jobs.length;i++){
    await page.locator('.job-browse button').last().click();
-   await slide.getByRole('heading',{name:jobs[i].title,exact:true}).waitFor();
+   await fullTitle(jobs[i].title);
    if(i===0){await page.waitForFunction(()=>document.querySelector('.job-slide:not([aria-hidden]) .job-media img')?.naturalWidth>0);await snap('upload')}
    if(i===1){
     await page.waitForFunction(()=>document.querySelector('.job-slide:not([aria-hidden]) .job-media video')?.videoWidth>0);
@@ -79,7 +105,7 @@ async function check(engineName,engine){
   await page.locator('.job-browse button').first().click();await slide.getByRole('heading',{name:jobs[1].title}).waitFor();
   await page.locator('.job-view').click();await page.locator('.card p.detail').getByText(longText,{exact:true}).waitFor();
   assert.deepEqual(errors,[]);await page.close();
-  console.log(engineName+' '+width+'×'+height+' '+locale+' '+motion+': stable cards, gallery, CTA, attachment previews and full instructions');
+  console.log(engineName+' '+width+'×'+height+' '+locale+' '+motion+': full titles, stable cards, gallery, CTA, attachment previews and full instructions');
  }}finally{await browser.close()}
 }
 (async()=>{for(const [name,engine] of Object.entries({chromium,webkit}))await check(name,engine)})().catch(e=>{console.error(e);process.exitCode=1});

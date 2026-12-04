@@ -2,7 +2,7 @@ import {account as refreshAccount} from './account.js';
 import {presentation} from './presentation.js';
 import {showJobAdmin} from './job-admin.js';
 import {setupLanguage} from './language.js';
-import {campaignVideo,showCampaign,showDemoFunding} from './campaign-ui.js';
+import {posterAvailability,campaignVideo,showCampaign,showDemoFunding} from './campaign-ui.js';
 import {posterEditor,posterBrief,proofList,placementCamera,shareTask} from './poster-ui.js';
 // All money amounts and task states are confirmed by the Worker. Rendering a QR never publishes a task.
 const root=document.querySelector('#content');
@@ -40,8 +40,8 @@ function errMsg(e){return e?.name==='AbortError'?'The request took too long. Che
 function errorRetry(node,e){clear(node);node.append(notice(errMsg(e),true),button('Try again',()=>render(),true))}
 function taskCard(t){const c=card(),line=el('div',undefined,'row');line.append(original('h2',t.title),el('span',sats(t.reward),'reward'));c.append(line,original('p',t.details?.length>160?t.details.slice(0,157)+'…':t.details,'detail'),el('p',stateLabel(t.state),'state'));if(idOK(t.id))c.append(a('View task',openTask(t.id),'small-link'));return c}
 function mediaView(t){const links=[];for(const m of t.media||[]){const url=m.type==='link'?external(m.url):localHref(m.url);if(!url)continue;const n=a(m.name||(m.type==='link'?'Supporting link':'Download attachment'),url,'small-link');if(m.type==='link'){n.target='_blank';n.rel='noopener noreferrer external';n.textContent+=' ↗'}else n.download=m.name||'attachment';const li=el('li');li.append(n);links.push(li)}if(!links.length)return null;const wrap=el('div'),list=el('ul',undefined,'reference-list');list.append(...links);wrap.append(el('h3','Supporting material'),list);return wrap}
-function fundedCampaign(c,paid){return paid===true&&(c?.venueOpen===true||(c?.state==='published'&&(c.claimed||(c.placementsRemaining!==0&&c.seatsRemaining!==0))))}
-async function tasks(g){head('Openwork tasks','Prepaid tasks and their rewards.','#home','Jobs');const list=el('div',undefined,'card-list');root.append(list);list.append(el('p','Loading tasks…','busy'));try{const [d,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);if(!active(g))return;clear(list);const items=d.paidOpen?(d.tasks||[]):[],campaignLive=fundedCampaign(campaign,d.paidOpen);if(campaignLive){const c=card(),line=el('div',undefined,'row');line.append(el('h2','Coloca un afiche por la libertad de los presos políticos'),el('span','US$1 por colocación','reward'));c.append(line,campaignVideo(),el('p','US$1 por afiche aprobado. Afiches financiados por ahora: '+campaign.fundedCount+'.','hint'),a('Ver trabajo','#caracas-posters','small-link'));list.append(c)}const im=await api('impressions').catch(()=>null);if(im){const c=card();c.append(el('h2',impressionTitle),el('p','Leo L. · US$1 per response · '+(im.funded?im.remaining+' spots available':'Awaiting funding')),actionLink('View job','#first-impressions'));list.append(c)}if(items.length)list.append(...items.map(taskCard));else if(!campaignLive&&!im){const c=card();c.append(el('h2','No open tasks yet'),el('p','Tasks appear here once their Lightning payment is confirmed.','detail'),actionLink('Post a Task','#post'));list.append(c)}if((d.assigned||[]).length){list.append(el('h2','Your work','subhead'),...d.assigned.map(taskCard))}}catch(e){if(active(g))errorRetry(list,e)}}
+function fundedCampaign(c,paid){return paid===true&&(c?.venueOpen===true||(c?.state==='published'&&(c.claimed||c.placementsRemaining>0)))}
+async function tasks(g){head('Openwork tasks','Prepaid tasks and their rewards.','#home','Jobs');const list=el('div',undefined,'card-list');root.append(list);list.append(el('p','Loading tasks…','busy'));try{const [d,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);if(!active(g))return;clear(list);const items=d.paidOpen?(d.tasks||[]):[],campaignLive=fundedCampaign(campaign,d.paidOpen);if(campaignLive){const c=card(),line=el('div',undefined,'row');line.append(el('h2','Coloca un afiche por la libertad de los presos políticos'),el('span','US$1 por colocación','reward'));c.append(line,campaignVideo());if(Number.isInteger(campaign.placementsRemaining))c.append(el('p',posterAvailability(campaign.placementsRemaining),'hint'));c.append(a('Ver trabajo','#caracas-posters','small-link'));list.append(c)}const im=await api('impressions').catch(()=>null);if(im){const c=card();c.append(el('h2',impressionTitle),el('p','Leo L. · US$1 per response · '+(im.funded?im.remaining+' spots available':'Awaiting funding')),actionLink('View job','#first-impressions'));list.append(c)}if(items.length)list.append(...items.map(taskCard));else if(!campaignLive&&!im){const c=card();c.append(el('h2','No open tasks yet'),el('p','Tasks appear here once their Lightning payment is confirmed.','detail'),actionLink('Post a Task','#post'));list.append(c)}if((d.assigned||[]).length){list.append(el('h2','Your work','subhead'),...d.assigned.map(taskCard))}}catch(e){if(active(g))errorRetry(list,e)}}
 function field(form,key,label,type,opts={}){const wrap=el('div',undefined,'field'),n=el(type==='textarea'?'textarea':'input');n.id='field-'+key;n.name=key;if(type!=='textarea')n.type=type;const l=el('label',label);l.htmlFor=n.id;for(const [k,v] of Object.entries(opts))n[k]=v;wrap.append(l,n);form.append(wrap);return {n,wrap}}
 function draftSave(){if(draft.kind)drafts[draft.kind]=draft;save(draftKey,Object.keys(drafts).length?{drafts}:null)}
 // Post (Alex's Post tab): pick what you need done, then one form. Every form keeps all of the task
@@ -179,7 +179,7 @@ function previewUpload(frame,job){
  return ()=>{controller.abort();if(objectURL)URL.revokeObjectURL(objectURL)};
 }
 
-function jobSlide(job,offset){
+function jobSlide(job,offset,titleSizer){
  const slide=el('article',undefined,'job-slide');
  const front=offset===0;
  if(!front){
@@ -193,11 +193,14 @@ function jobSlide(job,offset){
  const body=el('div',undefined,'job-body'),copy=el('div',undefined,'job-copy'),media=el('div',undefined,'job-media');
  copy.append(jobText('p',job.details,'deck-detail'));
  let dispose;
- if(job.campaign){
-  copy.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of '+(job.seatCap||50)+' spots available':'Up to 50 workers','state'));
+ if(job.campaign&&Number.isInteger(job.placementsRemaining)){
+  copy.append(el('p',posterAvailability(job.placementsRemaining),'state'));
  }
  body.append(copy,media);
- face.append(row,jobText('h2',job.title),body);
+ const heading=el('div',undefined,'job-heading');
+ heading.append(jobText('h2',job.title));
+ if(front&&titleSizer)heading.append(titleSizer);
+ face.append(row,heading,body);
  if(front&&job.campaign){
   const group=campaignVideo();
   media.append(group.querySelector('video'));face.append(group.querySelector('poster-strip'));
@@ -222,6 +225,11 @@ function jobCarousel(host,jobs){
  let index=Math.max(0,jobs.findIndex(job=>job.id===browsedJob));
  let turning=false;
  let slides=[];
+ // Only the neighbouring cards are mounted. Size the active title row to every title
+ // so the cards and controls stay put as jobs change, even after a language switch.
+ const titleSizer=el('div',undefined,'job-title-sizer');
+ titleSizer.setAttribute('aria-hidden','true');
+ if(jobs.length>1)for(const job of jobs)titleSizer.append((job.campaign||job.im?el:original)('span',job.title));
  const wrap=value=>(value+jobs.length)%jobs.length;
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const previous=button('Previous',()=>move(-1),true);
@@ -252,7 +260,7 @@ function jobCarousel(host,jobs){
   releaseMedia();
   const job=jobs[index];
   const offsets=jobs.length===1?[0]:[-1,0,1];
-  slides=offsets.map(offset=>jobSlide(jobs[wrap(index+offset)],offset));
+  slides=offsets.map(offset=>jobSlide(jobs[wrap(index+offset)],offset,titleSizer));
   paint(0);
   stage.replaceChildren(...slides.map(({slide})=>slide));
   position.textContent=`${index+1} of ${jobs.length}`;
@@ -313,7 +321,7 @@ async function deck(g){
   if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
   if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
  }
- {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,seatCap:campaign.seatCap,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche por la libertad de los presos políticos',details:'La meta es pegar hasta 250 afiches en Venezuela antes de las 2:00 p. m., hora de Caracas. Máximo cinco por persona.'}]:[]),...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Five paid video spots. Tell us how you completed the job and got paid from your phone.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
+ {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign,im]=await Promise.all([api('market'),api('caracas').catch(()=>null),api('impressions').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,placementsRemaining:campaign.placementsRemaining,title:'Coloca un afiche por la libertad de los presos políticos',details:'La meta es pegar hasta 250 afiches en Venezuela antes de las 2:00 p. m., hora de Caracas. Máximo cinco por persona.'}]:[]),...(im?[{id:'first-impressions',im:true,funded:im.funded,title:impressionTitle,details:'Five paid video spots. Tell us how you completed the job and got paid from your phone.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
  show()
 }
 const impressionTitle='Task 2 · Record a video testimonial'
@@ -345,5 +353,7 @@ async function impressionPage(g,funding){
  }catch(e){if(active(g))errorRetry(box,e)}
 }
 
-function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id,source]=location.hash.replace(/^#/,'').split('/');if(route==='venue-test'){const key=id;if(key)history.replaceState(null,'',location.pathname+location.search+'#venue-test');presentation(root,'venue-test',{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn,key})}else if(route==='first-impressions'||route==='fund-first-impressions')impressionPage(g,route==='fund-first-impressions');else if(['room','room-screen','poster-dashboard'].includes(route))presentation(root,route,{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn});else if(route==='admin')showJobAdmin(root,id,{api,active:()=>active(g)});else if(route==='work')deck(g);else if(route==='tasks')tasks(g);else if(route==='post')post(g,id);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,{...options,key:null})}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id)history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g,source==='jobs');else {if(['practice-job','demo'].includes(route))history.replaceState(null,'',location.pathname+location.search+'#home');deck(g)}root.focus({preventScroll:true});window.scrollTo(0,0)}
+function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id,source]=location.hash.replace(/^#/,'').split('/');
+ root.classList.toggle('job-detail',['task','first-impressions','caracas-posters','caracas-demo','leo-caracas','room'].includes(route));
+ if(route==='venue-test'){const key=id;if(key)history.replaceState(null,'',location.pathname+location.search+'#venue-test');presentation(root,'venue-test',{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn,key})}else if(route==='first-impressions'||route==='fund-first-impressions')impressionPage(g,route==='fund-first-impressions');else if(['room','room-screen','poster-dashboard'].includes(route))presentation(root,route,{api,session,active:()=>active(g),onLeave:fn=>stopPolling=fn});else if(route==='admin')showJobAdmin(root,id,{api,active:()=>active(g)});else if(route==='work')deck(g);else if(route==='tasks')tasks(g);else if(route==='post')post(g,id);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,{...options,key:null})}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id)history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g,source==='jobs');else {if(['practice-job','demo'].includes(route))history.replaceState(null,'',location.pathname+location.search+'#home');deck(g)}root.focus({preventScroll:true});window.scrollTo(0,0)}
 setupLanguage();refreshAccount().catch(()=>{});window.addEventListener('hashchange',render);window.addEventListener('pageshow',e=>{if(e.persisted){refreshAccount().catch(()=>{});render()}});window.addEventListener('pagehide',()=>stopPolling());render();

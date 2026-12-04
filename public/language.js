@@ -199,10 +199,7 @@ OpenWork · League|OpenWork · Liga
 You|Tú
 Your name|Tu nombre
 Skills|Habilidades
-{n} of {n} participant spots available.|{n} de {n} cupos disponibles para participantes.
 {n} of {n} spots available|{n} de {n} cupos disponibles
-All spots are taken|Todos los cupos están ocupados
-All participant spots are taken.|Todos los cupos están ocupados.
 OpenWork prototype|Prototipo de OpenWork
 The goal is to put up 250 posters across Venezuela by 2:00 p.m. Caracas time. Up to five per person.|La meta es pegar hasta 250 afiches en Venezuela antes de las 2:00 p. m., hora de Caracas. Máximo cinco por persona.
 Task 1 · Make and put up a poster|Tarea 1 · Haz y pega un afiche
@@ -289,7 +286,6 @@ AI auto-approval on|Aprobación automática con IA activada
 Reviewer approval|Aprobación del revisor
 Review and sharing|Revisión y publicación
 Funded placements|Afiches financiados
-Participant slots|Cupos para participantes
 Photos submitted|Fotos enviadas
 Approved posters|Afiches aprobados
 {n} available|{n} disponibles
@@ -431,10 +427,9 @@ US$1 per placement|US$1 por colocación
 Put up a poster calling for the release of political prisoners|Coloca un afiche por la libertad de los presos políticos
 Up to 5 posters per person in Venezuela. US$1 per approved poster. Goal: {n} posters ({n} funded). Put up a poster calling for the release of political prisoners.|Hasta 5 afiches por persona en Venezuela. US$1 por afiche aprobado, con una meta de {n} afiches ({n} financiados). Coloca un afiche por la libertad de los presos políticos.
 Up to 5 posters per person in Venezuela. Printed or handmade, in English or Spanish. {n} of {n} posters funded.|Hasta 5 afiches por persona en Venezuela. Pueden ser impresos o hechos a mano, en inglés o español. {n} de {n} afiches financiados.
-{n} of 50 spots available|{n} de 50 cupos disponibles
-All 50 spots are taken|Los 50 cupos están ocupados
-Your spot is reserved|Tu cupo está reservado
-Up to 50 workers|Hasta 50 participantes
+{n} funded posters left|Quedan {n} afiches financiados
+1 funded poster left|Queda 1 afiche financiado
+No funded posters left|No quedan afiches financiados
 See live jobs|Ver trabajos disponibles
 Loading jobs…|Cargando trabajos…
 Loading the task board…|Cargando el tablero…
@@ -449,9 +444,11 @@ Posters in Venezuela|Afiches en Venezuela
 Posters in Venezuela · OpenWork|Afiches en Venezuela · OpenWork
 Up to 5 posters per person, anywhere in Venezuela. US$1 per approved poster. Goal: {n} posters.|Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: {n} afiches.
 {n} of {n} approved|{n} de {n} aprobadas
-{n} of 50 participant spots available.|{n} de 50 cupos disponibles para participantes.
-You’ve accepted the job. You’ve submitted {n} of your 5 posters.|Ya aceptaste el trabajo. Has enviado {n} de tus 5 afiches.
-All 50 participant spots are taken.|Los 50 cupos están ocupados.
+You’ve submitted {n} of the 5 posters allowed per person.|Has enviado {n} de los 5 afiches permitidos por persona.
+You can join while funded posters remain. Joining does not reserve a poster.|Puedes aceptar el trabajo mientras queden afiches financiados. Aceptarlo no reserva un afiche.
+Check availability at the venue|Comprobar disponibilidad en la sede
+There are no more funded posters available right now.|Por ahora no hay más afiches financiados.
+You’ve submitted 5 posters. If a photo is rejected, you can try again.|Ya enviaste 5 afiches. Si se rechaza una foto, puedes volver a intentarlo.
 Accept job|Aceptar trabajo
 No funded poster placements are available right now.|Por ahora no quedan afiches financiados disponibles.
 Reward per approved poster: {n} sats.|Importe por colocación aprobada: {n} sats.

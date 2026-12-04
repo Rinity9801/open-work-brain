@@ -11,18 +11,19 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
 
  await page.route('**/api/**',async r=>{
   const path=new URL(r.request().url()).pathname,body=r.request().method()==='POST'?r.request().postDataJSON():null
+  if(path==='/api/nostr/status')return r.fulfill({json:{signedIn:false}});
   if(path==='/api/caracas/gallery')return r.fulfill({json:{approved:0,photos:[]}});
-  if(path==='/api/caracas')return r.fulfill({json:{state:'published',claimed:false,owner:false,city:'venezuela',count:150,fundedCount:50,seatsRemaining:50,placementsRemaining:50,areas:[]}})
+  if(path==='/api/caracas')return r.fulfill({json:{state:'published',claimed:false,owner:false,city:'venezuela',count:250,fundedCount:250,placementsRemaining:0,venueOpen:true,areas:[]}})
   if(path==='/api/caracas/claim'){assert.equal(body.venuePosition.lat,37.8);return kind==='invalid'?r.fulfill({status:422,json:{error:'Tu ubicación está fuera del área del trabajo.'}}):r.fulfill({json:{venue:true,paid:true}})}
   if(path==='/api/caracas/demo'){assert.equal(body.aiConsent,true);assert.equal(body.lat,37.8);assert.ok(body.jpeg);submitted++;const results=[{status:'review',reason:'The review service did not return a usable result.',credited:false},{status:'review',reason:'The message qualifies. Include the poster edges and the wall around it.',credited:false},{status:'pass',credited:true,earnedSats:1900}];return r.fulfill({json:{demo:true,rewardMode:submitted===3?'credited':'eligible',...results[submitted-1]}})}
   if(path==='/api/session')return r.fulfill({json:{}})
   throw Error('Unexpected call: '+path)
  })
- await page.goto(origin+'/#caracas-demo');await page.getByRole('button',{name:'Aceptar trabajo'}).waitFor()
+ await page.goto(origin+'/#caracas-demo');await page.getByRole('button',{name:'Comprobar disponibilidad en la sede'}).waitFor()
  await page.getByText('Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.').waitFor();assert.ok(page.url().endsWith('#caracas-posters'));assert.equal(await page.locator('a[href="#caracas-demo"]').count(),0)
- await page.getByRole('button',{name:'Aceptar trabajo'}).click();await page.getByRole('button',{name:'Comprobando ubicación…'}).waitFor();await page.getByRole('alert').filter({hasText:'fuera del área'}).waitFor()
+ await page.getByRole('button',{name:'Comprobar disponibilidad en la sede'}).click();await page.getByRole('button',{name:'Comprobando ubicación…'}).waitFor();await page.getByRole('alert').filter({hasText:'fuera del área'}).waitFor()
  assert.equal(await page.getByRole('button',{name:'Abrir cámara'}).count(),0);kind='venue'
- await page.getByRole('button',{name:'Aceptar trabajo'}).click()
+ await page.getByRole('button',{name:'Comprobar disponibilidad en la sede'}).click()
  await page.getByRole('button',{name:'Abrir cámara'}).waitFor();assert.equal(await page.locator('.poster-camera input[type=checkbox]').count(),0);await page.getByRole('button',{name:'Abrir cámara'}).click()
  await page.getByRole('button',{name:'Tomar foto'}).click();await page.getByText('Al enviar la foto, la IA de Cloudflare la revisará.').waitFor();assert.equal(submitted,0);await page.getByRole('button',{name:'Switch to English'}).click();await page.getByText('When you send the photo, Cloudflare AI will review it.').waitFor();await page.getByRole('button',{name:'Send photo for review'}).waitFor();assert.equal(submitted,0);await page.getByRole('button',{name:'Send photo for review'}).click()
  await page.getByText('The review did not finish. You can submit this same photo again.').waitFor()

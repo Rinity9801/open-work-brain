@@ -67,7 +67,7 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 .job-stage {
   --portrait-height:clamp(142px,25svh,212px);
   --thumb-height:clamp(36.75px,6.75svh,57px);
-  --title-size:clamp(1.34rem,4.7vw,2.05rem);
+  --title-size:clamp(1.25rem,4vw,1.625rem);
   display:grid; min-width:0; padding-block:6px;
   perspective:600px; perspective-origin:50% 44%;
 }
@@ -94,19 +94,23 @@ poster-strip { display:block; min-width:0; padding-top:8px }
   opacity:calc(1 - var(--face));
 }
 .job-face {
-  display:grid; grid-template-columns:minmax(0,1fr);
-  grid-template-rows:2.15rem calc(2.16 * var(--title-size)) var(--portrait-height);
+  display:grid; grid-template-columns:minmax(0,1fr); height:100%;
+  --face-rows:2.15rem auto var(--portrait-height);
+  grid-template-rows:var(--face-rows);
   gap:6px; opacity:var(--face);
 }
 /* Reserve gallery space for the whole deck, including while counts and thumbnails load. */
-.has-posters .job-face { grid-template-rows:2.15rem calc(2.16 * var(--title-size)) var(--portrait-height) calc(54px + var(--thumb-height)) }
+.has-posters .job-face { grid-template-rows:var(--face-rows) calc(54px + var(--thumb-height)) }
 .job-face .row { flex-wrap:nowrap }
 .job-face .reward { line-height:1.12; padding:4px 8px; font-size:.81rem }
 .job-face .kicker,.job-face .state,.job-face .deck-detail { color:#d4e5d9 }
-.job-face h2,.job-face .deck-detail,.job-face .state {
+.job-face .deck-detail,.job-face .state {
   display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere;
 }
-.job-face h2 { -webkit-line-clamp:2; align-self:center; font-size:var(--title-size); line-height:1.08 }
+.job-heading,.job-title-sizer { display:grid; align-items:start; min-width:0 }
+.job-heading h2,.job-title-sizer { grid-area:1 / 1; font:700 var(--title-size)/1.08 Georgia,serif; letter-spacing:-.015em; overflow-wrap:anywhere }
+.job-title-sizer { visibility:hidden; pointer-events:none }
+.job-title-sizer > span { grid-area:1 / 1 }
 .job-body { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:clamp(8px,2vw,16px); align-items:center; min-height:0 }
 .job-copy { min-width:0; display:grid; align-content:center; gap:6px; max-height:100%; overflow:hidden }
 .job-face .deck-detail { -webkit-line-clamp:4; line-height:1.32; font-size:clamp(.875rem,2vw,1rem) }
@@ -138,15 +142,17 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 }
 @media(max-width:460px) and (max-height:680px) {
   .market-page:has(.job-carousel) .ow-header {
-    display:grid; grid-template-columns:1fr auto; gap:0 7px; padding:4px 12px;
+    display:grid; grid-template-columns:1fr auto; gap:0 7px; padding:2px 12px;
   }
   .market-page:has(.job-carousel) .header-actions { display:contents }
   .market-page:has(.job-carousel) .ow-header .brand span { display:inline }
   .market-page:has(.job-carousel) .ow-header #language-switch { justify-self:end }
   .market-page:has(.job-carousel) .ow-header .post-link:last-child { justify-self:end }
-  .market-page:has(.job-carousel) #content { padding-block:6px }
-  .job-carousel { gap:6px }
-  .job-stage { --portrait-height:clamp(110px,20svh,134px); --thumb-height:31.5px }
+  .market-page:has(.job-carousel) #content { padding:4px 10px }
+  .job-carousel { gap:4px }
+  .job-stage { --title-size:1.0625rem; --portrait-height:clamp(104px,19svh,134px); --thumb-height:31.5px; padding-block:3px }
+  .job-slide { padding:8px }
+  .job-face { --face-rows:1.75rem auto var(--portrait-height); gap:4px }
 }
 @media(max-width:360px) and (max-height:680px) {
   .market-page h1.deck-intro { font-size:1.25rem }
@@ -155,13 +161,12 @@ poster-strip { display:block; min-width:0; padding-top:8px }
   .job-stage { --portrait-height:216px }
   .job-face {
     grid-template-columns:minmax(0,1fr) auto;
-    grid-template-rows:2.15rem calc(2.16 * var(--title-size)) calc(var(--portrait-height) - 2.16 * var(--title-size) - 6px);
+    --face-rows:2.15rem auto minmax(6rem,1fr);
     column-gap:16px;
   }
-  .has-posters .job-face { grid-template-rows:2.15rem calc(2.16 * var(--title-size)) calc(var(--portrait-height) - 2.16 * var(--title-size) - 6px) calc(54px + var(--thumb-height)) }
   .job-face .row,.job-face poster-strip { grid-column:1 / -1 }
   .job-body { display:contents }
-  .job-face h2 { grid-area:2 / 1; align-self:end }
+  .job-heading { grid-area:2 / 1 }
   .job-copy { grid-area:3 / 1; align-self:start }
   .job-media { grid-area:2 / 2 / 4; height:var(--portrait-height) }
 }
@@ -205,7 +210,7 @@ poster-strip { display:block; min-width:0; padding-top:8px }
   border-color:#b8cfad;
 }
 .market-page .task-actions .action:not(.secondary),
-.market-page .campaign-overview > .action:not(.secondary),
+.market-page .campaign-copy > .action:not(.secondary),
 .market-page .form > button[type=submit] {
   background:var(--ow-lime);
   border-color:#bdd670;
@@ -216,7 +221,35 @@ poster-strip { display:block; min-width:0; padding-top:8px }
   padding-left:10px;
 }
 @media(max-width:600px) {
-  .market-page .task-actions > .action,.market-page .campaign-overview > .action { width:100% }
+  .market-page .task-actions > .action,.market-page .campaign-copy > .action { width:100% }
+}
+
+/* Job details have one readable column. Only the photo rail scrolls sideways. */
+.market-page .job-detail h1 {
+  font-size:clamp(1.625rem,1.3rem + 1.8vw,2.25rem);line-height:1.12;
+  overflow-wrap:anywhere;
+}
+.job-detail > h1 { margin-bottom:1rem }
+.job-detail .stack { grid-template-columns:minmax(0,1fr) }
+.job-detail :is(input,select,img,textarea) { max-width:100% }
+.job-detail .campaign-overview {
+  gap:16px;align-items:start;
+}
+.campaign-overview > * { min-width:0;margin-top:0 }
+.campaign-overview .campaign-copy { gap:10px }
+.campaign-overview .campaign-video {
+  justify-self:center;width:min(100%,36svh,14rem);height:auto;max-height:none;
+  aspect-ratio:9 / 16;margin:0;
+}
+.campaign-overview poster-strip { width:100%;padding:0 }
+.campaign-overview > details > :is(a,button) { margin:4px }
+.campaign-overview > details > img { display:block;height:auto;margin-block:8px }
+.job-detail ol { margin-block:0;padding-inline-start:1.5rem }
+.job-detail li + li { margin-top:.4em }
+@media(min-width:610px) {
+  .job-detail .campaign-overview { grid-template-columns:minmax(0,1fr) minmax(0,31%);gap:16px 24px }
+  .campaign-overview .campaign-video { width:100% }
+  .campaign-overview > :is(poster-strip,details) { grid-column:1 / -1 }
 }
 
 .campaign-admin { gap:16px }

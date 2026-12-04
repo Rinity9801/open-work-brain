@@ -12,7 +12,7 @@ export async function campaignDashboard(db, params, campaign, fail) {
  }
 
  const selection = filter === 'all' ? null : filter;
- const [grouped, claimed, posters, rows] = await Promise.all([
+ const [grouped, participantCount, posters, rows] = await Promise.all([
   results(db.prepare('SELECT state,COUNT(*) AS count FROM caracas_captures GROUP BY state')),
   db.prepare('SELECT COUNT(*) AS n FROM caracas_members').first('n'),
   completedPosters(db),
@@ -31,9 +31,8 @@ export async function campaignDashboard(db, params, campaign, fail) {
  const partlyWithdrawn = posters.filter(poster => poster.status === 'partial').length;
  return {
   summary: {
-   ...campaign, claimed, submitted, counts, creditedSats, withdrawnSats, fullyWithdrawn, partlyWithdrawn,
-   placementsRemaining: Math.max(0, campaign.funded - submitted + counts.rejected),
-   seatsRemaining: Math.max(0, campaign.seatCap - claimed)
+   ...campaign, participantCount, claimed: participantCount, submitted, counts, creditedSats, withdrawnSats, fullyWithdrawn, partlyWithdrawn,
+   placementsRemaining: Math.max(0, campaign.funded - submitted + counts.rejected)
   },
   activity: {
    page, pageSize, filter, total: selection ? counts[selection] : submitted,

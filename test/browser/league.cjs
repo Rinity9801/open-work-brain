@@ -17,11 +17,12 @@ const boards={
  // Two workers share #1: no "You lead" for a tie.
  tied:{week,posterWeeklyCap:300,marketWeeklyCap:900,workers:3,rows:[row(1,'A Novice',400),row(1,'You',400,true),row(3,'A Novice',100)],me:{rank:1,xp:400,of:3,toNext:0,nextRank:null,tied:true,toTop3:0}},
 }
-let board='fifth',meFails=false,reviewer=false
+let board='fifth',meFails=false,reviewer=false,signed=false;const calls=[]
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname
  if(p.startsWith('/api/')){
-  const out=p==='/api/nostr/status'?{signedIn:true,taskMap:reviewer}:p==='/api/status'?status:p==='/api/wallet/balance'?wallet:p==='/api/league'?boards[board]:p==='/api/ranks'?five:p==='/api/me'?me:{}
+  calls.push(p); if(p==='/api/nostr/login')signed=true;
+  const out=p==='/api/nostr/status'?{signedIn:signed,taskMap:reviewer}:p==='/api/status'?status:p==='/api/wallet/balance'?wallet:p==='/api/league'?boards[board]:p==='/api/ranks'?five:p==='/api/me'?me:{}
   res.setHeader('content-type','application/json')
   if(p==='/api/me'&&meFails){res.statusCode=500;return res.end(JSON.stringify({error:'League unavailable.'}))}
   return res.end(JSON.stringify(out))
@@ -33,8 +34,16 @@ const server=http.createServer((req,res)=>{
  const ctx=await browser.newContext({viewport:{width:375,height:667},isMobile:true}),pg=await ctx.newPage(),errors=[];pg.on('pageerror',e=>errors.push(e.message))
  const url='http://127.0.0.1:'+server.address().port
  // (1) /league#earnings opens You at the Earnings card: tier card first, then balance and the withdraw form, in view.
- await pg.goto(url+'/league#earnings')
+ await pg.addInitScript(()=>{window.nostr={signEvent:async e=>({...e,sig:'fixture'})}})
+ for(const hash of ['you','earnings']){
+  await pg.goto(url+'/league#'+hash)
+  await pg.getByRole('heading',{name:'Sign in with Nostr'}).waitFor()
+  assert.equal(await pg.locator('#earnings').count(),0)
+ }
+ assert(!calls.some(p=>['/api/status','/api/me','/api/wallet/balance'].includes(p)))
+ await pg.getByRole('button',{name:'Sign in with Nostr',exact:true}).click()
  await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
+ assert(calls.includes('/api/nostr/login'));assert.equal(new URL(pg.url()).hash,'#earnings')
  assert.equal(await pg.locator('#heading').textContent(),'You')
  assert.equal(await pg.locator('nav [aria-current=page]').textContent(),'You')
  assert.match(await pg.locator('#earnings').evaluate(e=>e.previousElementSibling.textContent),/NOVICE.*100 XP · 100 this week/)

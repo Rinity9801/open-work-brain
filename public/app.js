@@ -53,10 +53,20 @@ async function render(t=tab){
  const toEarnings=t==='Earnings';if(toEarnings)t='You';
  closeCamera();const id=++epoch;tab=t;H.textContent=t;V.replaceChildren();N.textContent='';for(const b of $('nav').children)b.setAttribute('aria-current',b.dataset.tab===t?'page':'false');
  try{const auth=await account().catch(()=>({signedIn:false,taskMap:false}));if(epoch!==id)return;
- if(t==='Sign in with Nostr'||(t==='League'&&!auth.signedIn)){
+ if(t==='Sign in with Nostr'||!auth.signedIn){
   if(auth.signedIn){location.replace('#you');return}
   H.textContent='Sign in with Nostr';const c=box(),panel=node('div',undefined,'profile-signer'),message=node('p');message.setAttribute('role','status')
-  const go=btn('Sign in with Nostr',start);async function start(){go.disabled=true;await signIn(panel,message,async()=>{if(epoch===id){await account();location.replace('#you')}});go.disabled=false}
+  const go=btn('Sign in with Nostr',start);async function start(){
+   go.disabled=true;
+   await signIn(panel,message,async()=>{
+    if(epoch!==id)return;
+    if(!(await account()).signedIn)throw Error('Sign-in failed.');
+    if(toEarnings)await render('Earnings');
+    else if(location.hash==='#you')await render('You');
+    else location.replace('#you');
+   });
+   go.disabled=false;
+  }
   c.append(go,panel,message);if(location.hash==='#signin')void start();return
  }
  if(t==='You'&&auth.signedIn){

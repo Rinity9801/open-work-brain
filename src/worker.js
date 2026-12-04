@@ -77,8 +77,12 @@ export default {async scheduled(event,env,ctx){
  if(p==='/api/market'||p.startsWith('/api/market/'))return await market(req,env,{id:await user(req,db),body,json,fail,hash});
  if(p.startsWith('/api/place-review/')){if(env.PLACE_CHECK==='location')return json({error:'Photo review is disabled for this task.'},410);return await placeReview(req,env,{json,fail,body})}
  if(p==='/api/wallet/fund'||p==='/api/wallet/sync')return await funding(req,env,{json,fail});
- if(p==='/api/wallet/pay'&&!['pilot','on'].includes(env.LIVE_PAYMENTS))fail(503,'Payouts are paused.');
- if(p.startsWith('/api/wallet/'))return await forge(req,env,{id:await user(req,db),body,json,fail});
+ if(p.startsWith('/api/wallet/')){
+  const id=await user(req,db);
+  if(['/api/wallet/balance','/api/wallet/pay','/api/wallet/reconcile'].includes(p)&&!(await identity(env,id)).signedIn)fail(401,'Sign in with Nostr.');
+  if(p==='/api/wallet/pay'&&!['pilot','on'].includes(env.LIVE_PAYMENTS))fail(503,'Payouts are paused.');
+  return await forge(req,env,{id,body,json,fail});
+ }
  if(p==='/api/status'&&method==='GET')return json(await state(db,await user(req,db)));
  if(p==='/api/recovery/save'&&method==='POST'){
   const id=await user(req,db);if(!id)fail(401,'Start a session first.');

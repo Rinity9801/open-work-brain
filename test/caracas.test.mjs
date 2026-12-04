@@ -18,7 +18,7 @@ function setup(){
  const fail=(status,msg)=>{throw Object.assign(Error(msg),{status})}
  async function send(op,actor,x,vision='pass'){const req=new Request('https://local.test/api/caracas'+(op?'/'+op:''),{method:x?'POST':'GET',headers:{origin:'https://local.test','x-ow-work-enabled':'yes'}})
  try{return await caracas(req,env,{id:actor,hash,fail,json:(o,s)=>Response.json(o,{status:s??200}),body:async()=>x},{judge:async()=>({status:vision,reason:'Test',model:'stub'})})}catch(e){if(!e.status)throw e;return Response.json({error:e.message},{status:e.status})}}
- function fund(){const now=Date.now();raw.exec("INSERT INTO wallet_funding VALUES('f',1,'open',1000,'t','t','t',100,NULL,1,1);UPDATE wallet_funding SET status='minting',outputs_enc='test';INSERT INTO wallet_keysets VALUES('k','sat',0,'{}',1)")
+ function fund({all250=false}={}){const now=Date.now();raw.exec("INSERT INTO wallet_funding VALUES('f',1,'open',1000,'t','t','t',100,NULL,1,1);UPDATE wallet_funding SET status='minting',outputs_enc='test';INSERT INTO wallet_keysets VALUES('k','sat',0,'{}',1)")
  function proofs(amount,origin){for(let a=1;a<=amount;a*=2)if(a&amount)raw.prepare("INSERT INTO wallet_proofs(y,keyset,amount,enc,origin) VALUES(?,'k',?,'test',?)").run(crypto.randomUUID().replaceAll('-','').padEnd(66,'0'),a,origin)}
  proofs(1000,'f');raw.exec("UPDATE wallet_funding SET status='funded'")
  raw.prepare('INSERT INTO wallet_limits VALUES(1,?,5000000,5000000,?,?,2000000)').run(now,now,now)
@@ -26,7 +26,13 @@ function setup(){
  raw.prepare("INSERT INTO bundle_deposits VALUES('venue-caracas-60-v1',120000,'open','test','invoice','hash',100,NULL,?)").run(now)
  raw.exec("UPDATE bundle_deposits SET state='minting',outputs_enc='test'")
  proofs(100000,'bundle:posters');proofs(2000,'bundle:demo');proofs(18000,'bundle:fees');raw.exec("UPDATE bundle_deposits SET state='funded';UPDATE caracas_job SET locked=1")
-
+ if(all250){
+  raw.exec('INSERT INTO poster_250_intent VALUES(1)')
+  for(const [table,task,origin] of [['poster_topup','venezuela-final-100','final:posters'],['poster_250','venezuela-next-100','extra250:posters']]){
+   raw.prepare(`INSERT INTO ${table} VALUES(?,200000,'open','test',?,?,100,NULL,?)`).run(task,task,task,now)
+   raw.exec(`UPDATE ${table} SET state='minting',outputs_enc='test'`);proofs(200000,origin);raw.exec(`UPDATE ${table} SET state='funded'`)
+  }
+ }
  }
  return {send,fund,raw,key,env}
 }
@@ -143,15 +149,69 @@ test('One eligible demo phone earns once and can recover its receipt without usi
  const lg=await board(env,'worker');assert.equal(lg.me.xp,10);assert.equal(lg.rows.length,1)
 })
 
-test('One shared invite admits exactly 50 workers, including concurrent final claims and retries',async()=>{
- const {raw,fund,send}=setup();fund()
- const count=async()=> (await (await send('',null)).json()).seatsRemaining
- assert.equal(await count(),50);assert.equal(await count(),50)
- for(let n=0;n<55;n++)raw.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)').run('s'+n,'t'+n)
- const result=await Promise.all(Array.from({length:55},(_,i)=>send('claim','s'+i,{})))
- assert.equal(result.filter(r=>r.ok).length,50);assert.equal(result.filter(r=>r.status===409).length,5)
- const winner=result.findIndex(r=>r.ok);assert.equal((await send('claim','s'+winner,{})).status,200);assert.equal(await count(),0)
+test('Joining never reserves a placement, even with more than 51 concurrent participants',async()=>{
+ const {raw,fund,send}=setup();fund({all250:true})
+ const workers=Array.from({length:55},(_,i)=>'participant'+i)
+ for(const w of workers)raw.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)').run(w,w)
+ assert.ok((await Promise.all(workers.map(w=>send('claim',w,{})))).every(r=>r.status===200))
+ assert.equal((await send('claim',workers[51],{})).status,200)
+ const blank=await(await send('',null)).json()
+ assert.deepEqual([blank.participantCount,blank.placementsRemaining,blank.fundedCount,blank.perWorkerLimit],[55,250,250,5])
+ assert.ok(!('seatCap' in blank)&&!('seatsRemaining' in blank))
+ assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
+})
+
+test('Only one submission can take the 250th placement, a simultaneous new join sees it filled, and rejection reopens it',async()=>{
+ const {raw,fund,send,key,env}=setup();fund({all250:true});await send('owner','leo',{key})
+ const workers=Array.from({length:52},(_,i)=>'participant'+i)
+ const addWorker=raw.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)')
+ for(const w of workers){addWorker.run(w,w);assert.equal((await send('claim',w,{})).status,200)}
+ const seed=raw.prepare('INSERT INTO caracas_captures(id,worker,state,taken,uploaded,digest,ai_consent) VALUES(?,?,?,1,1,?,1)')
+ for(let i=0;i<249;i++){
+  const id=crypto.randomUUID();seed.run(id,workers[Math.floor(i/5)],['checking','review','pass','approved'][i%4],id)
+ }
+ const publicSummary=async()=>await(await send('',null)).json()
+ const reviewerSummary=async()=>(await(await send('dashboard','leo')).json()).summary
+ const checkCounts=async(participants,remaining)=>{
+  for(const summary of [await publicSummary(),await reviewerSummary()]){
+   assert.deepEqual([summary.participantCount,summary.placementsRemaining],[participants,remaining])
+   assert.ok(!('seatCap' in summary)&&!('seatsRemaining' in summary))
+  }
+ }
+ await checkCounts(52,1)
+ const photos=[0,1,2].map(i=>({aiConsent:true,jpeg:frame(i),takenAt:Date.now(),lat:10.49+i*.002,lng:-66.89,accuracy:4}))
+ // Pause a new claim immediately before its write. The last placement is taken
+ // after this request has read funding, but before it is admitted.
+ const original=env.DB.prepare.bind(env.DB)
+ let ready,resume
+ const paused=new Promise(resolve=>{ready=resolve}),release=new Promise(resolve=>{resume=resolve})
+ env.DB.prepare=sql=>{
+  const stmt=original(sql)
+  if(!sql.includes('INTO caracas_members'))return stmt
+  return {bind(...args){
+   const bound=stmt.bind(...args)
+   return {...bound,run:async()=>{ready();await release;return bound.run()}}
+  }}
+ }
+ const pendingJoin=send('claim','other',{})
+ await paused
+ const competitors=workers.slice(-2)
+ let race
+ try{race=await Promise.all(competitors.map((w,i)=>send('placement',w,photos[i])))}finally{resume();env.DB.prepare=original}
+ assert.deepEqual(race.map(r=>r.status).sort(),[201,409])
+ assert.equal((await pendingJoin).status,409)
+ const winner=race.findIndex(r=>r.status===201),{id}=await race[winner].json()
+ await checkCounts(52,0)
  assert.equal((await send('claim','worker',{})).status,409)
+ assert.equal((await send('claim',competitors[winner],{})).status,200)
+ assert.equal((await send('placement',competitors[winner],photos[winner])).status,200)
+ assert.equal((await send('placement',competitors[1-winner],photos[2])).status,409)
+ assert.equal((await send('review','leo',{id,decision:'reject'})).status,200)
+ await checkCounts(52,1)
+ assert.equal((await send('claim','other',{})).status,200)
+ await checkCounts(53,1)
+ assert.equal((await send('placement','other',{...photos[2],takenAt:Date.now()})).status,201)
+ await checkCounts(53,0)
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })
 
@@ -177,12 +237,12 @@ test('Published nationwide job accepts mainland and island locations, and reject
  }
 })
 
-test('The 150-poster target only opens prepaid placements and keeps 50 participant seats',async()=>{
+test('The 150-poster target only opens prepaid placements',async()=>{
  const {send,fund,raw}=setup()
  const read=async()=> (await send('',null)).json()
  const draft=await read();assert.deepEqual([draft.count,draft.fundedCount,draft.placementsRemaining],[150,0,0])
  fund()
- let s=await read();assert.deepEqual([s.count,s.fundedCount,s.placementsRemaining,s.seatsRemaining,s.perWorkerLimit],[150,50,50,50,5])
+ let s=await read();assert.deepEqual([s.count,s.fundedCount,s.placementsRemaining,s.participantCount,s.perWorkerLimit],[150,50,50,0,5])
  for(let n=0;n<10;n++){
   const w='participant'+n
   raw.prepare('INSERT INTO workers(id,token_hash,created) VALUES(?,?,1)').run(w,w)
@@ -193,7 +253,7 @@ test('The 150-poster target only opens prepaid placements and keeps 50 participa
  assert.equal((await send('claim','other',{})).status,409)
 })
 
-test('One public venue reservation at a time, with expiry and no Venezuela seat consumed',async()=>{
+test('One public venue reservation at a time, with expiry and no Venezuela participant added',async()=>{
  const {send,fund,raw}=setup();fund()
  const pin={lat:37.8,lng:-122.4,accuracy:5},x={venuePosition:pin,takenAt:Date.now()}
  raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)

@@ -167,3 +167,19 @@ test('Standing names the rank to pass beyond the top 50, and a shared #1 is a ti
  assert.deepEqual([x.rank,x.xp,x.tied,x.nextRank],[1,560,true,null]);assert.deepEqual([y.rank,y.xp,y.tied,y.nextRank],[1,560,true,null])
  assert.equal((await call('league',{who:ws[52]})).o.me.tied,false)
 })
+
+
+test('personal wallet balance, withdrawal and reconciliation require an active Nostr sign-in on the same worker session',async()=>{
+ const {d,env,person,call}=fixture(),worker=person(),elsewhere=person();
+ d.prepare('DELETE FROM nostr_login WHERE worker=?').run(worker.id);
+ env.LIVE_PAYMENTS='on';
+ for(const who of [undefined,worker]){
+  for(const [route,body] of [['balance',undefined],['pay',{}],['reconcile',{}]]){
+   assert.equal((await call('wallet/'+route,{who,body})).status,401)
+  }
+ }
+ const result=await call('wallet/balance',{who:elsewhere});
+ assert.equal(result.status,200);assert.equal(result.o.available,0);
+ d.prepare('UPDATE nostr_login SET until_ms=0 WHERE worker=?').run(elsewhere.id);
+ assert.equal((await call('wallet/balance',{who:elsewhere})).status,401)
+});

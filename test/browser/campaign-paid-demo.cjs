@@ -10,8 +10,9 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
  await ctx.addInitScript(()=>{Object.getPrototypeOf(navigator.geolocation).getCurrentPosition=ok=>ok({coords:{latitude:window.__out?0:10.495,longitude:-66.912,accuracy:4},timestamp:Date.now()});Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices),'getUserMedia',{value:async()=>{const c=document.createElement('canvas');c.width=320;c.height=480;const g=c.getContext('2d');window.__cameraCount=(window.__cameraCount||0)+1;setInterval(()=>{g.fillStyle='#529b3c';g.fillRect(0,0,c.width,c.height);g.fillStyle='#eee';g.fillRect(20,40,150,230)},60);return c.captureStream(12)}})});
 
  await page.route('**/api/**',async r=>{const path=new URL(r.request().url()).pathname,body=r.request().method()==='POST'?r.request().postDataJSON():null;let result={};if(body)posts.push(path);if(path==='/api/caracas/demo-status'){keyInURL||=page.url().includes('ONLY-token');result={status:funded?'funded':'unpaid',eligible:allowed,unitSats:1000,credited:minePaid,minePaid}}
- else if(path==='/api/caracas/gallery')return r.fulfill({json:{approved:0,photos:[]}});
-  if(path==='/api/caracas')result={state:'published',count:150,fundedCount:50,seatsRemaining:50,placementsRemaining:50,city:'venezuela',areas:[]};
+ else if(path==='/api/nostr/status')return r.fulfill({json:{signedIn:false}});
+  if(path==='/api/caracas/gallery')return r.fulfill({json:{approved:0,photos:[]}});
+  if(path==='/api/caracas')result={state:'published',count:250,fundedCount:50,placementsRemaining:50,city:'venezuela',areas:[]};
  else if(path==='/api/caracas/demo-entry'){assert.equal(body.key,'ENTRY-ONLY-token');allowed=true}
  else if(path==='/api/caracas/demo-fund'||path==='/api/caracas/demo-sync'){assert.equal(body.key,'FUND-ONLY-token');if(path.endsWith('demo-fund'))invoices++;result=funded?{status:'funded'}:invoices?{status:'unpaid',invoice:wrongInvoice?'lnbc10n1qwerty234567':'lnbc600u1qwerty234567',expiry:Math.floor(Date.now()/1000)+500,unitSats:1000,invoiceSats:60000,totalSats:50000,feePoolSats:9000,demoPrincipalSats:1000,campaignPrincipalSats:50000}:{status:'unpaid'}}
  else if(path==='/api/caracas/demo'){assert.equal(allowed,true);assert.equal(funded,true);assert.equal(body.aiConsent,true);result={demo:true,status:vision,credited:credit,earnedSats:credit?1000:0};if(credit)minePaid=true}
