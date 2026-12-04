@@ -85,3 +85,4 @@ html:has(.profile-page) { background:var(--ow-canvas) }
   .profile-page .action,.profile-page .seg-btn { transition:background-color .16s,filter .12s }
   .profile-page article .action:active:not(:disabled) { filter:brightness(.92) }
 }
+.guide-link{display:block;margin-top:14px}

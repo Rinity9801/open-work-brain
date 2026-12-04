@@ -66,6 +66,10 @@ const server=http.createServer((req,res)=>{
  await pg.getByText('Principiante',{exact:true}).first().waitFor()
  assert.equal(await pg.getByText('maya_scans',{exact:true}).count(),1)
  await pg.getByRole('button',{name:'Histórico'}).click()
+ // (2b) The board links to the guide, which reads the weekly caps from /api/me.
+ await pg.getByRole('link',{name:'Cómo funciona la liga'}).click()
+ await pg.getByRole('heading',{name:'Cómo funciona la liga'}).waitFor()
+ await pg.getByText('Cada semana cuentan como máximo 300 XP de las tareas de un mismo solicitante, y 900 sumando todos los solicitantes.').waitFor()
  await pg.getByRole('button',{name:'Tú',exact:true}).click()
  await pg.getByRole('heading',{name:'500 sats disponibles'}).waitFor()
  await pg.getByLabel('Factura Lightning').fill('invalid')
@@ -86,5 +90,5 @@ const server=http.createServer((req,res)=>{
  await pg.getByRole('heading',{name:'500 sats available'}).waitFor()
  await pg.getByLabel('Lightning invoice').waitFor();await pg.getByRole('button',{name:'Withdraw'}).waitFor()
  assert.equal(await pg.getByRole('button',{name:'Try again'}).count(),0);assert.equal(await pg.getByRole('heading',{name:'Your name'}).count(),0)
- assert.deepEqual(errors,[]);console.log('chromium: You opens at Earnings, Ranks shows the podium and chase, and Earnings survives a failed /api/me.')
+ assert.deepEqual(errors,[]);console.log('chromium: You opens at Earnings, Ranks shows the podium and chase, the guide shows the caps, and Earnings survives a failed /api/me.')
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1})
