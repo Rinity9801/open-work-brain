@@ -472,7 +472,6 @@ US$1 per response|US$1 por respuesta
 AI example|Ejemplo IA
 A woman holds up her phone to record a selfie video.|Una mujer sostiene su teléfono para grabarse en video.
 Freedom to earn.|Libertad para ganar dinero.
-Work for freedom.|Trabaja por la libertad.
 An open-source job marketplace|Trabajos locales · Código abierto
 Find paid work nearby, or post a job that needs someone on the ground.|Encuentra trabajo cerca de ti o publica una tarea que se haga en persona.
 Earn bitcoin over Lightning when your work is approved.|Cobra en bitcoin por Lightning cuando aprueben tu trabajo.
@@ -483,10 +482,9 @@ A person holds up a phone to photograph the opening hours posted in a shop windo
 Primary|Navegación principal
 Skip to content|Saltar al contenido
 Source|Código
-Freedom to earn. Work for freedom. Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|Libertad para ganar dinero. Trabaja por la libertad. En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
+Freedom to earn. Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|Libertad para ganar dinero. En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
 Browse local jobs on OpenWork, from putting up a poster to photographing a storefront, or post a task of your own.|En OpenWork puedes buscar trabajos cerca de ti, como pegar un afiche o fotografiar un comercio, o publicar tu propia tarea.
-Freedom to earn. Work for freedom.|Libertad para ganar dinero. Trabaja por la libertad.
-OpenWork · Freedom to earn. Work for freedom.|OpenWork · Libertad para ganar dinero. Trabaja por la libertad.
+OpenWork · Freedom to earn.|OpenWork · Libertad para ganar dinero.
 OpenWork home|Inicio de OpenWork
 Post a Task|Publicar tarea
 More ways to work|Más formas de trabajar
