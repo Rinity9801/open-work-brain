@@ -692,7 +692,9 @@ async function testimonialReviews(g){
   v.controls=true;v.playsInline=true;v.preload='none';v.src=url;v.setAttribute('aria-label','Play testimonial')
   const original=a('Open original video',url,'small-link');original.target='_blank';original.rel='noreferrer'
   fallback.append(el('span','Can’t play this video here?'),document.createTextNode(' '),original);fallback.hidden=true
-  v.addEventListener('error',()=>{fallback.hidden=false});row.append(label,v,fallback)
+  // Saves the file under its own name and extension (src/impression-video.js), such as testimonial-2026-12-03-ab12cd34.mp4.
+  const save=a('Download video',url+'&download=1','small-link');save.download=''
+  v.addEventListener('error',()=>{fallback.hidden=false});row.append(label,v,save,fallback)
   return row
  }
  function queue(data){
