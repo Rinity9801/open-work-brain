@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>OpenWork · Freedom To Earn</title>
+    <meta
+      name="description"
+      content="OpenWork is an open-source marketplace for local, real-world jobs. Find paid work nearby, or post a job that needs someone on the ground."
+    />
+    <meta name="theme-color" content="#0b110e" />
+    <meta property="og:title" content="OpenWork · Freedom To Earn" />
+    <meta
+      property="og:description"
+      content="Find paid work nearby, or post a job that needs someone on the ground."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="media/fieldwork.webp" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c8f53b'/%3E%3Cg stroke='%230b110e' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M16 7v18M7 16h18M9.6 9.6l12.8 12.8M22.4 9.6L9.6 22.4'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <link
+      rel="preload"
+      href="media/geist.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="media/fieldwork.webp"
+      as="image"
+      fetchpriority="high"
+    />
+    <link rel="stylesheet" href="landing.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="brand" href="#main" aria-label="OpenWork home">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span
+        >OpenWork
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a class="hide-s" href="#how">How it works</a>
+        <a href="https://github.com/islandbitcoin/open-work-brain">Source</a>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="hero" aria-labelledby="title">
+        <div class="copy">
+          <p class="kicker mono">An open-source marketplace for local jobs</p>
+          <h1 id="title">
+            <span><b>F</b>reedom</span> <span><b>T</b>o</span>
+            <span><b>E</b>arn</span>
+          </h1>
+          <p class="lede">
+            Find paid work nearby, or post a job that needs someone on the
+            ground.
+          </p>
+          <p class="sub">
+            Requesters prepay the reward. Workers submit proof and withdraw
+            approved earnings in bitcoin over Lightning.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="https://brain.openwork.works/#home"
+              >Browse jobs</a
+            >
+            <a class="btn btn-ghost" href="https://brain.openwork.works/#post"
+              >Post a task</a
+            >
+          </div>
+        </div>
+
+        <figure class="still">
+          <img
+            src="media/fieldwork.webp"
+            width="1440"
+            height="960"
+            fetchpriority="high"
+            decoding="async"
+            alt="A person stands outside a neighborhood shop in late sunlight and holds up a phone to photograph the opening hours posted by the door."
+          />
+          <div
+            class="slip"
+            role="group"
+            aria-label="Illustrative example of a job"
+          >
+            <p class="slip-tag mono">
+              <span>Illustrative example</span><b>FTE</b>
+            </p>
+            <p class="slip-title">
+              Photograph the opening hours at the corner shop
+            </p>
+            <dl>
+              <div>
+                <dt>Reward</dt>
+                <dd>2,000 sats prepaid</dd>
+              </div>
+              <div>
+                <dt>Proof</dt>
+                <dd>One clear photo of the posted hours</dd>
+              </div>
+            </dl>
+            <p class="slip-status"><i aria-hidden="true"></i>Proof submitted</p>
+          </div>
+          <figcaption class="mono">Illustrative photograph</figcaption>
+        </figure>
+      </section>
+
+      <section class="section" aria-labelledby="work-title">
+        <div class="head">
+          <h2 id="work-title">Work that needs someone there</h2>
+          <p class="intro">
+            In the age of AI, what new work can we create for people? OpenWork
+            starts with tasks that need someone on the ground. Here are three
+            jobs you could post.
+          </p>
+        </div>
+        <ol class="tasks">
+          <li>
+            <h3>Photograph a posted market schedule</h3>
+            <div>
+              <p>
+                Find the hours posted at the market entrance so visitors know
+                when to go.
+              </p>
+              <p class="proof mono">
+                <span>Proof</span> · a sharp photo of the schedule
+              </p>
+            </div>
+          </li>
+          <li>
+            <h3>Check an accessible entrance</h3>
+            <div>
+              <p>
+                Visit the building and note the route from the sidewalk to the
+                entrance, including ramps or steps.
+              </p>
+              <p class="proof mono">
+                <span>Proof</span> · photos and a short note
+              </p>
+            </div>
+          </li>
+          <li>
+            <h3>Put up an event flyer</h3>
+            <div>
+              <p>
+                Put a neighborhood event flyer on the noticeboard named in the
+                job.
+              </p>
+              <p class="proof mono">
+                <span>Proof</span> · a photo of the flyer on the wall
+              </p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="section how" id="how" aria-labelledby="how-title">
+        <div class="how-grid">
+          <div class="how-head">
+            <h2 id="how-title">How a job works</h2>
+          </div>
+          <ol class="ledger">
+            <li>
+              <span class="who mono">Requester</span>
+              <div>
+                <h3>Describe the job</h3>
+                <p>
+                  Say what needs doing, where it is and what proof will show it
+                  is done.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="who mono">Requester</span>
+              <div>
+                <h3>Prepay the reward</h3>
+                <p>
+                  The job appears on the board after the Lightning payment
+                  clears.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="who w mono">Worker</span>
+              <div>
+                <h3>Accept the job</h3>
+                <p>Browse jobs on your phone and accept one you can reach.</p>
+              </div>
+            </li>
+            <li>
+              <span class="who w mono">Worker</span>
+              <div>
+                <h3>Submit proof</h3>
+                <p>
+                  Go to the place, do the work and send the proof the task asks
+                  for.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="who mono">Review</span>
+              <div>
+                <h3>Review the proof</h3>
+                <p>
+                  Work is approved when the proof matches the job requirements.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="who w mono">Worker</span>
+              <div>
+                <h3>Withdraw in bitcoin</h3>
+                <p>Withdraw the approved reward to your Lightning wallet.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section close" aria-labelledby="close-title">
+        <div class="fte" aria-hidden="true">
+          <span><b>F</b><small class="mono">Freedom</small></span>
+          <span><b>T</b><small class="mono">To</small></span>
+          <span><b>E</b><small class="mono">Earn</small></span>
+        </div>
+        <div class="close-row">
+          <h2 id="close-title">Get started with OpenWork</h2>
+          <div class="actions">
+            <a class="btn btn-primary" href="https://brain.openwork.works/#home"
+              >Browse jobs</a
+            >
+            <a class="btn btn-ghost" href="https://brain.openwork.works/#post"
+              >Post a task</a
+            >
+          </div>
+        </div>
+        <div class="source">
+          <p>OpenWork is open source.</p>
+          <a
+            class="mono"
+            href="https://github.com/islandbitcoin/open-work-brain"
+            >View the source on GitHub</a
+          >
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <a class="brand" href="#main" aria-label="Back to top of OpenWork">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span
+        >OpenWork
+      </a>
+      <span class="mono">Freedom To Earn</span>
+    </footer>
+  </body>
+</html>
