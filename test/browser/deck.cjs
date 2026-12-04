@@ -120,6 +120,26 @@ async function check(name,engine){
   const at=await rail.evaluate(el=>el.scrollLeft);
   await rail.press('ArrowRight');
   await page.waitForFunction(x=>document.querySelector('.job-face .poster-rail').scrollLeft>x,at);
+  // Tapping a photo zooms in on it, and View all opens the feed of every photo. Back, from the button, the browser or
+  // Esc, goes back one view at a time and leaves the page as it was.
+  const feed=page.locator('dialog.poster-feed'),zoom=feed.locator('.feed-zoom'),posts=feed.getByRole('button',{name:'Zoom in on photo',exact:true});
+  await rail.getByRole('img',{name:'Posted poster'}).nth(2).click();
+  await zoom.getByText('3 of 15',{exact:true}).waitFor();
+  await zoom.getByRole('button',{name:'Zoom in',exact:true}).click();
+  await zoom.getByText('Tap the photo to zoom out.',{exact:true}).waitFor();
+  await zoom.getByRole('button',{name:'Back',exact:true}).click();
+  await feed.waitFor({state:'detached'});
+  await control('View all photos').click();
+  await feed.getByText('15 photos',{exact:true}).waitFor();
+  assert.equal(await posts.count(),15);
+  await posts.nth(4).click();
+  await zoom.getByText('5 of 15',{exact:true}).waitFor();
+  await page.goBack();
+  await zoom.waitFor({state:'hidden'});
+  assert.equal(await feed.getByText('15 photos',{exact:true}).isVisible(),true);
+  await page.keyboard.press('Escape');
+  await feed.waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(()=>[history.state?.posterFeed,document.documentElement.style.overflow]),[undefined,'']);
   assert.equal(await page.locator('.job-position').textContent(),'1 of 2');
   await control('Cambiar a español').tap();
   await strip.getByText('Ya se colocaron 18 afiches.',{exact:true}).waitFor();
@@ -151,7 +171,7 @@ async function check(name,engine){
   assert.equal(await rail.locator('img').count(),2);
   assert.equal(await strip.locator('.poster-pause').isVisible(),false);
   assert.deepEqual(errors,[]);
-  console.log(name+' passed Cover Flow, Spanish, smaller thumbnails, continuous ticker seam, pause, keyboard and reduced motion.');
+  console.log(name+' passed Cover Flow, Spanish, smaller thumbnails, continuous ticker seam, pause, photo feed and zoom, keyboard and reduced motion.');
  }finally{await browser.close()}
 }
 

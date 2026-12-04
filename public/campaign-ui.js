@@ -224,11 +224,80 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
  try{if(ownerMode&&key){await session();if(!visible())return;await api('caracas/owner',{key});key=null}await load()}catch(e){if(visible()){alert.textContent=err(e);body.replaceChildren(btn('Actualizar estado',refresh))}}
 }
 
+// Approved photos, Instagram-style: a full-screen feed of big photos, one under another, and a zoomed view of one photo.
+// Tapping a photo in the strip zooms in on it; "Ver todas" opens the feed, where tapping a photo zooms in on it.
+// Each view is a history entry, so Volver, the phone's Back button and Esc all go back one view.
+// These are the same public thumbnails the strip shows.
+const feedLogo='<svg viewBox="0 0 36 36" width="22" height="22"><rect width="36" height="36" rx="10" fill="#e1fa80"/><g stroke="#193d31" stroke-linecap="square" stroke-width="3"><path d="M18 8v20M8 18h20M11 11l14 14m0-14L11 25"/></g></svg>';
+export function posterFeed(photos,start=0,opener=null,view='feed'){
+ if(!photos.length||document.querySelector('dialog.poster-feed'))return null;
+ const total=photos.length,clamp=i=>Math.min(Math.max(0,i),total-1),src=id=>'/api/caracas/gallery/'+id;
+ const back=()=>{const b=n('button',undefined,'feed-back'),arrow=n('span','‹','feed-arrow');arrow.setAttribute('aria-hidden','true');b.type='button';b.append(arrow,n('span','Volver'));b.onclick=()=>history.back();return b};
+ const title=(main,sub)=>{const t=n('div',undefined,'feed-title');t.append(n('b',main),sub);return t};
+ const dialog=n('dialog',undefined,'poster-feed'),bar=n('div',undefined,'feed-bar'),list=n('div',undefined,'feed-list');
+ dialog.setAttribute('aria-label','Fotos de afiches aprobados');
+ bar.append(back(),title('Afiches colocados',n('span',total===1?'1 foto':total+' fotos')));
+ const posts=photos.map((id,i)=>{
+  const post=n('article',undefined,'feed-post'),head=n('div',undefined,'feed-head'),avatar=n('span',undefined,'feed-avatar'),open=n('button',undefined,'feed-photo'),im=n('img'),caption=n('p',undefined,'feed-caption');
+  avatar.innerHTML=feedLogo;avatar.setAttribute('aria-hidden','true');head.append(avatar,n('b','OpenWork'),n('span','Campaña de afiches'));
+  im.width=160;im.height=120;im.alt='Afiche colocado';im.decoding='async';im.loading=Math.abs(i-start)<3?'eager':'lazy';im.src=src(id);
+  open.type='button';open.setAttribute('aria-label','Ampliar foto');open.append(im);open.onclick=()=>zoomTo(i);
+  caption.append(n('span','Afiche colocado en Venezuela'),n('span',(i+1)+' de '+total,'feed-index'));
+  post.append(head,open,caption);return post;
+ });
+ list.append(...posts);
+ // One photo filling the screen. Tapping it enlarges it further around that spot; drag to look around.
+ const zoom=n('div',undefined,'feed-zoom'),stage=n('div',undefined,'zoom-stage'),toggle=n('button',undefined,'zoom-toggle'),zim=n('img'),count=n('span');
+ zoom.hidden=true;toggle.type='button';zim.width=160;zim.height=120;zim.alt='Afiche colocado';toggle.append(zim);stage.append(toggle);
+ const zbar=n('div',undefined,'feed-bar');zbar.append(back(),title('Afiche colocado',count));
+ const hint=n('p','Toca la foto para acercarla.','zoom-hint');zoom.append(zbar,stage,hint);
+ dialog.append(bar,list,zoom);document.body.append(dialog);
+ let at=clamp(start),from=at;const layers=[];
+ const enlarge=(on,x=.5,y=.5)=>{
+  stage.classList.toggle('zoomed',on);toggle.setAttribute('aria-label',on?'Alejar':'Acercar');toggle.setAttribute('aria-pressed',String(on));
+  hint.textContent=on?'Toca la foto para alejarla.':'Toca la foto para acercarla.';
+  if(on){stage.scrollLeft=x*toggle.offsetWidth-stage.clientWidth/2;stage.scrollTop=y*toggle.offsetHeight-stage.clientHeight/2}
+ };
+ const show=i=>{at=clamp(i);enlarge(false);zim.src=src(photos[at]);count.textContent=(at+1)+' de '+total};
+ const push=name=>{layers.push(name);history.pushState({...(history.state||{}),posterFeed:layers.length},'')};
+ const zoomTo=i=>{from=clamp(i);show(i);zoom.hidden=false;push('zoom');zbar.querySelector('button').focus({preventScroll:true})};
+ toggle.onclick=e=>{
+  const r=toggle.getBoundingClientRect(),keyboard=!e.detail;
+  enlarge(!stage.classList.contains('zoomed'),keyboard?.5:(e.clientX-r.left)/r.width,keyboard?.5:(e.clientY-r.top)/r.height);
+ };
+ // Back, from the buttons, the phone or the browser: close the top view, and the whole feed once none are left.
+ const onPop=()=>{
+  const depth=history.state?.posterFeed||0;
+  while(layers.length>depth&&layers.pop()==='zoom'){
+   zoom.hidden=true;enlarge(false);
+   if(layers.length){const post=posts[at];if(at!==from)post.scrollIntoView({block:'start'});post.querySelector('button').focus({preventScroll:true})}
+  }
+  if(!layers.length&&dialog.open)dialog.close();
+ };
+ const page=document.documentElement,overflow=page.style.overflow;
+ dialog.addEventListener('cancel',e=>{e.preventDefault();history.back()});
+ dialog.addEventListener('close',()=>{
+  removeEventListener('popstate',onPop);page.style.overflow=overflow;dialog.remove();
+  // Closed some other way: drop the feed's history entries too.
+  if(layers.length)history.go(-layers.length);
+  if(opener?.isConnected&&opener.matches('button'))opener.focus({preventScroll:true});
+ });
+ const current=()=>{const top=list.scrollTop+bar.offsetHeight,i=posts.findIndex(p=>p.offsetTop+p.offsetHeight/2>top);return i<0?total-1:i};
+ dialog.addEventListener('keydown',e=>{
+  if(!zoom.hidden){const step={ArrowRight:1,ArrowLeft:-1}[e.key];if(step){e.preventDefault();show(at+step)}return}
+  const step={ArrowDown:1,ArrowUp:-1}[e.key];if(!step)return;
+  e.preventDefault();posts[clamp(current()+step)].scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ });
+ addEventListener('popstate',onPop);page.style.overflow='hidden';dialog.showModal();
+ if(view==='zoom')zoomTo(at);else{push('feed');posts[at].scrollIntoView({block:'start'});bar.querySelector('button').focus({preventScroll:true})}
+ return dialog;
+}
+
 // Read-only and separate from the job, camera and payment flows.
 class PosterStrip extends HTMLElement{
  connectedCallback(){
   const generation=this.gen=(this.gen||0)+1;
-  const row=n('div',undefined,'poster-strip-heading'),title=n('p',undefined,'poster-count'),rail=n('div',undefined,'poster-rail'),pause=n('button');
+  const row=n('div',undefined,'poster-strip-heading'),title=n('p',undefined,'poster-count'),rail=n('div',undefined,'poster-rail'),pause=n('button'),all=n('button',undefined,'poster-all');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const sequence=n('div',undefined,'poster-sequence'),tail=n('div',undefined,'poster-sequence');
   tail.setAttribute('aria-hidden','true');
@@ -236,9 +305,18 @@ class PosterStrip extends HTMLElement{
   let signature='',photos=[],running=true,cycle=0,offset=0,raf=0,last=0,inView=false,tailCount=0;
   pause.type='button';pause.className='poster-pause';pause.hidden=true;
   rail.hidden=true;rail.setAttribute('role','region');rail.setAttribute('aria-label','Approved poster photos');
-  row.append(title,pause);this.replaceChildren(row,rail);this.hidden=true;
+  // Sits on the strip's corner, so the card keeps its height on the job slides.
+  all.type='button';all.hidden=true;all.setAttribute('aria-label','Ver todas las fotos');all.append(n('span','Ver todas ›'));
+  row.append(title,pause);this.replaceChildren(row,rail,all);this.hidden=true;
+  // Tapping a photo zooms in on it. Pressing the moving strip stops it and drops its looped copies, so the photo
+  // under the finger can move before the tap ends, and the click then lands on the strip itself: use the one pressed.
+  all.onclick=()=>posterFeed(photos,0,all);
+  let pressed=null;
+  this.addEventListener('pointerdown',e=>{pressed=e.target.closest('.poster-rail img[data-id]')},true);
+  this.addEventListener('pointercancel',()=>{pressed=null});
+  this.addEventListener('click',e=>{const im=e.target.closest('img[data-id]')||(e.target.closest('button')?null:pressed);pressed=null;if(im)posterFeed(photos,Math.max(0,photos.indexOf(im.dataset.id)),im,'zoom')});
   const tile=(id,duplicate)=>{
-   const im=n('img');im.width=160;im.height=120;im.alt=duplicate?'':'Afiche colocado';
+   const im=n('img');im.width=160;im.height=120;im.alt=duplicate?'':'Afiche colocado';im.dataset.id=id;
    im.loading='lazy';im.src='/api/caracas/gallery/'+id;return im;
   };
   const tick=now=>{
@@ -299,7 +377,7 @@ class PosterStrip extends HTMLElement{
      const at=step?(Math.max(0,rail.scrollLeft)%cycle)/step:0,anchor=photos[Math.floor(at)];
      photos=next;signature=key;tailCount=-1;
      sequence.replaceChildren(...photos.map(id=>tile(id,false)));
-     rail.hidden=!photos.length;sync();
+     rail.hidden=all.hidden=!photos.length;sync();
      const index=photos.indexOf(anchor);
      offset=cycle&&index>=0?(index+at%1)*(cycle/photos.length):0;rail.scrollLeft=offset;
     }else sync();

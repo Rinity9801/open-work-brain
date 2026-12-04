@@ -23,7 +23,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}.p
 .poster-paid{filter:drop-shadow(0 0 5px #21ed78)}
 
 @media(min-width:720px){body.presenting .shell{max-width:960px}body.presenting .poster-map{height:min(54vh,460px)}body.presenting .room-qr{width:min(43vh,480px)}body.presenting .card:has(.room-qr){text-align:center}}
-poster-strip { display:block; min-width:0; padding-top:8px }
+poster-strip { position:relative; display:block; min-width:0; padding-top:8px }
 .poster-strip-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px }
 .poster-count { min-width:0; margin:0; font-size:.9rem; font-weight:680; color:#36594a }
 .poster-rail { display:flex; gap:8px; overflow-x:auto; overflow-anchor:none; overscroll-behavior-x:contain; border-radius:8px; scrollbar-width:none }
@@ -689,3 +689,39 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 .tr-credit dd{margin:0;overflow-wrap:anywhere;font-weight:650;text-align:end;font-variant-numeric:tabular-nums}
 .tr-stamp{display:flex;gap:5px;flex-wrap:wrap}
 @media(max-width:420px){.tr-credit{grid-template-columns:minmax(0,1fr);gap:2px}.tr-credit dd{text-align:start}.tr-credit dt:not(:first-child){margin-top:5px}}
+/* Approved photos, full screen and Instagram-style (posterFeed in campaign-ui.js). */
+.poster-rail img[data-id] { cursor:zoom-in }
+.poster-all { position:absolute; right:0; bottom:0; display:flex; align-items:flex-end; justify-content:flex-end; min-width:44px; min-height:44px; padding:0 6px 6px 0; border:0; background:transparent; color:#fff; font:inherit; font-size:.78rem; font-weight:700; cursor:pointer }
+.poster-all span { padding:5px 9px; border-radius:999px; background:rgba(11,17,14,.72); backdrop-filter:blur(4px); white-space:nowrap }
+.poster-all[hidden] { display:none }
+.poster-all:focus-visible { outline:none }
+.poster-all:focus-visible span { outline:2px solid #e1fa80; outline-offset:1px }
+.poster-feed { position:fixed; inset:0; width:100%; max-width:none; height:100%; max-height:none; margin:0; padding:0; border:0; background:#0b110e; color:#f4f7f2; display:flex; flex-direction:column; overflow:hidden }
+.poster-feed:not([open]) { display:none }
+.poster-feed::backdrop { background:#0b110e }
+.feed-bar { display:flex; align-items:center; gap:10px; min-height:56px; padding:6px max(10px,env(safe-area-inset-left)) 6px 6px; border-bottom:1px solid #1f2d27; flex:none }
+.feed-back { display:flex; align-items:center; gap:4px; min-width:44px; min-height:44px; padding:0 14px 0 8px; border:0; border-radius:22px; background:transparent; color:inherit; font:inherit; font-weight:650; cursor:pointer }
+.feed-back:hover,.feed-back:focus-visible { background:#1c2a24 }
+.feed-back:focus-visible { outline:2px solid #e1fa80 }
+.feed-arrow { margin-top:-4px; font-size:2rem; font-weight:400; line-height:1 }
+.feed-title { display:flex; flex-direction:column; line-height:1.2 }
+.feed-title b { font-size:1rem }
+.feed-title span { font-size:.8rem; color:#9fb3a8 }
+.feed-list { flex:1; overflow-y:auto; overscroll-behavior:contain; scroll-snap-type:y proximity; padding-bottom:env(safe-area-inset-bottom) }
+.feed-post { max-width:560px; margin:0 auto 22px; scroll-snap-align:start }
+.feed-head { display:flex; align-items:center; gap:9px; padding:12px 14px; font-size:.92rem }
+.feed-head span:last-child { color:#9fb3a8 }
+.feed-avatar { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:#0b110e; box-shadow:0 0 0 2px #0b110e,0 0 0 4px #e1fa80 }
+.feed-photo { display:block; width:100%; padding:0; border:0; background:none; cursor:zoom-in }
+.feed-photo:focus-visible { outline:2px solid #e1fa80; outline-offset:-2px }
+.feed-post img { display:block; width:100%; height:auto; aspect-ratio:4 / 3; object-fit:cover; background:#17231e }
+.feed-zoom { position:absolute; inset:0; display:flex; flex-direction:column; background:#000 }
+.feed-zoom[hidden] { display:none }
+/* margin:auto centres the photo, and drops to 0 once it is enlarged past the stage, so every edge can be scrolled to. */
+.zoom-stage { flex:1; min-height:0; display:flex; overflow:auto; overscroll-behavior:contain }
+.zoom-toggle { flex:none; width:100%; height:100%; margin:auto; padding:0; border:0; background:none; cursor:zoom-in }
+.zoom-toggle img { display:block; width:100%; height:100%; object-fit:contain }
+.zoom-stage.zoomed .zoom-toggle { width:250%; height:250%; cursor:zoom-out }
+.zoom-hint { margin:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); text-align:center; font-size:.85rem; color:#9fb3a8 }
+.feed-caption { display:flex; justify-content:space-between; gap:12px; margin:0; padding:10px 14px 0; font-size:.92rem; color:#d5e1d9 }
+.feed-index { color:#9fb3a8; font-variant-numeric:tabular-nums }
