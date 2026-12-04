@@ -24,7 +24,7 @@ function setup(){
  proofs(100000,'bundle:posters');proofs(2000,'bundle:demo');proofs(18000,'bundle:fees');raw.exec("UPDATE bundle_deposits SET state='funded';UPDATE caracas_job SET locked=1")
 
  }
- return {send,fund,raw,key}
+ return {send,fund,raw,key,env}
 }
 test('Caracas campaign requires funding, venue, visual pass and requester review for every $1 credit; no public location or proofs',async()=>{
  const {send,fund,raw,key}=setup()
@@ -151,4 +151,19 @@ test('One public venue reservation at a time, with expiry and no Venezuela seat 
  assert.equal((await send('claim',first,x)).status,409)
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_members').get().n,0)
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
+})
+
+test('Nostr reviewer claim requires an assigned key, valid signature and unused session challenge',async()=>{
+ const {send,env,key}=setup(),{schnorr}=await import('@noble/curves/secp256k1.js'),{bech32}=await import('@scure/base')
+ const sk=schnorr.utils.randomSecretKey(),pk=schnorr.getPublicKey(sk);env.CARACAS_REVIEWER_NPUB=bech32.encode('npub',bech32.toWords(pk))
+ assert.equal((await send('owner','other',{key})).status,403)
+ const e=await (await send('reviewer-challenge','leo',{})).json();e.pubkey=Buffer.from(pk).toString('hex')
+ e.id=createHash('sha256').update(JSON.stringify([0,e.pubkey,e.created_at,e.kind,e.tags,e.content])).digest('hex')
+ e.sig=Buffer.from(schnorr.sign(Buffer.from(e.id,'hex'),sk)).toString('hex')
+ assert.equal((await send('reviewer-login','other',{event:e})).status,403)
+ assert.equal((await send('reviewer-login','leo',{event:{...e,sig:'0'.repeat(128)}})).status,403)
+ assert.equal((await send('reviewer-login','leo',{event:e})).status,200)
+ assert.equal((await send('reviewer-login','leo',{event:e})).status,403)
+ assert.equal((await send('dashboard','leo')).status,200)
+ assert.equal((await send('room-checkout','leo',{})).status,403)
 })

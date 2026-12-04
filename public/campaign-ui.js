@@ -143,6 +143,11 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
   if(integer(d.unitSats))about.append(n('p','Importe por colocación aprobada: '+money(d.unitSats)+'.','hint'));
   about.append(n('p',complete?'Campaña completada.':(published||d.state==='awaiting_funding')?d.fundedCount+' de '+count+' afiches financiados.':'Pendiente de financiación. Aún no hay trabajo pagado disponible.','notice'));body.append(about);
 
+  if(ownerMode&&d.nostrReview&&!d.reviewer){about.append(btn('Iniciar sesión con Nostr',()=>safe(async()=>{
+    if(!window.nostr?.signEvent)throw Error('Abre esta página en un navegador con un firmante Nostr compatible con NIP-07. Nunca ingreses tu clave privada aquí.')
+    await session();const challenge=await api('caracas/reviewer-challenge',{});const event=await window.nostr.signEvent(challenge);await api('caracas/reviewer-login',{event});await load()
+   }),true));return}
+  if(ownerMode&&d.nostrReview&&d.reviewer&&!owner){if(!d.reviews?.length)body.append(n('p','No hay afiches pendientes de revisión.'));about.append(link('Panel de afiches','#poster-dashboard'));reviews(body,d.reviews,true);body.append(btn('Actualizar estado',refresh));return}
   if(ownerMode&&!owner){about.append(n('p','Abre el enlace privado del solicitante en este navegador para administrar la campaña.','hint'));return}
   if(published)share(about);
   const guide=card();guide.append(n('h2','Cómo participar'));const ol=n('ol');for(const t of ['Coloca un afiche por la libertad de los presos políticos en una pared. Puede estar en español o inglés.','Separa los afiches por al menos 50 metros.','Envía una foto de cada afiche en la pared. El teléfono comprueba la ubicación.'])ol.append(n('li',t));guide.append(ol);const original=link('Descargar ejemplo (opcional)','/afiche-libertad.jpg','action secondary');original.download='afiche-libertad.jpg';guide.append(original);body.append(guide);areaEditor(body,d);
