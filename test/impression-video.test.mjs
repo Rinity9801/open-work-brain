@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {impressions} from '../src/impressions.js'
+import {playVideo} from '../src/impression-video.js'
 import {reviewerKey} from '../src/reviewer.js'
 import {Fake} from './helpers/cashu.mjs'
 import {dbFixture,exchange} from './helpers/campaign-ledger.mjs'
@@ -48,6 +49,10 @@ test('private testimonial queue, playback and one-time credit honor personal Nos
  }
  login('nostr_login','b',assigned,1);await assert.rejects(call('b','review'),/401/);await assert.rejects(call('b','approved'),/401/);login('nostr_login','b',assigned)
  const v=await call('b','video?id='+ref);assert.deepEqual(Buffer.from(await v.arrayBuffer()),bytes);assert.match(v.headers.get('cache-control'),/private.*no-store/)
+ // A saved copy is named for the day it was sent and its id, with the extension of its real type, never just "video".
+ const saved='testimonial-'+new Date(at).toISOString().slice(0,10)+'-'+ref.slice(0,8)+'.mp4'
+ assert.equal(v.headers.get('content-disposition'),`inline; filename="${saved}"`)
+ assert.equal((await call('b','video?id='+ref+'&download=1')).headers.get('content-disposition'),`attachment; filename="${saved}"`)
  const r=await call('b','video?id='+ref,null,{range:'bytes=0-31'});assert.equal(r.status,206);assert.equal((await r.arrayBuffer()).byteLength,32)
  await assert.rejects(decide('b','no-such-video'),/404/);await assert.rejects(decide('b',ref,'pending'),/400/)
  login('nostr_login','a',assigned);assert.equal((await call('a','review')).queue[0].canReview,false)
@@ -134,4 +139,16 @@ test('approved videos use the matched historical earnings, respect handle visibi
    assert.equal(replay.status,200);assert.deepEqual(Buffer.from(await replay.arrayBuffer()),bytes)
   }finally{d.exec('ROLLBACK TO damage; RELEASE damage')}
  }
+})
+
+test('a saved testimonial keeps the extension of its real video type, and its name cannot break the header',async()=>{
+ const get=(type,name,query='')=>playVideo(new Request('https://test/api/impressions/video?id=x'+query),{head:async()=>({size:4,httpMetadata:{contentType:type}}),get:async()=>({body:new Uint8Array(4)})},'x',name)
+ for(const [type,ext] of [['video/mp4','mp4'],['video/quicktime','mov'],['video/webm','webm'],['video/3gpp','3gp'],['video/3gpp2','3g2']]){
+  const r=await get(type,'testimonial-2026-12-03-ab12cd34','&download=1')
+  assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),type)
+  assert.equal(r.headers.get('content-disposition'),`attachment; filename="testimonial-2026-12-03-ab12cd34.${ext}"`)
+ }
+ assert.equal((await get('video/mp4','../a"b\\c;d')).headers.get('content-disposition'),'inline; filename="..abcd.mp4"')
+ assert.equal((await get('video/mp4','"/')).headers.get('content-disposition'),'inline; filename="video.mp4"')
+ assert.equal((await get('video/webm')).headers.get('content-disposition'),'inline; filename="video.webm"')
 })

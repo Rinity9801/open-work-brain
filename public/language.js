@@ -20,6 +20,7 @@ Video testimonial|Testimonio en vídeo
 Play testimonial|Reproducir testimonio
 Can’t play this video here?|¿No se reproduce el vídeo aquí?
 Open original video|Abrir el vídeo original
+Download video|Descargar vídeo
 You can’t review your own submission.|No puedes revisar tu propio envío.
 {n} sats on approval|{n} sats al aprobar
 Decline|Rechazar

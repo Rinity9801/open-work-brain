@@ -33,8 +33,10 @@ export async function impressions(req,env,{id,json,fail,body,wait}){
  }
  if(req.method==='GET'&&op==='video'){
   const ref=new URL(req.url).searchParams.get('id')
-  if(!reviewer||!ref||!await db.prepare("SELECT 1 FROM impression_answers WHERE id=? AND answer='video:v1'").bind(ref).first())fail(404,'Video unavailable.')
-  return playVideo(req,env.IMPRESSION_VIDEOS,ref)
+  const video=reviewer&&ref?await db.prepare("SELECT at FROM impression_answers WHERE id=? AND answer='video:v1'").bind(ref).first():null
+  if(!video)fail(404,'Video unavailable.')
+  const day=Number.isFinite(video.at)?new Date(video.at).toISOString().slice(0,10)+'-':''
+  return playVideo(req,env.IMPRESSION_VIDEOS,ref,'testimonial-'+day+String(ref).slice(0,8))
  }
  if(req.method==='POST'){
   if(['upload-start','upload-part','upload-finish','upload-cancel'].includes(op)){

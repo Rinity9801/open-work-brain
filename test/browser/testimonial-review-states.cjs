@@ -60,6 +60,9 @@ async function run(name){
   assert.equal(await historyRows.last().locator('video').getAttribute('src'),'/api/impressions/video?id=unmatched')
   assert.equal(await history.locator('video').count(),3);assert(await firstClip.evaluate(v=>v.controls&&v.playsInline&&v.preload==='none'))
   assert.equal(await firstClip.getAttribute('src'),'/api/impressions/video?id=credited')
+  // Each video can be saved under its own name and extension, not just "video".
+  const save=historyRows.first().getByRole('link',{name:'Descargar vídeo',exact:true})
+  assert.equal(await save.getAttribute('href'),'/api/impressions/video?id=credited&download=1');assert.equal(await save.getAttribute('download'),'');assert.equal(await history.getByRole('link',{name:'Descargar vídeo',exact:true}).count(),3)
   assert.equal(await history.locator('.tr-actions,.tr-confirm').count(),0);assert.equal(await history.getByRole('button').count(),1)
   assert(await historyRows.last().getByText('Los datos de la recompensa de este video no están disponibles.').isVisible())
   assert.equal(await historyRows.last().locator('.tr-credit').count(),0)

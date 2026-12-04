@@ -71,9 +71,13 @@ export async function storeVideo(req,bucket,key,fail,maxBytes=videoLimit){
  }finally{await stop();reader.releaseLock()}
 }
 
-export async function playVideo(req,bucket,key){
+// Saved copies get a real name and extension, such as testimonial-2026-12-03-ab12cd34.mp4, instead of "video".
+// ?download=1 asks the browser to save the file rather than play it.
+const extensions={'video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','video/3gpp':'3gp','video/3gpp2':'3g2'}
+export async function playVideo(req,bucket,key,name='video'){
  const headers={'cache-control':'private, no-store','cross-origin-resource-policy':'same-origin','x-content-type-options':'nosniff','accept-ranges':'bytes'}
  const meta=await bucket.head(key);if(!meta)return new Response(null,{status:404})
+ headers['content-disposition']=(new URL(req.url).searchParams.get('download')==='1'?'attachment':'inline')+'; filename="'+(String(name).replace(/[^\w.-]/g,'')||'video')+'.'+(extensions[meta.httpMetadata?.contentType]||'mp4')+'"'
  let start=0,end=meta.size-1;const range=req.headers.get('range')
  if(range){const m=/^bytes=(\d*)-(\d*)$/.exec(range);if(m&&(m[1]||m[2])){start=m[1]?Number(m[1]):Math.max(0,meta.size-Number(m[2]));if(m[1]&&m[2])end=Math.min(end,Number(m[2]))}else start=meta.size
  if(start>end)return new Response(null,{status:416,headers:{...headers,'content-range':'bytes */'+meta.size}})
