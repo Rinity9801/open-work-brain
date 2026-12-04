@@ -2,7 +2,7 @@
 
 OpenWork lets people post local jobs with a prepaid reward. A worker opens the job on their phone, accepts it, submits proof and withdraws approved earnings over Lightning. The app runs directly on Cloudflare. The main branch is the source for ongoing development.
 
-[Open the task board](https://brain.openwork.works/) · [View the Venezuela job](https://brain.openwork.works/join/venezuela)
+[OpenWork landing page](https://brain.openwork.works/about/) · [Open the task board](https://brain.openwork.works/) · [View the Venezuela job](https://brain.openwork.works/join/venezuela)
 
 ## Try the app
 
