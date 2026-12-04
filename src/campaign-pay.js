@@ -50,7 +50,8 @@ async function readBundle(env){
 }
 export async function fundingState(env){
  const {status,unitSats,campaignSats}=await readBundle(env)
- return {status,unitSats,totalSats:campaignSats}
+ const mission=status==='funded'?await env.DB.prepare("SELECT budget FROM missions WHERE id='campaign:caracas-50-v1'").first():null
+ return {status,unitSats,totalSats:mission?.budget??campaignSats}
 }
 // The operator creates the only provider invoice. The insert also reserves the authorized
 // total before the mint is contacted. After a lost creation response, never create a second
@@ -77,4 +78,11 @@ export async function campaignCheckout(env,{create=false,walletFactory,now=Date.
 // for the original worker only. Always run after approving the capture in the same D1 batch.
 export function campaignCredit(db,captureId){
  return db.prepare("INSERT INTO campaign_credit(capture,worker,at) SELECT id,worker,unixepoch()*1000 FROM caracas_captures c WHERE id=? AND state='approved' AND NOT EXISTS(SELECT 1 FROM campaign_credit WHERE capture=c.id AND worker=c.worker) ON CONFLICT(capture) DO NOTHING").bind(captureId)
+}
+
+export async function finalPosterFunding(env,{create=false,...deps}={}){
+ const db=env.DB;
+ if(!create&&!await db.prepare("SELECT 1 FROM poster_topup WHERE state!='funded'").first())return;
+ const b=await readBundle(env);if(b.status!=='funded')problem('Original campaign must be funded first.')
+ return lockedDeposit(env,'venezuela-final-100',100*b.unitSats,{...deps,unitSats:b.unitSats,create})
 }

@@ -50,8 +50,9 @@ export async function requesterDeposit(env,id,amount,{create=false,walletFactory
 // Only fixed product IDs select their separate journals. No request controls table or SQL names.
 export async function lockedDeposit(env,id,amount,{create,walletFactory=()=>new Wallet(forgeMint(),{unit:'sat'}),now=Date.now,unitSats}={}){
  const bundle=id==='venue-caracas-60-v1'
- const room=id==='room-posters-25-v1',split=room||bundle,groupsFor=room?roomOutputs:bundleOutputs
- const table=room?'room_deposits':bundle?'bundle_deposits':'market_deposits'
+ const extra=id==='venezuela-final-100';
+ const room=id==='room-posters-25-v1',split=room||bundle||extra,groupsFor=extra?((amount,u)=>{must(amount===100*u,'Wrong top-up');return [...campaignDenoms(50*u,u),...campaignDenoms(50*u,u)].map(n=>[n,'final:posters'])}):room?roomOutputs:bundleOutputs
+ const table=extra?'poster_topup':room?'room_deposits':bundle?'bundle_deposits':'market_deposits'
  const db=env.DB,origin=(room?'room:':bundle?'bundle:':'market:')+id,qLabel=origin+':quote:'+amount,oLabel=origin+':outputs:'+amount
  const read=()=>db.prepare(`SELECT * FROM ${table} WHERE task=?`).bind(id).first()
  let row=await read()

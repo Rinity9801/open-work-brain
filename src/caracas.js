@@ -190,5 +190,5 @@ export async function cleanCaracas(env){
  await stmt(db,'DELETE FROM caracas_demo_usage WHERE until_ms<?',now).run()
  // Keep location only as long as needed to prevent duplicate spots in the open campaign.
  await stmt(db,"UPDATE caracas_captures SET jpeg=NULL WHERE jpeg IS NOT NULL AND state='approved' AND checked<?",now-14*day).run()
- await stmt(db,"UPDATE caracas_captures SET lat=NULL,lng=NULL WHERE lat IS NOT NULL AND (SELECT count(*) FROM caracas_captures WHERE state='approved')>=50").run()
+ await stmt(db,"UPDATE caracas_captures SET lat=NULL,lng=NULL WHERE lat IS NOT NULL AND (SELECT count(*) FROM caracas_captures WHERE state='approved')>=coalesce((SELECT budget/reward FROM missions WHERE id='campaign:caracas-50-v1'),50)").run()
 }
