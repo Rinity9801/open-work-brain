@@ -3,8 +3,10 @@ import {fundingState} from './campaign-pay.js';
 import {rewardSettlements} from './reward-settlements.js';
 
 const jobId = /^(?:caracas-posters|first-impressions|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
-const statuses = ['all','open','in_progress','in_review','completed','awaiting_funding'];
+const statuses = ['all','open','in_progress','in_review','completed','awaiting_funding','needs_review'];
 const pageSize = 20;
+// Pending submissions span job states, including open campaigns and partially filled video jobs.
+const matches = "(?='all' OR state=? OR (?='needs_review' AND review>0))";
 
 // Only published marketplace task titles enter the catalog. Drafts are counted separately.
 const catalog = `WITH
@@ -99,9 +101,9 @@ export async function jobAdmin(env, params, fail) {
    COALESCE(SUM(state='awaiting_funding'),0) AS awaitingFunding,
    COALESCE(SUM(review),0) AS toReview,COALESCE(SUM(fundedSats),0) AS fundedSats,
    COALESCE(SUM(creditedSats),0) AS creditedSats,COALESCE(SUM(withdrawnSats),0) AS withdrawnSats,
-   COALESCE(SUM(?='all' OR state=?),0) AS filteredCount FROM report`).bind(...common,filter,filter),
-  db.prepare(catalog + `SELECT * FROM report WHERE ?='all' OR state=?
-   ORDER BY date DESC,id LIMIT ? OFFSET ?`).bind(...common,filter,filter,pageSize,(page-1)*pageSize)
+   COALESCE(SUM(${matches}),0) AS filteredCount FROM report`).bind(...common,filter,filter,filter),
+  db.prepare(catalog + `SELECT * FROM report WHERE ${matches}
+   ORDER BY date DESC,id LIMIT ? OFFSET ?`).bind(...common,filter,filter,filter,pageSize,(page-1)*pageSize)
  ]),testimonialTracking(db)]);
  return {summary:metrics.results[0],jobs:list.results,filter,page,pageSize,testimonialTracking:tracking};
 }

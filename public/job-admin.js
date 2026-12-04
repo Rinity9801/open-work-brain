@@ -26,33 +26,48 @@ function button(label, onClick, style = 'action secondary') {
  return Object.assign(el('button',label,style),{type:'button',onclick:onClick});
 }
 
-function metric(label, value) {
- const card = el('div',undefined,'campaign-metric');
- card.append(el('span',label),el('strong',value));
- return card;
+const glyphs = {
+ lock:'M6 10V7a6 6 0 0 1 12 0v3 M5 10h14v11H5z M12 14v3',
+ refresh:'M20 10a8 8 0 1 0-.9 6.5 M20 4v6h-6',
+ queue:'M4 7h13v13H4z M8 3h13v13 M8 12h5 M8 16h3',
+ arrow:'M4 12h15 M13 6l6 6-6 6',
+ wallet:'M3 7h16v13H3z M3 7l12-4v4 M14 11h7v5h-7z',
+ list:'M8 6h12 M8 12h12 M8 18h12 M3 6h1 M3 12h1 M3 18h1',
+ grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ video:'M3 6h13v12H3z M16 10l5-3v10l-5-3z',
+ poster:'M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h4',
+ briefcase:'M3 8h18v12H3z M8 8V5h8v3 M3 12l9 3 9-3',
+ check:'M5 12l4 4L19 6',
+ shield:'M12 2l8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5z M8 12l3 3 5-6'
+};
+function icon(name) {
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false',class:'rv-icon'}))svg.setAttribute(k,v);
+ path.setAttribute('d',glyphs[name]);svg.append(path);return svg;
 }
-
+function withIcon(control,name,trailing=false) { trailing?control.append(icon(name)):control.prepend(icon(name));return control; }
+function blockTitle(tag,text) {return el(tag,text,'rv-section-title');}
 function title(job, tag) {
  const heading = el(tag,job.title);
  if (job.kind === 'marketplace' || job.kind === 'poster_job') heading.setAttribute('translate','no');
  return heading;
 }
-
 function jobLink(job) {
  if (job.id === 'caracas-posters' || job.id === 'first-impressions') return '#'+job.id;
  return '#task/'+encodeURIComponent(job.id);
 }
-
-function ledger(data) {
- const row = el('div',undefined,'campaign-stats campaign-wallet job-admin-money');
- row.append(
-  metric('Prepaid rewards',sats(data.fundedSats)),
-  metric('Credited to Earnings',sats(data.creditedSats)),
-  metric('Withdrawn over Lightning',sats(data.withdrawnSats))
- );
- return row;
+function metric(label,value,style='') {
+ const pair=el('div',undefined,'rv-metric '+style); pair.append(el('dt',label),el('dd',value));return pair;
 }
-
+function ledger(data) {
+ const card=el('section',undefined,'rv-ledger'),head=el('div',undefined,'rv-ledger-head');
+ head.append(icon('wallet'),blockTitle('h2','Reward payments'));
+ const rows=el('dl',undefined,'rv-ledger-values');
+ for(const [label,value] of [['Prepaid rewards',data.fundedSats],['Credited to Earnings',data.creditedSats],['Withdrawn over Lightning',data.withdrawnSats]])rows.append(metric(label,sats(value)));
+ card.append(head,rows);return card;
+}
+function badge(state){return el('span',states[state]||state,'rv-state rv-state-'+state);}
+function typeIcon(kind){return icon(kind==='testimonials'?'video':kind==='campaign'||kind==='poster_job'?'poster':'briefcase');}
 // Browser activity and saved submissions have different sources. A picker tap cannot prove a recording.
 const trackingStages = [
  ['record_tapped','Tapped “Record a video”'],['choose_tapped','Tapped “Choose a video”'],
@@ -118,119 +133,114 @@ function trackingPanel(data) {
 }
 
 function cardForJob(job) {
- const row = el('article',undefined,'job-admin-row');
- const info = el('div'), kind = el('p',kinds[job.kind],'state');
- const heading = title(job,'h2'), open = link(job.title,'#admin/'+job.id,'job-admin-title');
- if (heading.hasAttribute('translate')) open.setAttribute('translate','no');
- heading.replaceChildren(open);
- info.append(kind,heading);
- const stage = el('span',states[job.state],'job-admin-stage');
- const stats = el('dl',undefined,'job-admin-counts');
- for (const [label,value] of [
-  ['Participants',job.participants],['Submitted',job.submitted],['To review',job.review],['Approved',job.approved]
- ]) {
-  const pair = el('div');pair.append(el('dt',label),el('dd',format.format(value)));stats.append(pair);
- }
- row.append(info,stage,stats);
- return row;
+ const row=el('article',undefined,'rv-job'), info=el('div',undefined,'rv-job-meta'), type=el('span',kinds[job.kind],'rv-job-kind');
+ type.prepend(typeIcon(job.kind));info.append(type,badge(job.state));
+ const heading=title(job,'h3'),open=link(job.title,'#admin/'+encodeURIComponent(job.id),'rv-job-title');
+ if(heading.hasAttribute('translate'))open.setAttribute('translate','no');
+ heading.replaceChildren(open);const edge=el('span',undefined,'rv-job-arrow');edge.append(icon('arrow'));open.append(edge);
+ const stats=el('dl',undefined,'rv-job-counts');
+ for(const [label,value] of [['Participants',job.participants],['Submitted',job.submitted],['To review',job.review],['Approved',job.approved]])stats.append(metric(label,format.format(value),label==='To review'&&value>0?'rv-pending':''));
+ row.append(info,heading,stats);return row;
 }
 
-export async function showJobAdmin(root, id, {api,active}) {
- const heading = el('h1','Jobs admin');
- document.title = 'Jobs admin · OpenWork';
- const body = el('div',undefined,'job-admin stack');
- const notice = el('p',undefined,'notice');
+export async function showJobAdmin(root,id,{api,active}) {
+ const surface=el('div',undefined,'ow-review-admin'),top=el('div',undefined,'rv-top'),mast=el('div');
+ const kicker=el('p','Reviewer workspace','rv-kicker');kicker.prepend(icon('shield'));
+ const heading=el('h1','Jobs admin');mast.append(kicker,heading);top.append(mast);
+ const notice=el('p',undefined,'rv-notice'),body=el('div',undefined,'rv-body');
  notice.setAttribute('role','status');
- root.replaceChildren(heading,notice,body);
- let page = 1, filter = 'all', loading = false;
- const back = () => link('← All jobs','#admin','back');
-
+ surface.append(top,notice,body);root.replaceChildren(surface);
+ document.title='Jobs admin · OpenWork';
+ let page=1,filter='all',loading=false,sync;
+ const back=()=>link('← All jobs','#admin','back rv-back');
+ function tools(){
+  if(sync)sync.remove();
+  sync=el('div',undefined,'rv-sync');
+  const label=el('div',undefined,'rv-sync-at'),when=el('time');
+  when.dateTime=new Date().toISOString();when.setAttribute('data-local-minute','');
+  label.append(el('span','Last updated'),when);
+  const refresh=withIcon(button('Refresh',()=>load('.rv-refresh'),'rv-quiet rv-refresh'),'refresh');
+  sync.append(label,refresh);top.append(sync);
+ }
  async function load(focus) {
-  if (loading || !active()) return;
-  loading = true;
-  notice.textContent = 'Loading jobs…';
-  try {
-   const query = new URLSearchParams(id ? {job:id} : {filter,page});
-   const data = await api('admin/jobs?'+query);
-   if (!active()) return;
-   notice.textContent = '';
-   body.replaceChildren();
-   if (id) describe(data.job,data.testimonialTracking);
-   else overview(data);
-   focus && body.querySelector(focus)?.focus();
-  } catch (error) {
-   if (!active()) return;
-   notice.textContent = error.message;
-   body.replaceChildren();
-   if (error.status === 401 || error.status === 403) {
-    const signer = el('div'), status = el('p');
-    status.setAttribute('role','status');
-    const login = button('Sign in with Nostr',async()=>{
-     login.disabled = true;
-     try {
-      await signIn(signer,status,async()=>{
-       if (!active()) return;
-       await load();
-       await account().catch(()=>{});
-      });
-     }
-     finally {login.disabled = false;}
-    },'action');
-    body.append(login,signer,status);
-   } else {
-    body.append(button('Try again',()=>load()));
-    if (id) body.append(back());
-   }
-  } finally {
-   loading = false;
-  }
+  if(loading||!active())return;
+  loading=true;notice.textContent='Loading jobs…';body.setAttribute('aria-busy','true');
+  try{
+   const query=new URLSearchParams(id?{job:id}:{filter,page}),data=await api('admin/jobs?'+query);
+   if(!active())return;
+   notice.textContent='';body.replaceChildren();tools();
+   if(id)describe(data.job,data.testimonialTracking);else overview(data);
+   if(focus){const target=surface.querySelector(focus);target?.focus({preventScroll:true});if(focus==='#job-admin-filter'||focus.startsWith('.rv-pagination'))surface.querySelector('#review-job-directory')?.scrollIntoView({block:'start',behavior:'instant'});}
+  }catch(error){
+   if(!active())return;
+   sync?.remove();body.replaceChildren();notice.textContent='';
+   const panel=el('section',undefined,'rv-gate'),signer=el('div',undefined,'rv-signer'),status=el('p',undefined,'hint');
+   status.setAttribute('role','status');
+   const denied=error.status===401||error.status===403;
+   panel.append(icon(denied?'lock':'refresh'),blockTitle('h2',denied?'Reviewer access':'Jobs could not load'),el('p',error.message,'rv-muted'));
+   if(denied){
+    const login=button('Sign in with Nostr',async()=>{
+     login.disabled=true;
+     try{await signIn(signer,status,async()=>{if(!active())return;await load();await account().catch(()=>{});});}
+     finally{login.disabled=false;}
+    },'rv-primary');
+    panel.append(login,signer,status);
+   }else{panel.append(button('Try again',()=>load(),'rv-primary'));if(id)panel.append(back());}
+   body.append(panel);
+  }finally{loading=false;body.removeAttribute('aria-busy');}
  }
-
  function overview({summary,jobs,pageSize,testimonialTracking}) {
-  const totals = el('div',undefined,'campaign-stats jobs-overview');
-  totals.append(
-   metric('Open jobs',summary.open),metric('Jobs in progress',summary.inProgress),
-   metric('Submissions to review',summary.toReview),metric('Completed jobs',summary.completed),
-   metric('Awaiting funding',summary.awaitingFunding),metric('Private drafts',summary.drafts)
-  );
-  const tools = el('div',undefined,'campaign-tools job-admin-tools');
-  const label = el('label','Filter jobs');
-  const select = Object.assign(el('select'),{id:'job-admin-filter'});
-  label.htmlFor = select.id;
-  for (const [value,text] of Object.entries({all:'All jobs',...states})) select.append(Object.assign(el('option',text),{value}));
-  select.value = filter;
-  select.onchange = () => {filter = select.value;page = 1;select.disabled = true;void load('#job-admin-filter');};
-  tools.append(label,select,button('Refresh',()=>load(),'action'));
-  const pages = Math.ceil(summary.filteredCount / pageSize);
-  body.append(totals,ledger(summary),trackingPanel(testimonialTracking),tools);
-  if (jobs.length) body.append(...jobs.map(cardForJob));
-  else body.append(el('p','No jobs in this view.'));
-  if (pages > 1) {
-   const navigation = el('div',undefined,'actions campaign-pagination');
-   const before = button('Previous',()=>{page--;void load('.campaign-pagination button:first-child');});
-   const after = button('Next',()=>{page++;void load('.campaign-pagination button:last-child');});
-   before.disabled = page === 1;after.disabled = page >= pages;
-   navigation.append(before,el('span',page+' of '+pages),after);
-   body.append(navigation);
+  const grid=el('div',undefined,'rv-hero-grid'),hero=el('section',undefined,'rv-queue');
+  const eyebrow=el('p','Review queue','rv-eyebrow');eyebrow.prepend(icon('queue'));
+  const count=el('strong',format.format(summary.toReview),'rv-big-number');
+  const hr=el('div',undefined,'rv-queue-read');hr.append(count,blockTitle('h2','Submissions to review'));
+  const short=el('p',summary.toReview?'Includes submissions still being checked automatically.':'No submissions are waiting for review.','rv-queue-note');
+  hero.append(eyebrow,hr,short);
+  if(summary.toReview>0){
+   const action=withIcon(button('View review queue',()=>{filter='needs_review';page=1;void load('#job-admin-filter');},'rv-primary rv-queue-action'),'arrow',true);action.id='review-open-queue';hero.append(action);
   }
+  grid.append(hero,ledger(summary));body.append(grid);
+  const totals=el('section',undefined,'rv-lifecycle');
+  totals.append(blockTitle('h2','Job status'));
+  const numbers=el('dl',undefined,'rv-summary');
+  for(const [label,value] of [['Open jobs',summary.open],['Jobs in progress',summary.inProgress],['Completed jobs',summary.completed],['Awaiting funding',summary.awaitingFunding],['Private drafts',summary.drafts]])numbers.append(metric(label,format.format(value)));
+  totals.append(numbers);body.append(totals);
+  const directory=el('section',undefined,'rv-directory');directory.id='review-job-directory';
+  const line=el('div',undefined,'rv-directory-head'),titleGroup=el('div');
+  titleGroup.append(blockTitle('h2','Job directory'));
+  const tally=el('p',undefined,'rv-directory-count');tally.append(el('strong',format.format(summary.filteredCount)),el('span','Matching jobs'));
+  titleGroup.append(tally);
+  const filters=el('div',undefined,'rv-filters'),label=el('label','Filter jobs'),select=Object.assign(el('select'),{id:'job-admin-filter'});
+  label.htmlFor=select.id;for(const [value,text] of Object.entries({all:'All jobs',needs_review:'With pending submissions',...states}))select.append(Object.assign(el('option',text),{value}));
+  select.value=filter;select.onchange=()=>{filter=select.value;page=1;select.disabled=true;void load('#job-admin-filter');};
+  filters.append(label,select);line.append(titleGroup,filters);directory.append(line);
+  const listing=el('div',undefined,'rv-job-list');
+  if(jobs.length)listing.append(...jobs.map(cardForJob));
+  else listing.append(el('p','No jobs in this view.','rv-empty'));
+  directory.append(listing);
+  const pages=Math.ceil(summary.filteredCount/pageSize);
+  if(pages>1){
+   const nav=el('nav',undefined,'rv-pagination campaign-pagination');
+   const before=button('Previous',()=>{page--;void load('.rv-pagination .rv-page-label');},'rv-quiet'),after=button('Next',()=>{page++;void load('.rv-pagination .rv-page-label');},'rv-quiet');
+   before.disabled=page===1;after.disabled=page>=pages;
+   const meter=el('span',page+' of '+pages,'rv-page-label');meter.tabIndex=-1;
+   nav.append(before,meter,after);directory.append(nav);
+  }
+  body.append(directory,trackingPanel(testimonialTracking));
  }
-
- function describe(job,testimonialTracking) {
-  const header = el('section',undefined,'card job-admin-detail');
-  const row = el('div',undefined,'row');
-  row.append(el('p',kinds[job.kind],'state'),el('span',states[job.state],'job-admin-stage'));
-  header.append(row,title(job,'h2'));
-  const counts = el('div',undefined,'campaign-stats jobs-overview');
-  for (const [label,value] of [
-   ['Funded rewards',job.fundedSlots],['Participants',job.participants],['Submitted',job.submitted],
-   ['To review',job.review],['Approved',job.approved],['Rejected',job.rejected]
-  ]) counts.append(metric(label,value));
-  const actions = el('div',undefined,'actions');
-  actions.append(link('View job',jobLink(job),'action'));
-  if (job.kind === 'campaign') actions.append(link('Campaign reviewer dashboard','#poster-dashboard'));
-  body.append(back(),header,counts,ledger(job),actions);
-  if (job.kind === 'testimonials') body.append(trackingPanel(testimonialTracking));
+ function describe(job,tracking){
+  const header=el('section',undefined,'rv-detail-card'),type=el('span',kinds[job.kind],'rv-job-kind');type.prepend(typeIcon(job.kind));
+  const tags=el('div',undefined,'rv-job-meta');tags.append(type,badge(job.state));
+  const actions=el('div',undefined,'rv-actions');actions.append(withIcon(link('View job',jobLink(job),'rv-primary'),'arrow',true));
+  if(job.kind==='campaign')actions.append(link('Campaign reviewer dashboard','#poster-dashboard','rv-quiet'));
+  header.append(tags,title(job,'h2'),actions);
+  const counts=el('section',undefined,'rv-detail-stats'),metrics=el('dl',undefined,'rv-detail-values');
+  counts.append(blockTitle('h2','Submissions and rewards'));
+  for(const [label,value] of [['To review',job.review],['Approved',job.approved],['Rejected',job.rejected],['Submitted',job.submitted],['Participants',job.participants],['Funded rewards',job.fundedSlots]])metrics.append(metric(label,format.format(value),label==='To review'&&value>0?'rv-pending':''));
+  counts.append(metrics);
+  const grid=el('div',undefined,'rv-detail-grid');grid.append(counts,ledger(job));
+  body.append(back(),header,grid);
+  if(job.kind==='testimonials')body.append(trackingPanel(tracking));
  }
-
  await load();
 }

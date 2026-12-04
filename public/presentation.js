@@ -8,8 +8,14 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
  const h=el('h1',route==='room-screen'?'Earn US$1 in this room':route==='venue-test'?'Private venue tests':route==='room'?'Photograph a room poster':'Poster campaign dashboard')
  const msg=el('p'),body=el('section');msg.setAttribute('role','status');body.className='card stack';root.replaceChildren(h,msg,body)
  let timer,dispose=()=>{},busy=false,view='activity',filter='all',page=1
+ if(route==='poster-dashboard'){
+  root.classList.add('campaign-review-page')
+  msg.classList.add('cr-message');msg.classList.add('inline-status')
+  h.classList.add('cr-title');body.className='cr-gate';body.append(el('p','Loading dashboard…'))
+  document.title='Poster campaign dashboard · OpenWork'
+ }
  if(route!=='room'&&route!=='venue-test')document.body.classList.add('presenting')
- onLeave(()=>{clearInterval(timer);dispose();document.body.classList.remove('presenting')})
+ onLeave(()=>{clearInterval(timer);dispose();document.body.classList.remove('presenting');root.classList.remove('campaign-review-page')})
  const safe=fn=>async()=>{if(!active()||busy)return;busy=true;msg.textContent='';try{await fn()}catch(e){if(active())msg.textContent=e.message}finally{busy=false}}
  const refresh=()=>button('Refresh',safe(load))
  const roomUrl=new URL('/#room',location.origin).href
@@ -36,43 +42,56 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    el('p',locationHint),button('Open camera',safe(async()=>{msg.textContent='Checking your location…';const p=await locate();if(!active())return;await session();if(!active())return;const r=await api('caracas/room-claim',{...p,takenAt:Date.now()});if(!active())return;msg.textContent='';if(r.credited){await load();return}camera()?.click()})))
  }
  const sats=amount=>amount.toLocaleString('en-US')+' sats'
+ const tile=(tag,cls,txt='')=>Object.assign(el(tag,txt),{className:cls})
  function metric(label,value,detail){
-  const card=Object.assign(el('div'),{className:'campaign-metric'})
+  const card=tile('div','campaign-metric cr-metric')
   card.append(el('span',label),el('strong',value))
   if(detail)card.append(el('small',detail))
   return card
  }
- function showActivity(activity,summary,posters){
-  const tools=Object.assign(el('div'),{className:'campaign-tools'})
+ function section(title,cls=''){
+  const out=tile('section','cr-section '+cls)
+  out.append(el('h2',title));return out
+ }
+ function statusNames(summary){
+  return {all:'All submissions',checking:'Checking photo',review:'Needs review',pass:summary.autoApprove?'Waiting for credit':'Ready for approval',approved:'Approved',rejected:'Rejected'}
+ }
+ function goToActivity(){
+  const node=body.querySelector('.cr-ledger h2')
+  if(node){node.tabIndex=-1;node.focus();node.scrollIntoView({block:'start'})}
+ }
+ function showActivity(host,activity,summary,posters){
+  const tools=tile('div','campaign-tools cr-filter')
   const label=el('label','Filter submissions')
   const select=el('select');select.id='campaign-filter';label.htmlFor=select.id
-  const statuses={all:'All submissions',checking:'Checking photo',review:'Needs review',pass:summary.autoApprove?'Waiting for credit':'Ready for approval',approved:'Approved',rejected:'Rejected'}
+  const statuses=statusNames(summary)
   for(const [state,name] of Object.entries(statuses)){
    const option=el('option',name);option.value=state;select.append(option)
   }
   select.value=activity.filter
-  select.onchange=safe(async()=>{filter=select.value;page=1;await dashboard();body.querySelector('select')?.focus()})
-  tools.append(label,select,el('span','Caracas time'));body.append(tools)
+  select.onchange=safe(async()=>{filter=select.value;page=1;await dashboard();body.querySelector('#campaign-filter')?.focus()})
+  tools.append(label,select,el('span','Caracas time'));host.append(tools)
   const payments=new Map(posters.map(p=>[p.id,p]))
-  const list=Object.assign(el('ul'),{className:'campaign-activity'})
+  const list=tile('ul','campaign-activity cr-feed')
   for(const row of activity.rows){
-   const item=el('li'),line=Object.assign(el('div'),{className:'campaign-entry'})
+   const item=el('li'),line=tile('div','campaign-entry cr-entry')
    const date=new Date(row.uploaded),time=el('time',date.toLocaleString('en-CA',{
     year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Caracas'
    }))
    time.dateTime=date.toISOString()
    const approvals={automatic:'Approved by AI',reviewer:'Approved by reviewer'}
-   const status=el('strong',approvals[row.approvalSource]||statuses[row.status])
+   const status=tile('strong','cr-badge',approvals[row.approvalSource]||statuses[row.status]);status.dataset.state=row.status
    line.append(status,time);item.append(line)
    const reward=payments.get(row.id)
    if(reward){
-    item.append(el('p',reward.status==='paid'?'Paid by Lightning':reward.status==='partial'?'Partially withdrawn':'Credited to Earnings'))
-    const amount=el('p',reward.status==='partial'?sats(reward.withdrawnSats)+' / '+sats(reward.sats):sats(reward.sats))
-    amount.className='campaign-credit';item.append(amount)
+    const rewardLine=tile('p','cr-amount')
+    rewardLine.append(el('span',reward.status==='paid'?'Paid by Lightning':reward.status==='partial'?'Partially withdrawn':'Credited to Earnings'),
+     el('strong',reward.status==='partial'?sats(reward.withdrawnSats)+' / '+sats(reward.sats):sats(reward.sats)))
+    item.append(rewardLine)
    }
-   if(row.reason&&row.status!=='approved')item.append(el('p',row.reason))
+   if(row.reason&&row.status!=='approved')item.append(tile('p','cr-reason',row.reason))
    if(row.hasPhoto){
-    const proof=el('details');proof.append(el('summary','View proof photo'))
+    const proof=tile('details','cr-proof');proof.append(el('summary','View proof photo'))
     proof.ontoggle=()=>{
      if(!proof.open||proof.querySelector('img'))return
      const photo=el('img');photo.alt='Placement photo';photo.src='/api/caracas/proof/'+encodeURIComponent(row.id);proof.append(photo)
@@ -81,18 +100,18 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    }
    list.append(item)
   }
-  if(!activity.rows.length)body.append(el('p','No submissions in this view.'))
-  else body.append(list)
+  if(!activity.rows.length)host.append(tile('p','cr-empty','No submissions in this view.'))
+  else host.append(list)
   const lastPage=Math.ceil(activity.total/activity.pageSize)
   if(lastPage>1){
-   const pagination=Object.assign(el('div'),{className:'actions campaign-pagination'})
-   const prev=button('Previous',safe(async()=>{page--;await dashboard()})),next=button('Next',safe(async()=>{page++;await dashboard()}))
+   const pagination=tile('div','campaign-pagination cr-pagination')
+   const prev=button('Previous',safe(async()=>{page--;await dashboard();goToActivity()})),next=button('Next',safe(async()=>{page++;await dashboard();goToActivity()}))
    prev.disabled=activity.page<=1;next.disabled=activity.page>=lastPage
-   pagination.append(prev,el('span',activity.page+' of '+lastPage),next);body.append(pagination)
+   pagination.append(prev,el('span',activity.page+' of '+lastPage),next);host.append(pagination)
   }
  }
- function showMap(posters){
-  const map=el('div'),groups=new Map()
+ function showMap(host,posters){
+  const map=tile('div','cr-map'),groups=new Map()
   for(const r of posters){
    if(!Number.isFinite(r.lat)||!Number.isFinite(r.lng))continue
    const key=r.lat+','+r.lng,group=groups.get(key)||{lat:r.lat,lng:r.lng,n:0,paid:0}
@@ -100,51 +119,65 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    if(r.status==='paid')group.paid++
    groups.set(key,group)
   }
-  body.append(map,el('p','Green glow shows a settled Lightning payment. Gray shows a credit awaiting full withdrawal. Poster locations are approximate.'))
+  const legend=tile('div','cr-legend')
+  legend.append(tile('span','cr-paid','Paid by Lightning'),tile('span','cr-credited','Credited to Earnings'))
+  host.append(legend,map,el('p','Green glow shows a settled Lightning payment. Gray shows a credit awaiting full withdrawal. Poster locations are approximate.'))
   mapInto(map,{city:'venezuela',markers:[...groups.values()].map(g=>({...g,paid:g.paid>0,label:g.paid+' paid of '+g.n+' completed'}))})
-  if(!groups.size)body.append(el('p','No approved posters with a map location yet.'))
+  if(!groups.size)host.append(tile('p','cr-empty','No approved posters with a map location yet.'))
  }
  async function dashboard(){
   const path='caracas/dashboard?'+new URLSearchParams({filter,page})
   let data
   try{data=await api(path)}catch(e){
-   if(active())body.replaceChildren(a('Open reviewer sign-in','#leo-caracas'),refresh())
+   if(active()){
+    body.className='cr-gate'
+    body.replaceChildren(el('h2',e.status===403||e.status===401?'Reviewer access':'Dashboard unavailable'),
+     el('p',e.status===403||e.status===401?'Use the Nostr account assigned to this campaign.':'Try refreshing the dashboard.'))
+    const actions=tile('div','cr-gate-actions')
+    if(e.status===403||e.status===401)actions.append(a('Open reviewer sign-in','#leo-caracas'))
+    actions.append(refresh());body.append(actions)
+   }
    throw e
   }
   if(!active())return
-  const {activity,summary,posters}=data
-  body.className='campaign-admin stack'
+  const {activity,summary,posters}=data,counts=summary.counts
+  body.className='campaign-admin cr-board'
   body.replaceChildren()
-  const top=Object.assign(el('div'),{className:'campaign-admin-bar'})
-  top.append(el('strong',summary.autoApprove?'AI auto-approval on':'Reviewer approval'),refresh(),a('Review and sharing','#leo-caracas'))
-  const stats=Object.assign(el('div'),{className:'campaign-stats'})
-  stats.append(
-   metric('Funded placements',summary.funded,summary.placementsRemaining+' available · '+summary.goal+' target'),
-   metric('Participants',summary.participantCount,''),
-   metric('Photos submitted',summary.submitted,''),
-   metric('Approved posters',summary.counts.approved,summary.fullyWithdrawn+' fully withdrawn')
-  )
-  const rewards=Object.assign(el('div'),{className:'campaign-stats campaign-wallet'})
-  rewards.append(
-   metric('Credited to Earnings',sats(summary.creditedSats),summary.unitSats?sats(summary.unitSats)+' per approved poster':'Awaiting funding'),
-   metric('Withdrawn over Lightning',sats(summary.withdrawnSats),summary.partlyWithdrawn+' partially withdrawn')
-  )
-  const nav=Object.assign(el('div'),{className:'actions campaign-tabs'})
+  const hero=tile('section','cr-hero')
+  const mast=tile('div','cr-mast'),region=tile('span','cr-place','Venezuela'),mode=tile('span','cr-mode',summary.autoApprove?'AI auto-approval on':'Reviewer approval')
+  mast.append(region,mode)
+  const progressLabel=tile('h2','cr-caption','Approved posters')
+  const tally=tile('p','cr-tally');tally.append(el('strong',counts.approved),el('span','/ '+summary.goal))
+  const progress=el('progress');progress.max=Math.max(1,summary.goal);progress.value=Math.min(progress.max,counts.approved);progress.setAttribute('aria-label','Approved posters')
+  const heroSummary=tile('div','cr-summary')
+  heroSummary.append(metric('Funded placements',summary.funded),metric('Available placements',summary.placementsRemaining),
+   metric('Participants',summary.participantCount),metric('Photos submitted',summary.submitted))
+  hero.append(mast,progressLabel,tally,progress,heroSummary);body.append(hero)
+  const queue=section('Review queue','cr-queue')
+  const stages=tile('div','cr-stages'),statuses=statusNames(summary)
+  for(const key of ['review','pass','checking','rejected']){
+   const b=button('',safe(async()=>{filter=key;page=1;view='activity';await dashboard();goToActivity()}))
+   b.className='cr-stage';b.dataset.state=key;b.dataset.nonzero=String(counts[key]>0)
+   b.append(el('span',statuses[key]),el('strong',counts[key]));stages.append(b)
+  }
+  const actions=tile('div','cr-queue-actions')
+  actions.append(a('Review and sharing','#leo-caracas'),refresh())
+  queue.append(stages,actions);body.append(queue)
+  const rewards=section('Reward payments','cr-rewards')
+  const wallet=tile('div','cr-wallet')
+  wallet.append(metric('Credited to Earnings',sats(summary.creditedSats),summary.unitSats?sats(summary.unitSats)+' per approved poster':'Awaiting funding'),
+   metric('Withdrawn over Lightning',sats(summary.withdrawnSats),summary.fullyWithdrawn+' fully withdrawn'))
+  rewards.append(wallet,tile('p','cr-footnote',summary.partlyWithdrawn+' partially withdrawn'));body.append(rewards)
+  const ledger=section('Submission activity','cr-ledger'),nav=tile('div','campaign-tabs cr-tabs')
+  nav.setAttribute('role','group');nav.setAttribute('aria-label','Submission activity')
   for(const [v,name] of [['activity','Submissions'],['map','Map']]){
    const b=button(name,safe(async()=>{view=v;await dashboard();body.querySelector('.campaign-tabs [aria-pressed=true]')?.focus()}))
    b.setAttribute('aria-pressed',String(view===v));nav.append(b)
   }
-  const queue=Object.assign(el('dl'),{className:'campaign-queue'})
-  for(const [count,label] of [
-   [summary.counts.checking,'Checking photo'],[summary.counts.review,'Needs review'],
-   [summary.counts.pass,summary.autoApprove?'Waiting for credit':'Ready for approval'],[summary.counts.rejected,'Rejected']
-  ]){
-   const stage=el('div');stage.append(el('dt',label),el('dd',count));queue.append(stage)
-  }
-  body.append(top,stats,queue,rewards,nav)
-  if(view==='activity')showActivity(activity,summary,posters)
-  else showMap(posters)
-  const links=Object.assign(el('div'),{className:'actions'})
+  ledger.append(nav);body.append(ledger)
+  if(view==='activity')showActivity(ledger,activity,summary,posters)
+  else showMap(ledger,posters)
+  const links=tile('div','cr-links')
   links.append(a('View job','#caracas-posters'))
   if(summary.canFundRoom)links.append(a('Show audience QR','#room-screen'))
   body.append(links)

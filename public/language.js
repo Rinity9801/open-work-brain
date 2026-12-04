@@ -733,7 +733,37 @@ QR code could not display. Use Open wallet or Copy invoice.|No se pudo mostrar e
 No fee: you pay only the worker, and the reward is released when you accept the work.|Sin comisión: pagas solo a la persona, y la recompensa se libera cuando aceptas el trabajo.
 One worker puts up all {n} posters for the whole reward: about {n} sats a poster. No fee: you pay only the worker, and the reward is released when you accept the work.|Una sola persona coloca los {n} afiches por la recompensa completa: unos {n} sats por afiche. Sin comisión: pagas solo a la persona, y la recompensa se libera cuando aceptas el trabajo.
 Attach your video or paste a link to it.|Adjunta tu video o pega su enlace.
-Shorten the details: together with what the result must show, keep them under 4,000 characters.|Acorta los detalles: junto con lo que debe mostrar el resultado, no deben superar 4.000 caracteres.`.split('\n').map(line=>line.split('|'))
+Shorten the details: together with what the result must show, keep them under 4,000 characters.|Acorta los detalles: junto con lo que debe mostrar el resultado, no deben superar 4.000 caracteres.
+Reviewer workspace|Espacio de revisión
+Last updated|Última actualización
+Reviewer access|Acceso de revisión
+Jobs could not load|No se pudieron cargar los trabajos
+Review queue|Cola de revisión
+Includes submissions still being checked automatically.|Incluye envíos que aún están en revisión automática.
+No submissions are waiting for review.|No hay envíos pendientes de revisión.
+View review queue|Ver cola de revisión
+Job status|Estado de los trabajos
+Matching jobs|Trabajos en esta vista
+Job directory|Lista de trabajos
+With pending submissions|Con envíos pendientes
+Reward payments|Pagos de recompensas
+Submissions and rewards|Envíos y recompensas
+Dashboard unavailable|Panel no disponible
+Try refreshing the dashboard.|Actualiza el panel para volver a intentarlo.
+Loading dashboard…|Cargando el panel…
+Poster campaign dashboard · OpenWork|Panel de la campaña de afiches · OpenWork
+Available placements|Colocaciones disponibles
+Submission activity|Actividad de los envíos
+{n} paid of {n} completed|{n} con pago de {n} completados
+Fund room rewards|Financiar las recompensas del evento
+One separate invoice covers 25 US$1 rewards plus a 1,600-sat routing fee reserve. No automatic refill.|Una factura independiente cubre 25 recompensas de US$1 más una reserva de 1.600 sats para las comisiones. No hay recargas automáticas.
+Prepare one invoice|Preparar una factura
+Funded. Do not pay again.|Financiado. No vuelvas a pagar.
+Invoice expired. Do not pay.|La factura venció. No la pagues.
+No invoice yet.|Aún no hay factura.
+Awaiting funding confirmation.|Esperando la confirmación del prepago.
+{n} sats × 25 + {n} sats for fees = {n} sats.|{n} sats × 25 + {n} sats para comisiones = {n} sats.
+Pay in wallet|Pagar con la billetera`.split('\n').map(line=>line.split('|'))
 const exact=new Map(), templates=[]
 for(const pair of pairs){
  for(const [i,source] of pair.entries()){
