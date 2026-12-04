@@ -4,18 +4,24 @@ import {renderQR} from './market-qr.js'
 const el=(tag,txt='')=>Object.assign(document.createElement(tag),{textContent:txt})
 const a=(txt,href)=>Object.assign(el('a',txt),{href,className:'action secondary'})
 function button(txt,fn){const b=Object.assign(el('button',txt),{type:'button',className:'action'});b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn()}finally{b.disabled=false}};return b}
-export async function presentation(root,route,{api,session,active,onLeave}){
- const h=el('h1',route==='room-screen'?'Earn US$1 in this room':route==='room'?'Photograph a room poster':'Completed posters in Venezuela')
+export async function presentation(root,route,{api,session,active,onLeave,key}){
+ const h=el('h1',route==='room-screen'?'Earn US$1 in this room':route==='venue-test'?'Private venue tests':route==='room'?'Photograph a room poster':'Completed posters in Venezuela')
  const msg=el('p'),body=el('section');msg.setAttribute('role','status');body.className='card stack';root.replaceChildren(h,msg,body)
  let timer,dispose=()=>{},busy=false,view='list'
- if(route!=='room')document.body.classList.add('presenting')
+ if(route!=='room'&&route!=='venue-test')document.body.classList.add('presenting')
  onLeave(()=>{clearInterval(timer);dispose();document.body.classList.remove('presenting')})
  const safe=fn=>async()=>{if(!active()||busy)return;busy=true;msg.textContent='';try{await fn()}catch(e){if(active())msg.textContent=e.message}finally{busy=false}}
  const refresh=()=>button('Refresh',safe(load))
  const roomUrl=new URL('/#room',location.origin).href
  const earnings=()=>a('Open Earnings to withdraw','/single-player#earnings')
- function camera(){body.replaceChildren(el('p','Choose any one of the three posters. Include its message and the wall.'));dispose();dispose=placementCamera(body,{task:{poster:{count:1}},work:{},api,session,alive:active,endpoint:'caracas/room-photo',ai:true,reload:async r=>{if(!active())return;if(r.credited){dispose();body.replaceChildren(el('h2','US$1 credited'),el('p',r.earnedSats+' sats are available in Earnings.'),earnings())}else{camera();msg.textContent=r.reason||'The poster could not be verified. Try a clearer photo.'}}});return body.querySelector('.poster-camera button')}
+ function camera(){body.replaceChildren(el('p','Choose any one of the three posters. Include its message and the wall.'));dispose();dispose=placementCamera(body,{task:{poster:{count:1}},work:{},api:route==='venue-test'?((path,data)=>api(path==='caracas/room-photo'?'private-venue/photo':path,data)):api,session,alive:active,endpoint:'caracas/room-photo',ai:true,reload:async r=>{if(!active())return;if(r.credited){dispose();body.replaceChildren(el('h2','US$1 credited'),el('p',r.earnedSats+' sats are available in Earnings.'),earnings(),...(route==='venue-test'?[refresh()]:[]))}else{camera();msg.textContent=r.reason||'The poster could not be verified. Try a clearer photo.'}}});return body.querySelector('.poster-camera button')}
  async function load(){
+  if(route==='venue-test'){
+   if(key){body.replaceChildren(button('Use this phone for the ten tests',safe(async()=>{await session();await api('private-venue/bind',{key});key=null;await load()})));return}
+   const s=await api('private-venue/status');if(!active())return;body.replaceChildren();msg.textContent=s.funded?s.remaining+' of 10 test rewards remaining.':'Waiting for your US$10 payment.'
+   if(s.funded&&s.remaining)body.append(el('p','Take a fresh photo of a poster on the wall. Tap Allow when your phone asks for location.'),button('Start next photo',async()=>camera()?.click()))
+   body.append(refresh(),earnings());return
+  }
   if(route==='poster-dashboard'){await dashboard();return}
   const s=await api('caracas/room');if(!active())return
   if(route==='room-screen'){
