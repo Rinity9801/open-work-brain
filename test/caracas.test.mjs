@@ -167,3 +167,18 @@ test('Nostr reviewer claim requires an assigned key, valid signature and unused 
  assert.equal((await send('dashboard','leo')).status,200)
  assert.equal((await send('room-checkout','leo',{})).status,403)
 })
+test('gallery counts every approval and exposes only opted-in, featured thumbnails until sharing ends',async()=>{
+ const {send,fund,key}=setup();await send('owner','leo',{key});fund();await send('claim','worker',{})
+ const gallery=async()=>await(await send('gallery',null)).json();assert.deepEqual(await gallery(),{approved:0,photos:[]})
+ for(const share of [false,true]){
+ const shot={aiConsent:true,shareThumbnail:share,jpeg:frame(share?1:0),takenAt:Date.now(),lat:share?10.492:10.49,lng:-66.89,accuracy:5}
+ const {id}=await(await send('placement','worker',shot)).json()
+ assert.equal((await send('feature','leo',{id})).status,409)
+ await send('review','leo',{id,decision:'accept'});assert.equal((await gallery()).photos.length,0)
+ assert.equal((await send('feature','worker',{id})).status,403)
+ assert.equal((await send('feature','leo',{id})).status,share?200:409)
+ if(share){const data=await gallery();assert.equal(data.approved,2);const [publicId]=data.photos;assert(publicId&&publicId!==id)
+ const jpg=await(await send('gallery/'+publicId,null)).arrayBuffer();const {decode}=await import('fast-png');const im=decode(new Uint8Array(jpg));assert.deepEqual([im.width,im.height],[160,120])
+ assert.equal((await send('proof/'+id,null)).status,404);await send('hide-photo','worker',{id});assert.equal((await send('gallery/'+publicId,null)).status,404);assert.deepEqual(await gallery(),{approved:2,photos:[]})}
+ }
+})

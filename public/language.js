@@ -1,5 +1,13 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `When your phone asks for your location, tap Allow.|Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.
+const pairs = `No posters have been put up yet.|Aún no se han colocado afiches.
+1 poster has already been put up.|Ya se colocó 1 afiche.
+{n} posters have already been put up.|Ya se colocaron {n} afiches.
+Pause photos|Pausar fotos
+Play photos|Reproducir fotos
+Show a thumbnail on the public job page (optional). Your pay stays the same.|Mostrar una miniatura en la página pública del trabajo (opcional). Tu pago no cambia.
+Publish thumbnail without faces or personal details|Publicar miniatura sin rostros ni datos personales
+Withdraw photo sharing permission|Retirar permiso para mostrar la foto
+When your phone asks for your location, tap Allow.|Cuando tu teléfono te pida acceso a tu ubicación, toca Permitir.
 Earn US$1 in this room|Gana US$1 en esta sala
 Photograph a room poster|Fotografía un afiche de la sala
 Completed posters in Venezuela|Afiches completados en Venezuela

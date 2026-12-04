@@ -11,6 +11,7 @@ const server=http.createServer((req,res)=>{const n=new URL(req.url,'http://local
 
  await page.route('**/api/**',async r=>{
   const path=new URL(r.request().url()).pathname,body=r.request().method()==='POST'?r.request().postDataJSON():null
+  if(path==='/api/caracas/gallery')return r.fulfill({json:{approved:0,photos:[]}});
   if(path==='/api/caracas')return r.fulfill({json:{state:'published',claimed:false,owner:false,city:'venezuela',count:150,fundedCount:50,seatsRemaining:50,placementsRemaining:50,areas:[]}})
   if(path==='/api/caracas/claim'){assert.equal(body.venuePosition.lat,37.8);return kind==='invalid'?r.fulfill({status:422,json:{error:'Tu ubicación está fuera del área del trabajo.'}}):r.fulfill({json:{venue:true,paid:true}})}
   if(path==='/api/caracas/demo'){assert.equal(body.aiConsent,true);assert.equal(body.lat,37.8);assert.ok(body.jpeg);submitted++;const results=[{status:'review',reason:'The review service did not return a usable result.',credited:false},{status:'review',reason:'The message qualifies. Include the poster edges and the wall around it.',credited:false},{status:'pass',credited:true,earnedSats:1900}];return r.fulfill({json:{demo:true,rewardMode:submitted===3?'credited':'eligible',...results[submitted-1]}})}

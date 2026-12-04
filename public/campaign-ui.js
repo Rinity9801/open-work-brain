@@ -24,7 +24,7 @@ const reasons={
  'The supplied design appears mounted on a wall or wall-mounted board.':'El afiche parece estar fijado a la pared o a una cartelera montada en ella.'
 };
 export function campaignVideo(){
- const video=n('video',undefined,'campaign-video');video.controls=true;video.playsInline=true;video.preload='none';video.poster='/caracas-brief.jpg';video.src='/caracas-brief.mp4';video.setAttribute('aria-label','Video del trabajo en Venezuela');video.append(link('Abrir video','/caracas-brief.mp4'));return video
+ const video=n('video',undefined,'campaign-video');video.controls=true;video.playsInline=true;video.preload='none';video.poster='/caracas-brief.jpg';video.src='/caracas-brief.mp4';video.setAttribute('aria-label','Video del trabajo en Venezuela');video.append(link('Abrir video','/caracas-brief.mp4'));const group=n('div');group.append(video,document.createElement('poster-strip'));return group
 }
 
 function demoReceipt(result){
@@ -114,6 +114,8 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(['review','checking'].includes(r.status))addAction(a,'Reintentar comprobación','retry',{id:r.id});
    if(owner&&r.status==='pass')addAction(a,'Aprobar y acreditar','review',{id:r.id,decision:'accept'},true);
    if(owner&&['checking','review','pass'].includes(r.status))addAction(a,'Rechazar colocación','review',{id:r.id,decision:'reject'});
+   if(r.gallery_ok&&checked&&!r.featured&&owner)addAction(a,'Publicar miniatura sin rostros ni datos personales','feature',{id:r.id});
+   if(r.gallery_ok&&(r.featured||!owner))addAction(a,'Retirar permiso para mostrar la foto','hide-photo',{id:r.id});
    c.append(a)});host.append(c)
  }
  async function load(){
@@ -176,3 +178,23 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
  }
  try{if(ownerMode&&key){await session();if(!visible())return;await api('caracas/owner',{key});key=null}await load()}catch(e){if(visible()){alert.textContent=err(e);body.replaceChildren(btn('Actualizar estado',refresh))}}
 }
+
+// Read-only and separate from the job, camera and payment flows.
+class PosterStrip extends HTMLElement{
+ connectedCallback(){const generation=this.gen=(this.gen||0)+1;
+ const title=n('p',undefined,'poster-count'),rail=n('div',undefined,'poster-rail'),pause=n('button');pause.type='button';pause.className='poster-pause';let signature='',running=!matchMedia('(prefers-reduced-motion: reduce)').matches,dir=1,offset=0
+ this.replaceChildren(title,pause,rail);this.hidden=true
+ const sync=()=>{pause.textContent=running?'Pausar fotos':'Reproducir fotos';pause.hidden=rail.scrollWidth<=rail.clientWidth;pause.setAttribute('aria-pressed',String(!running))}
+ pause.onclick=()=>{running=!running;offset=rail.scrollLeft;sync()}
+ const halt=()=>{running=false;sync()};rail.onpointerdown=rail.onfocus=rail.onwheel=halt
+ const io=new IntersectionObserver(e=>{this.inView=e[0].isIntersecting});this.ob=io;io.observe(this.parentElement)
+ const read=async()=>{if(document.hidden)return;try{const r=await fetch('/api/caracas/gallery',{credentials:'omit',cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!this.isConnected||this.gen!==generation||!Number.isInteger(data.approved)||!Array.isArray(data.photos))return
+ const heading=data.approved===0?'Aún no se han colocado afiches.':data.approved===1?'Ya se colocó 1 afiche.':'Ya se colocaron '+data.approved+' afiches.'
+ if(title.dataset.count!==String(data.approved)){title.textContent=heading;title.dataset.count=data.approved}
+ const ids=data.photos.filter(v=>/^[a-f0-9-]{36}$/.test(v)).slice(0,12);if(ids.join()!==signature){signature=ids.join();rail.replaceChildren(...ids.map(id=>{const im=n('img');im.src='/api/caracas/gallery/'+id;im.width=112;im.height=84;im.alt='Afiche colocado';im.loading='lazy';return im}));rail.tabIndex=ids.length?0:-1;offset=0}
+ this.hidden=false;sync()}catch{}}
+ read();this.poll=setInterval(()=>{if(this.inView)read()},45000);this.motion=setInterval(()=>{if(!running||!this.inView||document.hidden||rail.scrollWidth<=rail.clientWidth)return;const max=rail.scrollWidth-rail.clientWidth;offset=Math.max(0,Math.min(max,offset+dir));rail.scrollLeft=offset;if(offset===0||offset===max)dir*=-1},65)
+ }
+ disconnectedCallback(){this.ob?.disconnect();clearInterval(this.poll);clearInterval(this.motion)}
+}
+customElements.define('poster-strip',PosterStrip)
