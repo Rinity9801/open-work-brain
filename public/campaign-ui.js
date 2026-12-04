@@ -172,7 +172,7 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(!venue&&d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
    else if(!venue&&published&&!d.claimed){/* Claim control is at the top. */}
    else if(venue||(published&&d.claimed&&approved<count&&used<5&&d.placementsRemaining!==0)){
-    if(venue?.privateTest)body.append(n('p','Private venue rewards remaining: '+d.privateTestsRemaining,'notice'));else if(venue)body.append(n('p','Tu recompensa de US$1 está reservada por 15 minutos.','notice'))
+    if(venue?.privateTest)body.append(n('p','Venue rewards remaining: '+d.privateTestsRemaining,'notice'));else if(venue)body.append(n('p','Tu recompensa de US$1 está reservada por 15 minutos.','notice'))
     camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result;if(result?.credited)venue=null;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
   }
   if(!bill)body.append(btn('Actualizar estado',refresh))

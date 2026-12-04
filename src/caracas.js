@@ -33,7 +33,7 @@ export async function caracas(req,env,c,svc={}){
  const member=id?await one(db,'SELECT joined FROM caracas_members WHERE worker=?',id):null
  const readfund=()=>funds(env)
  const capacity=f=>f.status==='funded'&&Number.isSafeInteger(f.totalSats)&&Number.isSafeInteger(f.unitSats)&&f.unitSats>0?Math.min(row.poster_goal,Math.floor(f.totalSats/f.unitSats)):0
- const tester=()=>id?one(db,"SELECT (SELECT count(*) FROM tester_credits) AS used, EXISTS(SELECT 1 FROM tester_deposit WHERE state='funded') AS funded FROM tester_price WHERE worker=?",id):null
+ const tester=()=>one(db,"SELECT (SELECT count(*) FROM tester_credits) AS used, EXISTS(SELECT 1 FROM tester_deposit WHERE state='funded') AS funded FROM tester_price WHERE id=1")
  async function summary(){
   const f=await readfund(),approved=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state='approved'")).n
   const entries=async(ownerView)=>{const rows=await list(db,"SELECT id,state AS status,reason,gallery_ok,EXISTS(SELECT 1 FROM poster_gallery g WHERE g.capture=caracas_captures.id) AS featured FROM caracas_captures "+(ownerView?"WHERE state IN ('review','pass','checking','approved')":"WHERE worker=?")+" ORDER BY uploaded DESC LIMIT 180",...(ownerView?[]:[id]));return rows.map(r=>({...r,earnedSats:r.status==='approved'?f.unitSats:0}))}
@@ -137,7 +137,7 @@ export async function caracas(req,env,c,svc={}){
   if(x?.venuePosition){
    const pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
    if(locationResult({position:x.venuePosition,takenAt:x.takenAt},now,pin)!=='inside')fail(422,'Tu ubicación está fuera del área del trabajo.')
-   const t=await tester();if(t){if(!t.funded||t.used>=10)fail(409,'No private venue rewards remain.');return json({venue:true,paid:true,privateTest:true})}
+   const t=await tester();if(t){if(!t.funded||t.used>=10)fail(409,'No funded venue rewards remain.');return json({venue:true,paid:true,privateTest:true})}
    const df=await (svc.demoFunds||demoFundingState)(env)
    if(df.status!=='funded')fail(409,'No hay una recompensa financiada en esta sede.')
    if(df.credited)fail(409,'La recompensa de esta sede ya fue acreditada.')

@@ -22,7 +22,7 @@ export async function privateVenue(req,env,{id,json,fail,body,hash},judge=judgeP
  return json(await privateVenuePhoto(env,id,await body(req,1410000),fail,judge))
 }
 export async function privateVenuePhoto(env,id,x,fail,judge=judgePoster){
- const db=env.DB,p=await db.prepare("SELECT unit FROM tester_price WHERE worker=? AND EXISTS(SELECT 1 FROM tester_deposit WHERE state='funded') AND (SELECT count(*) FROM tester_credits)<10").bind(id).first()
+ const db=env.DB,p=await db.prepare("SELECT unit FROM tester_price WHERE id=1 AND EXISTS(SELECT 1 FROM tester_deposit WHERE state='funded') AND (SELECT count(*) FROM tester_credits)<10").first()
  if(!p)fail(409,'No funded test reward is available.')
  const pin=await db.prepare('SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1').first()
  if(locationResult({position:x,takenAt:x.takenAt},Date.now(),pin)!=='inside')fail(422,'Take a fresh photo at the venue with precise location enabled.')
