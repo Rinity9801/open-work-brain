@@ -49,27 +49,29 @@ test('Caracas campaign requires funding, venue, visual pass and requester review
  const pub=await (await send('',null)).json();assert.deepEqual(pub.mine,[]);assert.deepEqual(pub.reviews,[]);assert(!JSON.stringify(pub).includes('-66.89'))
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,1);assert.equal(raw.prepare("SELECT amount FROM submissions WHERE worker='worker' AND state='accepted'").get().amount,2000)
 })
-test('Owner-pinned demo uses both fresh GPS and real visual review call, without funding, credit, slot or retained photo',async()=>{
+test('An unfunded venue never accepts photos or offers practice',async()=>{
  const {send,raw}=setup()
  const pin={lat:37.8,lng:-122.4};raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)
  const x={...pin,aiConsent:true,permitted:true,takenAt:Date.now(),accuracy:7,jpeg:frame(3)}
  for(const change of [{lat:10.49,lng:-66.89},{accuracy:70},{takenAt:Date.now()-601000}])assert.equal((await send('demo','worker',{...x,...change})).status,422)
- for(const path of ['demo','placement']){const r=await send(path,'worker',x,path==='demo'?'pass':'review');assert.deepEqual(await r.json(),{demo:true,rewardMode:'practice',status:path==='demo'?'pass':'review',reason:'Test',credited:false,earnedSats:0})}
+ for(const path of ['demo','placement'])assert.equal((await send(path,'worker',x)).status,409)
+ assert.equal((await send('claim','worker',{venuePosition:x,takenAt:x.takenAt})).status,409)
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_captures').get().n,0);assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })
 test('One eligible demo phone earns once and can recover its receipt without using any Caracas placement',async()=>{
  const {send,raw,fund}=setup(),pin={lat:37.8,lng:-122.4}
  raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)
- assert.equal((await send('demo-entry','worker',{key:'0'.repeat(64)})).status,403)
- assert.equal((await send('demo-entry','worker',{key:'e'.repeat(64)})).status,200)
- assert.equal((await send('demo-entry','other',{key:'e'.repeat(64)})).status,409)
+ assert.equal((await send('demo-entry','worker',{key:'e'.repeat(64)})).status,410)
  const x={...pin,aiConsent:true,permitted:true,takenAt:Date.now(),accuracy:5,jpeg:frame(7)}
  assert.equal((await send('demo','worker',x)).status,409);fund()
- assert.equal((await (await send('demo','other',x)).json()).credited,false)
+ assert.equal((await send('demo','other',x)).status,409)
+ const reserve=await send('claim','worker',{venuePosition:{...pin,accuracy:5},takenAt:x.takenAt})
+ assert.equal((await reserve.json()).paid,true)
+ assert.equal((await (await send('demo','worker',x,'reject')).json()).credited,false)
  const inconclusive=await (await send('demo','worker',x,'review')).json();assert.equal(inconclusive.credited,false);assert.equal(inconclusive.rewardMode,'eligible')
  assert.equal((await (await send('demo','worker',x)).json()).earnedSats,2000)
  assert.equal((await (await send('demo','worker',x)).json()).replayed,true)
- assert.equal((await (await send('demo','worker',{...x,jpeg:frame(8)})).json()).credited,false)
+ assert.equal((await send('demo','worker',{...x,jpeg:frame(8)})).status,409)
  const s=await (await send('demo-status','worker')).json();assert(s.minePaid);assert(s.credited)
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_captures').get().n,0)
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
@@ -126,15 +128,25 @@ test('The 150-poster target only opens prepaid placements and keeps 50 participa
  assert.equal((await send('claim','other',{})).status,409)
 })
 
-test('A venue check never takes a Venezuela seat, and only the invited participant gets paid',async()=>{
+test('One public venue reservation at a time, with expiry and no Venezuela seat consumed',async()=>{
  const {send,fund,raw}=setup();fund()
- const pin={lat:37.8,lng:-122.4}
+ const pin={lat:37.8,lng:-122.4,accuracy:5},x={venuePosition:pin,takenAt:Date.now()}
  raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)
- const x={venuePosition:{...pin,accuracy:5},takenAt:Date.now()}
- assert.equal((await send('claim','worker',{...x,venuePosition:{...x.venuePosition,lat:0}})).status,422)
- assert.deepEqual(await (await send('claim','other',x)).json(),{venue:true,paid:false})
- await send('demo-entry','worker',{key:'e'.repeat(64)})
- assert.deepEqual(await (await send('claim','worker',x)).json(),{venue:true,paid:true})
+ assert.equal((await send('claim','worker',{...x,venuePosition:{...pin,lat:0}})).status,422)
+ const actors=['worker','other'],race=await Promise.all(actors.map(w=>send('claim',w,x)))
+ assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+ const i=race.findIndex(r=>r.ok),first=actors[i],next=actors[1-i],seat=await race[i].json()
+ assert(seat.paid && seat.holdUntil>Date.now())
+ assert.equal((await (await send('',first)).json()).myVenueHoldUntil,seat.holdUntil)
+ assert.equal((await (await send('',next)).json()).myVenueHoldUntil,null)
+ assert.equal((await (await send('demo-status',next)).json()).available,false)
+ raw.prepare('UPDATE caracas_demo_seat SET created=?').run(Date.now()-16*60*1000)
+ assert.equal((await send('claim',next,x)).status,200)
+ const photo={...pin,takenAt:x.takenAt,aiConsent:true,jpeg:frame(3)}
+ assert.equal((await send('placement',first,photo)).status,409)
+ assert.equal((await (await send('placement',next,photo)).json()).earnedSats,2000)
+ assert.equal((await (await send('demo-status',next)).json()).available,false)
+ assert.equal((await send('claim',first,x)).status,409)
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_members').get().n,0)
  assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })

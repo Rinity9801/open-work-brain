@@ -1,5 +1,5 @@
 import {setupLanguage} from './language.js';
-import {campaignVideo,showCampaign,showCampaignDemo,showDemoFunding} from './campaign-ui.js';
+import {campaignVideo,showCampaign,showDemoFunding} from './campaign-ui.js';
 import {posterEditor,posterBrief,proofList,placementCamera,shareTask} from './poster-ui.js';
 // All money amounts and task states are confirmed by the Worker. Rendering a QR never publishes a task.
 const root=document.querySelector('#content');
@@ -34,7 +34,8 @@ function errorRetry(node,e){clear(node);node.append(notice(errMsg(e),true),butto
 function taskCard(t){const c=card(),line=el('div',undefined,'row');line.append(original('h2',t.title),el('span',sats(t.reward),'reward'));c.append(line,original('p',t.details?.length>160?t.details.slice(0,157)+'…':t.details,'detail'),el('p',stateLabel(t.state),'state'));if(idOK(t.id))c.append(a('View task',openTask(t.id),'small-link'));return c}
 function mediaView(t){const links=[];for(const m of t.media||[]){const url=m.type==='link'?external(m.url):localHref(m.url);if(!url)continue;const n=a(m.name||(m.type==='link'?'Supporting link':'Download attachment'),url,'small-link');if(m.type==='link'){n.target='_blank';n.rel='noopener noreferrer external';n.textContent+=' ↗'}else n.download=m.name||'attachment';const li=el('li');li.append(n);links.push(li)}if(!links.length)return null;const wrap=el('div'),list=el('ul',undefined,'reference-list');list.append(...links);wrap.append(el('h3','Supporting material'),list);return wrap}
 function work(){head('Choose your work','');const list=el('div',undefined,'choices');list.append(choose('Single-player','Complete the milestones, starting with a venue photo.','/single-player',true),choose('Openwork tasks','Browse tasks posted by others and see what each one pays.','#tasks'));root.append(list)}
-async function tasks(g){head('Openwork tasks','Prepaid tasks and their rewards.','#work','Work on a Task');const list=el('div',undefined,'card-list');root.append(list);list.append(el('p','Loading tasks…','busy'));try{const [d,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);if(!active(g))return;clear(list);const items=d.tasks||[],campaignLive=campaign?.state==='published';if(campaignLive){const c=card(),line=el('div',undefined,'row');line.append(el('h2','Coloca un afiche por la libertad de los presos políticos'),el('span','US$1 por colocación','reward'));c.append(line,campaignVideo(),el('p','Hasta 5 afiches por persona en Venezuela. Pueden ser impresos o hechos a mano, en inglés o español. '+campaign.fundedCount+' de '+campaign.count+' afiches financiados.','hint'),a('Ver trabajo','#caracas-posters','small-link'));list.append(c)}if(items.length)list.append(...items.map(taskCard));else if(!campaignLive){const c=card();c.append(el('h2','No open tasks yet'),el('p','Tasks appear here once their Lightning payment is confirmed.','detail'),actionLink('Post a Task','#post'));list.append(c)}if((d.assigned||[]).length){list.append(el('h2','Your work','subhead'),...d.assigned.map(taskCard))}}catch(e){if(active(g))errorRetry(list,e)}}
+function fundedCampaign(c,paid){return paid===true&&(c?.venueOpen===true||(c?.state==='published'&&(c.claimed||(c.placementsRemaining!==0&&c.seatsRemaining!==0))))}
+async function tasks(g){head('Openwork tasks','Prepaid tasks and their rewards.','#work','Work on a Task');const list=el('div',undefined,'card-list');root.append(list);list.append(el('p','Loading tasks…','busy'));try{const [d,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);if(!active(g))return;clear(list);const items=d.paidOpen?(d.tasks||[]):[],campaignLive=fundedCampaign(campaign,d.paidOpen);if(campaignLive){const c=card(),line=el('div',undefined,'row');line.append(el('h2','Coloca un afiche por la libertad de los presos políticos'),el('span','US$1 por colocación','reward'));c.append(line,campaignVideo(),el('p','Hasta 5 afiches por persona en Venezuela. Pueden ser impresos o hechos a mano, en inglés o español. '+campaign.fundedCount+' de '+campaign.count+' afiches financiados.','hint'),a('Ver trabajo','#caracas-posters','small-link'));list.append(c)}if(items.length)list.append(...items.map(taskCard));else if(!campaignLive){const c=card();c.append(el('h2','No open tasks yet'),el('p','Tasks appear here once their Lightning payment is confirmed.','detail'),actionLink('Post a Task','#post'));list.append(c)}if((d.assigned||[]).length){list.append(el('h2','Your work','subhead'),...d.assigned.map(taskCard))}}catch(e){if(active(g))errorRetry(list,e)}}
 function field(form,key,label,type,opts={}){const wrap=el('div',undefined,'field'),n=el(type==='textarea'?'textarea':'input');n.id='field-'+key;n.name=key;if(type!=='textarea')n.type=type;const l=el('label',label);l.htmlFor=n.id;for(const [k,v] of Object.entries(opts))n[k]=v;wrap.append(l,n);form.append(wrap);return {n,wrap}}
 function draftSave(){save(draftScope,draft)}
 function post(g){head('Post a Task','Describe the work and set one reward. Your task goes live after payment.');const form=el('form',undefined,'form');const title=field(form,'title','Task title','text',{required:true,maxLength:120,placeholder:'Photograph a community noticeboard'}).n;
@@ -108,10 +109,7 @@ async function taskDetail(id,g){head('Task','', '#tasks','Openwork tasks');const
  if(w.state==='claimed'||w.state==='submitted')panel.append(button('Refresh status',()=>render(),true))
  }catch(e){if(active(g))errorRetry(panel,e)}
 }
-const demoJob={id:'poster-practice',title:'Put up a poster in Caracas',details:'A family is asking for the release of an imprisoned relative. Put one poster on a community noticeboard with permission from the host.',reward:500,demo:true};
 const passed=new Set();
-let demoStage=0;
-function posterArt(proof=false){const art=el('div',undefined,'poster-art'+(proof?' proof':''));art.setAttribute('aria-hidden','true');const sheet=el('div',undefined,'poster-sheet');sheet.append(el('span','CARACAS'),el('b','LIBERTAD'),el('i',''));art.append(sheet);return art}
 function swipe(node,onChoice){
  let start;node.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0||e.target.closest('a,button,video'))return;start={id:e.pointerId,x:e.clientX,y:e.clientY};node.setPointerCapture(e.pointerId)});
  node.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;if(Math.abs(y)>26&&Math.abs(y)>Math.abs(x)){end();return}if(Math.abs(x)>8)node.style.setProperty('--dx',Math.max(-60,Math.min(60,x*.35))+'px')});
@@ -119,53 +117,40 @@ function swipe(node,onChoice){
  node.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;end();if(Math.abs(x)>=55&&Math.abs(x)>1.5*Math.abs(y))onChoice(x>0)});
  for(const event of ['pointercancel','lostpointercapture'])node.addEventListener(event,end)
 }
-async function deck(g,demoOnly){
+async function deck(g){
  document.title='OpenWork · Local jobs';clear(root);
  const intro=el('div',undefined,'deck-intro');intro.append(el('span','FREEDOM TO EARN','kicker'),el('h1','Local jobs'),el('p','Swipe right to accept or left to pass.'));root.append(intro);
  const slot=el('div'),links=el('div',undefined,'deck-links');root.append(slot,links);
- let jobs=[demoJob],skips=demoOnly?new Set():passed,busy=false,feed=null,loadError=false;
+ let jobs=[],skips=passed,busy=false,feed=null,loadError=false;
  function show(focus=false){
   if(!active(g))return;clear(slot);clear(links);
   const job=jobs.find(t=>!skips.has(t.id));
   if(job){
-   const c=card();c.classList.add('swipe-card');if(job.demo)c.append(posterArt());
-   const row=el('div',undefined,'row');row.append(el('span',job.demo?'CARACAS · PRACTICE':'PREPAID JOB','kicker'),el('span',job.demo?'500 demo sats':job.campaign?'US$1 per placement':sats(job.reward),'reward'));c.append(row);
-   const jobText=job.demo||job.campaign?el:original;const title=jobText('h2',job.title);title.tabIndex=-1;c.append(title,jobText('p',job.details,'deck-detail'));
+   const c=card();c.classList.add('swipe-card');
+   const row=el('div',undefined,'row');row.append(el('span','PREPAID JOB','kicker'),el('span',job.campaign?'US$1 per placement':sats(job.reward),'reward'));c.append(row);
+   const jobText=job.campaign?el:original;const title=jobText('h2',job.title);title.tabIndex=-1;c.append(title,jobText('p',job.details,'deck-detail'));
    if(job.campaign){c.append(el('p',job.claimed?'Your spot is reserved':job.seatsRemaining===0?'All 50 spots are taken':Number.isInteger(job.seatsRemaining)?job.seatsRemaining+' of 50 spots available':'Up to 50 workers','state'),campaignVideo())}
-   if(!job.demo)c.append(a('Details and attachments',job.campaign?'#caracas-posters':openTask(job.id),'small-link'));
+   c.append(a('Details and attachments',job.campaign?'#caracas-posters':openTask(job.id),'small-link'));
    const status=notice(),actions=el('div',undefined,'deck-actions');slot.append(c,actions,status);
    const pass=button('← Pass',()=>choice(false),true),accept=button(job.campaign&&(job.claimed||job.seatsRemaining===0)?'View job →':'Accept →',()=>choice(true));actions.append(pass,accept);
    async function choice(take){
     if(busy||!active(g)||!c.isConnected)return;
     if(!take){skips.add(job.id);show(true);return}
-    if(job.demo){demoStage=0;routeTo('practice-job');return}if(job.campaign){routeTo('caracas-posters');return}
+    if(job.campaign){routeTo('caracas-posters');return}
     busy=true;pass.disabled=accept.disabled=true;status.textContent='Claiming this job…';
     try{await session();await api('market/'+job.id+'/claim',{});if(active(g))routeTo('task/'+job.id)}
     catch(e){if(active(g)){status.textContent=errMsg(e);links.prepend(button('Refresh jobs',()=>render(),true))}}
     finally{busy=false;pass.disabled=accept.disabled=false}
    }
    swipe(c,choice);if(focus)title.focus({preventScroll:true});
-  }else{
+  }else if(!jobs.length){slot.append(el('h2','No paid jobs available'))}else{
    const c=card();const title=el('h2','You’ve seen every card');title.tabIndex=-1;c.append(title,el('p','Passing leaves a job available to other workers.'),button('Show passed jobs',()=>{skips.clear();show(true)},true));slot.append(c);if(focus)title.focus({preventScroll:true})
   }
   if(loadError)links.append(el('span','Live jobs couldn’t load.', 'hint'),button('Retry live jobs',()=>render(),true));
   if(feed?.assigned?.length)links.append(a('Your work','#tasks','small-link'));
-  if(!demoOnly)links.append(a('Practice the poster job','#demo','small-link'));else links.append(a('See live jobs','#home','small-link'));
  }
- if(!demoOnly){slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(campaign?.state==='published'?[{id:'caracas-posters',campaign:true,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche por la libertad de los presos políticos',details:'Hasta 5 afiches por persona en Venezuela. US$1 por afiche aprobado, con una meta de '+campaign.count+' afiches ('+campaign.fundedCount+' financiados). Coloca un afiche por la libertad de los presos políticos.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen),demoJob]}catch{loadError=true}}
+ {slot.append(el('p','Loading jobs…','hint'));try{const [market,campaign]=await Promise.all([api('market'),api('caracas').catch(()=>null)]);feed=market;if(!active(g))return;const own=new Set((feed.mine||[]).map(x=>x.id));jobs=[...(fundedCampaign(campaign,feed.paidOpen)?[{id:'caracas-posters',campaign:true,seatsRemaining:campaign.seatsRemaining,claimed:campaign.claimed,title:'Coloca un afiche por la libertad de los presos políticos',details:'Hasta 5 afiches por persona en Venezuela. US$1 por afiche aprobado, con una meta de '+campaign.count+' afiches ('+campaign.fundedCount+' financiados). Coloca un afiche por la libertad de los presos políticos.'}]:[]),...(feed.tasks||[]).filter(t=>t.state==='published'&&idOK(t.id)&&!own.has(t.id)&&feed.paidOpen)]}catch{loadError=true}}
  show()
 }
-function posterPractice(){
- document.title='Caracas poster job · OpenWork';clear(root);
- root.append(a('← Local jobs','#home','back'),el('p','CARACAS · FICTIONAL DEMO','kicker'));
- const steps=[
- ['Job accepted','Put one poster on a noticeboard where you have permission. For this walkthrough, a sample photo stands in for your proof.','Submit sample proof'],
- ['Proof submitted','Requester view. The sample shows the poster on the board. The family can now approve the work.','Approve sample work'],
- ['Job complete','500 demo sats earned. No money moved.','Replay poster job']
- ];
- const [title,body,label]=steps[demoStage];const h=el('h1',title);h.tabIndex=-1;root.append(h);const c=card();if(demoStage!==2)c.append(posterArt(demoStage===1));else c.append(el('span','✓ 500 demo sats','reward'));
- c.append(el('p',body),button(label,()=>{if(demoStage===2){demoStage=0;routeTo('demo')}else{demoStage++;posterPractice()}}));root.append(c);if(demoStage)h.focus({preventScroll:true})
-}
-
-function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id]=location.hash.replace(/^#/,'').split('/');if(route==='work')work();else if(route==='tasks')tasks(g);else if(route==='post')post(g);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){let pending;try{pending=sessionStorage.getItem('ow.stage.entry.pending')}catch{}if(id||pending)showCampaignDemo(root,options);else{history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,options)}}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id)history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g);else if(route==='practice-job')posterPractice();else deck(g,route==='demo');root.focus({preventScroll:true});window.scrollTo(0,0)}
+function render(){stopPolling();stopPolling=()=>{};const g=++generation;const [route,id]=location.hash.replace(/^#/,'').split('/');if(route==='work')work();else if(route==='tasks')tasks(g);else if(route==='post')post(g);else if(route==='caracas-demo'||route==='caracas-demo-fund'){if(id)history.replaceState(null,'',location.pathname+location.search+'#'+route);const options={api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:id};if(route==='caracas-demo'){history.replaceState(null,'',location.pathname+location.search+'#caracas-posters');showCampaign(root,false,{...options,key:null})}else showDemoFunding(root,options)}else if(route==='leo-caracas'||route==='caracas-posters'){if(route==='leo-caracas'&&id)history.replaceState(null,'',location.pathname+location.search+'#leo-caracas');showCampaign(root,route==='leo-caracas',{api,session,active:()=>active(g),onLeave:f=>stopPolling=f,key:route==='leo-caracas'?id:null})}else if(route==='pay'&&idOK(id))checkout(id,g);else if(route==='task'&&idOK(id))taskDetail(id,g);else {if(['practice-job','demo'].includes(route))history.replaceState(null,'',location.pathname+location.search+'#home');deck(g)}root.focus({preventScroll:true});window.scrollTo(0,0)}
 setupLanguage();window.addEventListener('hashchange',render);window.addEventListener('pageshow',e=>{if(e.persisted)render()});window.addEventListener('pagehide',()=>stopPolling());render();

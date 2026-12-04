@@ -39,25 +39,10 @@ function demoReceipt(result){
    'Include the readable message, the poster edges and the wall around it.':'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.'
   }
   if(mode==='reject'||mode==='review')panel.append(n('p',unavailable?'La revisión no terminó. Inténtalo de nuevo.':guidance[result.reason]||reasons[result.reason]||'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.'))
-  if(result.rewardMode==='practice')panel.append(n('p','Este navegador está en modo de práctica. Para recibir US$1, abre la invitación privada en este mismo navegador antes de volver a enviar la foto.','hint'))
-  else if(result.rewardMode==='eligible')panel.append(n('p','Tu recompensa de US$1 sigue disponible para una foto verificada.','hint'))
+  if(result.rewardMode==='eligible')panel.append(n('p','Tu recompensa de US$1 sigue disponible para una foto verificada.','hint'))
   else if(result.rewardMode==='used')panel.append(n('p','La recompensa de esta sede ya fue acreditada.','hint'))
  }
  return panel
-}
-// A private invitation only links the one funded venue seat. All photos use the public job UI.
-export function showCampaignDemo(root,{api,session,active,key}){
- const slot='ow.stage.entry.pending'
- try{if(key)sessionStorage.setItem(slot,key);else key=sessionStorage.getItem(slot)}catch{}
- root.replaceChildren(n('h1','Coloca un afiche por la libertad de los presos políticos'))
- const panel=card(),error=n('p','','error');error.setAttribute('role','alert');root.append(panel,error)
- const accept=btn('Aceptar trabajo',async()=>{
-  if(accept.disabled)return;accept.disabled=true;error.textContent=''
-  try{await session();await api('caracas/demo-entry',{key});try{sessionStorage.removeItem(slot)}catch{}key=null
-   if(active())location.replace('#caracas-posters')
-  }catch(e){if(active())error.textContent=e.message;accept.disabled=false}
- },true)
- panel.append(n('p','Vincula esta invitación privada para acceder a la recompensa en la sede.'),accept)
 }
 export function showDemoFunding(root,{api,active,onLeave,key}){
  const host=n('div',undefined,'stack');host.lang='es';document.title='Financiar la campaña y la demo · OpenWork';const panel=card(),msg=n('p','','error');msg.setAttribute('role','alert');
@@ -83,7 +68,7 @@ export function showDemoFunding(root,{api,active,onLeave,key}){
 function verifyCombinedQuote(r,invoice=r.invoice){const total=r.invoiceSats??r.totalSats,u=r.unitSats,p=r.campaignPrincipalSats,d=r.demoPrincipalSats,f=r.feePoolSats;
  const bill=String(invoice||'').toLowerCase(),match=/^lnbc([0-9]{1,18})([munp]?)$/.exec(bill.slice(0,bill.lastIndexOf('1'))),picos={'':1000000000000n,m:1000000000n,u:1000000n,n:1000n,p:1n};
  if(![total,u,p,d,f].every(integer)||p!==50*u||d!==u||total!==p+d+f||!match||BigInt(match[1])*picos[match[2]]!==BigInt(total)*10000n)throw Error('No se pudo confirmar el importe y el desglose de la factura única de US$60. No envíes ningún pago.')}
-function fundingSplit(r={}){const lines=n('ul',undefined,'funding-split');for(const [title,usd,sats] of [['50 colocaciones de Venezuela','US$50',r.campaignPrincipalSats],['Una demo privada','US$1',r.demoPrincipalSats],['Reserva para comisiones','aprox. US$9',r.feePoolSats]])lines.append(n('li',title+' · '+usd+(integer(sats)?' · '+money(sats):'')));return lines}
+function fundingSplit(r={}){const lines=n('ul',undefined,'funding-split');for(const [title,usd,sats] of [['50 colocaciones de Venezuela','US$50',r.campaignPrincipalSats],['Una colocación en la sede','US$1',r.demoPrincipalSats],['Reserva para comisiones','aprox. US$9',r.feePoolSats]])lines.append(n('li',title+' · '+usd+(integer(sats)?' · '+money(sats):'')));return lines}
 const money=v=>integer(v)?Number(v).toLocaleString('es')+' sats':'';
 export async function showCampaign(root,ownerMode,{api,session,active,onLeave,key}){
  let venue=null,focusCamera=false,justSent=false,timer=null,camera=null,alive=true,busy=false,bill=null,version=0,editing=false;
@@ -132,18 +117,20 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
  }
  async function load(){
   if(!visible())return;const g=++version;const d=await api('caracas');if(!visible()||g!==version)return;disposeCamera();body.replaceChildren();const owner=ownerMode&&d.owner===true,published=d.state==='published',complete=d.state==='completed';
+  if('myVenueHoldUntil' in d)venue=Number.isFinite(d.myVenueHoldUntil)&&d.myVenueHoldUntil>Date.now()?{paid:true,holdUntil:d.myVenueHoldUntil}:null
   if(published||complete){bill=null;clearTimeout(timer)}
   const used=d.myPlacementsUsed??(d.mine||[]).filter(r=>r.status!=='rejected').length;
   const about=card(),approved=Number(d.approved)||0,count=d.count;
   about.append(n('p',d.requester||'Leo L.','kicker'),n('p','Hasta 5 afiches por persona, en cualquier parte de Venezuela. US$1 por afiche aprobado. Meta: '+count+' afiches.'),n('p',approved+' de '+count+' aprobadas','state'));
   if(Number.isInteger(d.seatsRemaining))about.append(n('p',d.claimed?'Ya aceptaste el trabajo. Has enviado '+used+' de tus 5 afiches.':d.seatsRemaining===0?'Los 50 cupos están ocupados.':d.seatsRemaining+' de 50 cupos disponibles para participantes.','state'));
-  if(!ownerMode&&!venue&&((!d.claimed&&published&&d.seatsRemaining!==0&&d.placementsRemaining!==0)||(d.venueInvited&&(!d.claimed||d.placementsRemaining===0||used>=5)))){
+  if(!ownerMode&&!venue&&((!d.claimed&&published&&d.seatsRemaining!==0&&d.placementsRemaining!==0)||(d.venueOpen&&(!d.claimed||d.placementsRemaining===0||used>=5)))){
    about.append(btn('Aceptar trabajo',()=>safe(async()=>{
     const position=await locate();if(!visible())return
     const {insideVenezuela}=await import('./poster-geo.js')
     const local=insideVenezuela(position.lat,position.lng,position.accuracy)
     await session();const result=await api('caracas/claim',local?{}:{venuePosition:position,takenAt:Date.now()})
     if(!visible())return
+    if(!local&&(result.venue!==true||result.paid!==true))throw Error('No hay una recompensa financiada en esta sede.')
     venue=result.venue===true?result:null;focusCamera=true;await load()
    }),true))
   }
@@ -164,8 +151,8 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(!venue&&d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
    else if(!venue&&published&&!d.claimed){/* Claim control is at the top. */}
    else if(venue||(published&&d.claimed&&approved<count&&used<5&&d.placementsRemaining!==0)){
-    if(venue&&!venue.paid)body.append(n('p','En esta sede, tu participación es de práctica y no genera un pago.','notice'))
-    camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result;if(result?.credited&&venue)venue.paid=false;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
+    if(venue)body.append(n('p','Tu recompensa de US$1 está reservada por 15 minutos.','notice'))
+    camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result;if(result?.credited)venue=null;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
   }
   if(!bill)body.append(btn('Actualizar estado',refresh))
  }

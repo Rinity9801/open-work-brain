@@ -66,7 +66,7 @@ function stripCanvasHeaders(bytes){const chunks=[bytes.subarray(0,2)];let i=2;wh
  const begin=i;if(bytes[i++]!==255)throw Error('No se pudo preparar la foto.');while(bytes[i]===255)i++;const tag=bytes[i++];if(tag===218){chunks.push(bytes.subarray(begin));break}const len=bytes[i]*256+bytes[i+1];if(!Number.isInteger(len)||len<2||i+len>bytes.length)throw Error('No se pudo preparar la foto.');i+=len;if(!(tag>=224&&tag<=239||tag===254))chunks.push(bytes.subarray(begin,i))}
  const out=new Uint8Array(chunks.reduce((t,v)=>t+v.length,0));let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length}return out}
 async function base64Photo(c){const blob=await encode(c);if(blob.size>1048576)throw Error('La foto es demasiado grande. Inténtalo de nuevo.');const raw=stripCanvasHeaders(new Uint8Array(await blob.arrayBuffer()));let s='';for(let i=0;i<raw.length;i+=4096)s+=String.fromCharCode(...raw.subarray(i,i+4096));return btoa(s)}
-export function placementCamera(parent,{task,work,api,session,alive,reload,endpoint,ai=false,paidDemo=false,venue=false}){
+export function placementCamera(parent,{task,work,api,session,alive,reload,endpoint,ai=false,venue=false}){
  const done=work.placements?.length||0,target=Number(task.poster.count);if(done>=target)return ()=>{};
  const box=n('section',undefined,'card poster-camera');box.lang='es';box.append(n('h2',ai?'Registrar un afiche':'Registrar colocación '+(done+1)),n('p',ai?'Fotografía el afiche en la pared. El GPS comprueba la ubicación.':'Coloca el afiche con permiso. Al tomar la foto, el teléfono comprobará tu ubicación. Al enviarla, el servicio recibirá la imagen, la hora y el GPS para verificar la zona.','hint'));
  let sitePermission=null
@@ -98,11 +98,10 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
    let venueAtCapture=venue
    if(inside===false&&!liveDemo&&!venue){
     const probe=await api('caracas/claim',{venuePosition:p,takenAt:time});if(!active()||s!==step)return
-    if(!probe.venue){status.textContent='Tu ubicación está fuera del área del trabajo.';return}
+    if(!probe.venue||!probe.paid){status.textContent='Tu ubicación está fuera del área del trabajo.';return}
     venueAtCapture=true
-    if(!probe.paid)status.textContent='En esta sede, tu participación es de práctica y no genera un pago.'
    }
-   onlyDemo=liveDemo||venueAtCapture;fix=p;image=jpeg;send.textContent=ai?reviewLabel:'Enviar colocación';controls.replaceChildren(...(reviewNote?[reviewNote]:[]),send,redo);if(!venueAtCapture||venue||!status.textContent.includes('práctica'))status.textContent=liveDemo?'Ubicación lista. La sede se comprueba en el servidor cuando envíes la foto.':'Ubicación lista. Revisa la foto antes de enviarla.';}catch(e){if(active()&&s===step)status.textContent=e.message}
+   onlyDemo=liveDemo||venueAtCapture;fix=p;image=jpeg;send.textContent=ai?reviewLabel:'Enviar colocación';controls.replaceChildren(...(reviewNote?[reviewNote]:[]),send,redo);status.textContent=liveDemo?'Ubicación lista. La sede se comprueba en el servidor cuando envíes la foto.':'Ubicación lista. Revisa la foto antes de enviarla.';}catch(e){if(active()&&s===step)status.textContent=e.message}
  },false);
  const send=button('Enviar colocación',async()=>{
   if(!fix||!image)return

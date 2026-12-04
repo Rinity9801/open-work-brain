@@ -28,6 +28,7 @@ function photo(s){if(typeof s!=='string'||s.length>420000||s.length%4!==0||!/^[A
 export default {async scheduled(event,env,ctx){ctx.waitUntil(syncMarketplace(env));if(env.CAMPAIGN_ENABLED==='1')ctx.waitUntil(Promise.all([cleanCaracas(env),campaignCheckout(env,{create:false})]).catch(()=>console.warn('Campaign maintenance deferred.')))},async fetch(req,env,ctx){
  const url=new URL(req.url),p=url.pathname,db=env.DB,method=req.method;
  try{
+ if(/^\/replay(?:\/|\.html)?$/.test(p))return new Response(null,{status:302,headers:{location:'/market','cache-control':'no-store'}});
  if(p==='/caracas-brief.mp4')return jobVideo(req,env.ASSETS);
  if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
  if(method==='POST'&&req.headers.get('origin')!==url.origin)fail(403,'Same-origin request required.');

@@ -1,5 +1,11 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Venue location confirmed.|Ubicación de la sede confirmada.
+const pairs = `Your US$1 reward is reserved for 15 minutes.|Tu recompensa de US$1 está reservada por 15 minutos.
+The venue reward is reserved. Check back later.|La recompensa está reservada. Vuelve a consultar más tarde.
+There is no funded reward at this venue.|No hay una recompensa financiada en esta sede.
+Accept the job again to reserve the reward.|Vuelve a aceptar el trabajo para reservar la recompensa.
+This venue reward is no longer available.|La recompensa de esta sede ya no está disponible.
+No paid jobs available|No hay trabajos pagados disponibles
+Venue location confirmed.|Ubicación de la sede confirmada.
 Photo not verified|Foto sin verificar
 Photo review temporarily unavailable|Revisión temporalmente no disponible
 The review did not finish. Try again.|La revisión no terminó. Inténtalo de nuevo.
@@ -7,7 +13,6 @@ The review did not finish. You can submit this same photo again.|La revisión no
 The message qualifies. Include the poster edges and the wall around it.|El mensaje cumple la consigna. Incluye los bordes del afiche y la pared que lo rodea.
 The poster looks mounted. Take a clearer photo of the words.|El afiche parece estar colocado. Toma una foto donde el texto se lea mejor.
 Include the readable message, the poster edges and the wall around it.|Incluye el texto legible, los bordes del afiche y la pared que lo rodea.
-This browser is in practice mode. To earn US$1, open the private invitation in this same browser before resubmitting.|Este navegador está en modo de práctica. Para recibir US$1, abre la invitación privada en este mismo navegador antes de volver a enviar la foto.
 Your US$1 reward is still available for a verified photo.|Tu recompensa de US$1 sigue disponible para una foto verificada.
 The venue reward has already been credited.|La recompensa de esta sede ya fue acreditada.
 {n} sats credited.|{n} sats acreditados.
@@ -16,20 +21,14 @@ The sign appears to be held. Photograph it after mounting.|Parece que alguien so
 Photograph the sign attached to a wall or a wall-mounted board.|Muestra el afiche sujeto a una pared o a una cartelera fijada a la pared.
 The sign has a different message.|No se distingue un mensaje que cumpla la consigna en inglés o español.
 The image shows a reproduction. Photograph the sign on the wall.|Parece una reproducción. Fotografía el afiche instalado en la pared.
-Link this private invitation to receive the venue reward.|Vincula esta invitación privada para acceder a la recompensa en la sede.
 Your location is outside the job area.|Tu ubicación está fuera del área del trabajo.
-At this venue, your participation is practice and does not earn a payment.|En esta sede, tu participación es de práctica y no genera un pago.
 Hackathon camera test|Prueba de cámara en el hackatón
 At the venue, photograph a paper poster on a wall calling for the release of political prisoners. It can be in Spanish or English. Keep faces and personal information out of the photo.|Desde la sede, fotografía un afiche de papel fijado a una pared que apoye la libertad de las personas presas por motivos políticos. Puede estar en español o inglés. Deja fuera rostros y datos personales.
-Unpaid practice|Práctica sin pago
-This practice does not pay or use a poster placement in Venezuela.|Esta prueba no paga ni ocupa una colocación en Venezuela.
-Try photo without payment|Probar foto sin pago
 Retry with another photo|Probar otra foto
 Reward credited|Recompensa acreditada
 Open earnings to withdraw|Abrir ganancias para retirar
 This demo does not use a poster placement in Venezuela.|Esta demostración no consume una colocación de Venezuela.
 No payment was confirmed. Check the status before trying again.|No se confirmó ningún crédito. Consulta el estado antes de repetir.
-This test does not pay or use a placement in Venezuela.|Esta prueba no genera pago ni ocupa una colocación de Venezuela.
 Photo verified|Prueba verificada
 The AI could not verify the photo|La IA no pudo verificar la foto
 The photo does not meet the requirements|La foto no cumple la consigna
@@ -92,7 +91,6 @@ Details and attachments|Detalles y archivos
 ← Pass|← Pasar
 Accept →|Aceptar →
 View job →|Ver trabajo →
-Practice the poster job|Practicar con el afiche
 See live jobs|Ver trabajos disponibles
 Loading jobs…|Cargando trabajos…
 Loading the task board…|Cargando el tablero…

@@ -5,6 +5,7 @@ import {insideVenezuela} from '../public/poster-geo.js'
 import {campaignCheckout,fundingState,campaignCredit} from './campaign-pay.js'
 import {judgePoster} from './poster-vision.js'
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+const holdMs=15*60*1000
 const day=86400000
 function stmt(db,q,...v){const s=db.prepare(q);return v.length?s.bind(...v):s}
 const list=async(db,q,...v)=>(await stmt(db,q,...v).all()).results
@@ -32,8 +33,9 @@ export async function caracas(req,env,c,svc={}){
   const used=member?(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE worker=? AND state!='rejected'",id)).n:0
   const filled=(await one(db,"SELECT count(*) AS n FROM caracas_captures WHERE state!='rejected'")).n
   const seats=(await one(db,'SELECT count(*) AS n FROM caracas_members')).n
-  const venueInvited=!!id&&!!await one(db,'SELECT 1 FROM caracas_demo_seat WHERE worker=?',id)
-  return {venueInvited,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
+  const venueOpen=f.status==='funded'&&!await one(db,'SELECT 1 FROM demo_credit LIMIT 1')
+  const lease=venueOpen?await one(db,'SELECT worker,created FROM caracas_demo_seat WHERE id=1 AND created>?',now-holdMs):null
+  return {venueOpen:venueOpen&&(!lease||lease.worker===id),myVenueHoldUntil:lease&&lease.worker===id?lease.created+holdMs:null,perWorkerLimit:5,myPlacementsUsed:used,fundedCount:capacity(f),placementsRemaining:Math.max(0,capacity(f)-filled),seatsRemaining:Math.max(0,50-seats),state:approved>=row.poster_goal?'completed':f.status==='funded'?(approved>=capacity(f)?'awaiting_funding':'published'):f.totalSats?'checkout':'draft',title:'Coloca un afiche por la libertad de los presos políticos',requester:'Leo L.',count:row.poster_goal,approved,rewardUsd:1,owner,claimed:!!member,city:rule.city||null,areas:rule.areas,unitSats:f.unitSats||null,totalSats:f.totalSats||null,mine:member?await entries(false):[],reviews:owner?await entries(true):[]}
  }
  if(!op&&req.method==='GET')return json(await summary())
  if(op==='proof'&&req.method==='GET'){
@@ -43,8 +45,9 @@ export async function caracas(req,env,c,svc={}){
   return new Response(new Uint8Array(entry.jpeg),{headers:{'content-type':'image/jpeg','cache-control':'private,no-store','x-content-type-options':'nosniff','content-security-policy':"sandbox; default-src 'none'",'referrer-policy':'no-referrer'}})
  }
  if(op==='demo-status'&&req.method==='GET'){
-  const seat=await one(db,'SELECT worker FROM caracas_demo_seat WHERE id=1'),winner=await one(db,'SELECT worker FROM caracas_demo_winner WHERE slot=1')
-  return json({...await (svc.demoFunds||demoFundingState)(env),eligible:!!id&&seat?.worker===id,claimedByOther:!!seat&&seat.worker!==id,minePaid:!!id&&winner?.worker===id})
+  const funds=await (svc.demoFunds||demoFundingState)(env),seat=await one(db,'SELECT worker,created FROM caracas_demo_seat WHERE id=1'),winner=await one(db,'SELECT worker FROM caracas_demo_winner WHERE slot=1')
+  const held=!!seat&&seat.created>now-holdMs,other=held&&seat.worker!==id
+  return json({...funds,available:funds.status==='funded'&&!winner&&!other,claimedByOther:other,eligible:!!id&&held&&!other&&!winner,minePaid:!!id&&winner?.worker===id})
  }
  if(!post||!['owner','areas','checkout','sync','claim','placement','review','retry','demo','demo-entry','demo-fund','demo-sync'].includes(op))fail(404,'Not found.')
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Same origin required.')
@@ -55,13 +58,7 @@ export async function caracas(req,env,c,svc={}){
   return json(await (svc.demoCheckout||demoCheckout)(env,{create:op==='demo-fund'}))
  }
  if(!id)fail(401,'Open a worker session first.')
- if(op==='demo-entry'){
-  const {key}=await body(req,300)
-  if(typeof key!=='string'||!/^[0-9a-f]{64}$/.test(key)||await hash(key)!==env.DEMO_ENTRY_HASH)fail(403,'Enlace privado inválido.')
-  await stmt(db,'INSERT OR IGNORE INTO caracas_demo_seat(id,worker,created) VALUES(1,?,?)',id,now).run()
-  if((await one(db,'SELECT worker FROM caracas_demo_seat WHERE id=1'))?.worker!==id)fail(409,'La demo pagada ya está vinculada a otro navegador.')
-  return json({eligible:true})
- }
+ if(op==='demo-entry')fail(410,'Usa el botón Aceptar trabajo en la página pública.')
  if(op==='owner'){
   const {key}=await body(req,300)
   if(!owner){if(typeof key!=='string'||!/^[0-9a-f]{64}$/.test(key)||await hash(key)!==env.CARACAS_OWNER_HASH)fail(403,'Invalid private setup link.')
@@ -89,11 +86,12 @@ export async function caracas(req,env,c,svc={}){
    if(!near)fail(422,'Para esta demostración, la ubicación y su margen de precisión deben estar dentro de la sede del hackatón. En Venezuela usa la página del trabajo.')
    if(input.aiConsent!==true)fail(400,'Confirma el envío de la foto para la revisión visual.')
    const {bytes,digest}=await readPosterCapture(input,fail,{confirmSite:false})
-   const paidSeat=await one(db,'SELECT worker FROM caracas_demo_seat WHERE id=1'),eligible=paidSeat?.worker===id
-   const df=eligible?await (svc.demoFunds||demoFundingState)(env):null
-   if(eligible&&df?.status!=='funded')fail(409,'La demostración pagada aún no está financiada.')
-   const prior=eligible?await one(db,'SELECT digest,worker FROM caracas_demo_winner WHERE slot=1'):null
-   if(eligible&&prior?.worker===id&&prior.digest===digest)return json({demo:true,rewardMode:'credited',status:'pass',reason:'Esta foto ya fue acreditada.',credited:true,replayed:true,earnedSats:df.unitSats})
+   const df=await (svc.demoFunds||demoFundingState)(env)
+   if(df.status!=='funded')fail(409,'No hay una recompensa financiada en esta sede.')
+   const prior=await one(db,'SELECT digest,worker FROM caracas_demo_winner WHERE slot=1')
+   if(prior?.worker===id&&prior.digest===digest)return json({demo:true,rewardMode:'credited',status:'pass',reason:'Esta foto ya fue acreditada.',credited:true,replayed:true,earnedSats:df.unitSats})
+   if(prior)fail(409,'La recompensa de esta sede ya fue acreditada.')
+   if(!await stmt(db,'UPDATE caracas_demo_seat SET created=? WHERE id=1 AND worker=? AND created>? RETURNING id',now,id,now-holdMs).first())fail(409,'Vuelve a aceptar el trabajo para reservar la recompensa.')
    if(input.takenAt>now+30000)fail(422,'Comprueba la hora del teléfono y vuelve a tomar la foto.')
    const date=Math.floor(now/day),ip=req.headers.get('cf-connecting-ip')||'unknown'
    const keys=await Promise.all([id,'ip:'+ip,'total'].map(v=>hash((env.CARACAS_OWNER_HASH||'local')+'|demo|'+date+'|'+v)))
@@ -103,13 +101,14 @@ export async function caracas(req,env,c,svc={}){
    }
    const verdict=await (svc.judge||judgePoster)(env,bytes)
    let earned=false
-   if(eligible&&!prior&&df?.status==='funded'&&verdict.status==='pass'){
+   if(verdict.status==='pass'){
     const receipt=crypto.randomUUID()
-    await db.batch([stmt(db,"INSERT OR IGNORE INTO caracas_demo_winner(id,slot,worker,digest,model,approved_at) VALUES(?,1,?,?,?,?)",receipt,id,digest,verdict.model||'vision',now),(svc.demoCredit||demoCredit)(db,receipt)])
+    await db.batch([stmt(db,"INSERT OR IGNORE INTO caracas_demo_winner(id,slot,worker,digest,model,approved_at) SELECT ?,1,worker,?,?,? FROM caracas_demo_seat WHERE id=1 AND worker=?",receipt,digest,verdict.model||'vision',now,id),(svc.demoCredit||demoCredit)(db,receipt)])
     const w=await one(db,'SELECT worker,digest FROM caracas_demo_winner WHERE slot=1')
     earned=w?.worker===id&&w.digest===digest
+    if(!earned)fail(409,'La recompensa de esta sede ya no está disponible.')
    }
-   return json({demo:true,rewardMode:earned?'credited':!eligible?'practice':prior?'used':'eligible',status:verdict.status,reason:verdict.reason,credited:earned,earnedSats:earned?df.unitSats:0})
+   return json({demo:true,rewardMode:earned?'credited':'eligible',status:verdict.status,reason:verdict.reason,credited:earned,earnedSats:earned?df.unitSats:0})
   }
  }
  // A venue check never reserves a campaign seat. Recheck shutter GPS on submission.
@@ -118,10 +117,17 @@ export async function caracas(req,env,c,svc={}){
   if(x?.venuePosition){
    const pin=await one(db,'SELECT lat,lng,radius FROM caracas_demo_venue WHERE id=1')
    if(locationResult({position:x.venuePosition,takenAt:x.takenAt},now,pin)!=='inside')fail(422,'Tu ubicación está fuera del área del trabajo.')
-   const seat=await one(db,'SELECT worker FROM caracas_demo_seat WHERE id=1')
-   const eligible=seat?.worker===id
-   const paid=eligible&&(await (svc.demoFunds||demoFundingState)(env)).status==='funded'&&!await one(db,'SELECT worker FROM caracas_demo_winner WHERE slot=1')
-   return json({venue:true,paid:!!paid})
+   const df=await (svc.demoFunds||demoFundingState)(env)
+   if(df.status!=='funded')fail(409,'No hay una recompensa financiada en esta sede.')
+   if(df.credited)fail(409,'La recompensa de esta sede ya fue acreditada.')
+   const seat=await stmt(db,`INSERT INTO caracas_demo_seat(id,worker,created)
+    SELECT 1,?,? WHERE NOT EXISTS (SELECT 1 FROM caracas_demo_winner)
+    ON CONFLICT(id) DO UPDATE SET worker=excluded.worker,created=excluded.created
+    WHERE caracas_demo_seat.worker=excluded.worker OR caracas_demo_seat.created<=?
+    RETURNING id`,id,now,now-holdMs).first()
+   if(!seat)fail(409,'La recompensa está reservada. Vuelve a consultar más tarde.')
+   return json({venue:true,paid:true,holdUntil:now+holdMs})
+
   }
  }
  const f=await readfund();if(f.status!=='funded')fail(409,'Esta campaña aún no está financiada.')
