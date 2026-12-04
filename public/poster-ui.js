@@ -107,7 +107,7 @@ export function placementCamera(parent,{task,work,api,session,alive,reload,endpo
  const send=button('Enviar colocación',async()=>{
   if(!fix||!image)return
   if(sitePermission&&!sitePermission.checked){status.textContent='Confirma el permiso del lugar antes de enviar.';return}send.disabled=redo.disabled=true;
-  try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api((onlyDemo||venue)?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,...(ai?{aiConsent:true}:{permitted:true})});if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
+  try{if(Date.now()-time>600000)throw Error('Han pasado más de 10 minutos. Vuelve a tomar la foto.');status.textContent='Enviando…';await session();const result=await api((onlyDemo||venue)?'caracas/demo':(endpoint||'market/'+task.id+'/placement'),{...fix,takenAt:time,jpeg:image,...(ai?{aiConsent:true}:{permitted:true})});if(active()&&result?.demo&&result.status==='review'&&result.reason==='The review service did not return a usable result.'){status.textContent='La revisión no terminó. Puedes volver a enviar esta misma foto.';return}if(active())await reload(result)}catch(e){if(active())status.textContent=e.name==='AbortError'?'No se pudo confirmar el envío. Actualiza el estado antes de reintentar.':placementError(e)}finally{if(active())send.disabled=redo.disabled=false}
  },false);
  startUI();return cleanup
 }

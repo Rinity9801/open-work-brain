@@ -54,7 +54,7 @@ test('Owner-pinned demo uses both fresh GPS and real visual review call, without
  const pin={lat:37.8,lng:-122.4};raw.prepare('INSERT INTO caracas_demo_venue VALUES(1,?,?,60)').run(pin.lat,pin.lng)
  const x={...pin,aiConsent:true,permitted:true,takenAt:Date.now(),accuracy:7,jpeg:frame(3)}
  for(const change of [{lat:10.49,lng:-66.89},{accuracy:70},{takenAt:Date.now()-601000}])assert.equal((await send('demo','worker',{...x,...change})).status,422)
- for(const path of ['demo','placement']){const r=await send(path,'worker',x,path==='demo'?'pass':'review');assert.deepEqual(await r.json(),{demo:true,status:path==='demo'?'pass':'review',reason:'Test',credited:false,earnedSats:0})}
+ for(const path of ['demo','placement']){const r=await send(path,'worker',x,path==='demo'?'pass':'review');assert.deepEqual(await r.json(),{demo:true,rewardMode:'practice',status:path==='demo'?'pass':'review',reason:'Test',credited:false,earnedSats:0})}
  assert.equal(raw.prepare('SELECT count(*) n FROM caracas_captures').get().n,0);assert.equal(raw.prepare('SELECT count(*) n FROM campaign_credit').get().n,0)
 })
 test('One eligible demo phone earns once and can recover its receipt without using any Caracas placement',async()=>{
@@ -66,7 +66,7 @@ test('One eligible demo phone earns once and can recover its receipt without usi
  const x={...pin,aiConsent:true,permitted:true,takenAt:Date.now(),accuracy:5,jpeg:frame(7)}
  assert.equal((await send('demo','worker',x)).status,409);fund()
  assert.equal((await (await send('demo','other',x)).json()).credited,false)
- assert.equal((await (await send('demo','worker',x,'review')).json()).credited,false)
+ const inconclusive=await (await send('demo','worker',x,'review')).json();assert.equal(inconclusive.credited,false);assert.equal(inconclusive.rewardMode,'eligible')
  assert.equal((await (await send('demo','worker',x)).json()).earnedSats,2000)
  assert.equal((await (await send('demo','worker',x)).json()).replayed,true)
  assert.equal((await (await send('demo','worker',{...x,jpeg:frame(8)})).json()).credited,false)

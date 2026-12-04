@@ -28,3 +28,10 @@ test('missing binding, bad JPEG, old schema, malformed output, truncation and ou
  }
  assert.equal((await judgePoster(env(()=>{throw Error('down')}),jpeg)).status,'review')
 })
+
+test('Inconclusive mounting, unreadable text and a provider failure have distinct retry advice',async()=>{
+ assert.match(posterVerdict({message:'qualifies',display:'unclear'}).reason,/message qualifies/i)
+ assert.match(posterVerdict({message:'unclear',display:'mounted'}).reason,/clearer photo of the words/i)
+ assert.match((await judgePoster(env(()=>{throw Error('offline')}),jpeg)).reason,/service/)
+ assert.equal((await judgePoster(env(()=>({response:valid})),jpeg)).status,'pass')
+})

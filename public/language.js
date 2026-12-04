@@ -1,5 +1,22 @@
 // Handwritten UI strings. No network requests, media processing or payment actions.
-const pairs = `Link this private invitation to receive the venue reward.|Vincula esta invitación privada para acceder a la recompensa en la sede.
+const pairs = `Venue location confirmed.|Ubicación de la sede confirmada.
+Photo not verified|Foto sin verificar
+Photo review temporarily unavailable|Revisión temporalmente no disponible
+The review did not finish. Try again.|La revisión no terminó. Inténtalo de nuevo.
+The review did not finish. You can submit this same photo again.|La revisión no terminó. Puedes volver a enviar esta misma foto.
+The message qualifies. Include the poster edges and the wall around it.|El mensaje cumple la consigna. Incluye los bordes del afiche y la pared que lo rodea.
+The poster looks mounted. Take a clearer photo of the words.|El afiche parece estar colocado. Toma una foto donde el texto se lea mejor.
+Include the readable message, the poster edges and the wall around it.|Incluye el texto legible, los bordes del afiche y la pared que lo rodea.
+This browser is in practice mode. To earn US$1, open the private invitation in this same browser before resubmitting.|Este navegador está en modo de práctica. Para recibir US$1, abre la invitación privada en este mismo navegador antes de volver a enviar la foto.
+Your US$1 reward is still available for a verified photo.|Tu recompensa de US$1 sigue disponible para una foto verificada.
+The venue reward has already been credited.|La recompensa de esta sede ya fue acreditada.
+{n} sats credited.|{n} sats acreditados.
+No poster or sign is visible.|No se ve un afiche en la foto.
+The sign appears to be held. Photograph it after mounting.|Parece que alguien sostiene el afiche. Toma la foto después de fijarlo.
+Photograph the sign attached to a wall or a wall-mounted board.|Muestra el afiche sujeto a una pared o a una cartelera fijada a la pared.
+The sign has a different message.|No se distingue un mensaje que cumpla la consigna en inglés o español.
+The image shows a reproduction. Photograph the sign on the wall.|Parece una reproducción. Fotografía el afiche instalado en la pared.
+Link this private invitation to receive the venue reward.|Vincula esta invitación privada para acceder a la recompensa en la sede.
 Your location is outside the job area.|Tu ubicación está fuera del área del trabajo.
 At this venue, your participation is practice and does not earn a payment.|En esta sede, tu participación es de práctica y no genera un pago.
 Hackathon camera test|Prueba de cámara en el hackatón

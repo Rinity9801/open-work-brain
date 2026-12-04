@@ -26,16 +26,24 @@ export function campaignVideo(){
  const video=n('video',undefined,'campaign-video');video.controls=true;video.playsInline=true;video.preload='none';video.poster='/caracas-brief.jpg';video.src='/caracas-brief.mp4';video.setAttribute('aria-label','Video del trabajo en Venezuela');video.append(link('Abrir video','/caracas-brief.mp4'));return video
 }
 
-function demoReceipt(result,paidEntry=false){
- const panel=card();panel.lang='es';panel.tabIndex=-1;panel.setAttribute('role','status');
- const mode=result?.demo===true&&['pass','review','reject'].includes(result.status)?result.status:'unknown',credited=mode==='pass'&&result.credited===true&&integer(result.earnedSats);
- const title=credited?'Recompensa acreditada':{pass:'Prueba verificada',review:'La IA no pudo verificar la foto',reject:'La foto no cumple la consigna',unknown:'Resultado sin confirmar'}[mode];
- panel.append(n('p',credited||paidEntry?'DEMOSTRACIÓN PRIVADA':'DEMOSTRACIÓN · SIN PAGO','kicker'),n('h2',title));
- if(credited)panel.append(n('p',money(result.earnedSats)+' acreditados en tus ganancias. No se ha enviado un retiro a tu billetera.'),link('Abrir ganancias para retirar','/single-player#earnings','action'));
- else panel.append(n('p',paidEntry?'No se confirmó ningún crédito. Consulta el estado antes de repetir.':'Esta prueba no genera pago ni ocupa una colocación de Venezuela.'));
- if(credited||paidEntry)panel.append(n('p','Esta demostración no consume una colocación de Venezuela.','hint'));
- if(mode!=='unknown'&&result.reason&&mode!=='review')panel.append(n('p',reasons[result.reason]||result.reason,'hint'));
- if(mode==='review'||mode==='reject')panel.append(n('p','Vuelve a tomar la foto con el mensaje legible y suficiente pared visible.'));return panel
+function demoReceipt(result){
+ const panel=card();panel.tabIndex=-1;panel.setAttribute('role','status')
+ const mode=result?.status,credited=result?.credited===true&&integer(result.earnedSats)
+ const unavailable=result?.reason==='The review service did not return a usable result.'
+ panel.append(n('p','Ubicación de la sede confirmada.','kicker'),n('h2',credited?'Recompensa acreditada':unavailable?'Revisión temporalmente no disponible':{pass:'Prueba verificada',review:'Foto sin verificar',reject:'La foto no cumple la consigna'}[mode]||'Resultado sin confirmar'))
+ if(credited)panel.append(n('p',money(result.earnedSats)+' acreditados.'),link('Abrir ganancias para retirar','/single-player#earnings','action'))
+ else {
+  const guidance={
+   'The message qualifies. Include the poster edges and the wall around it.':'El mensaje cumple la consigna. Incluye los bordes del afiche y la pared que lo rodea.',
+   'The poster looks mounted. Take a clearer photo of the words.':'El afiche parece estar colocado. Toma una foto donde el texto se lea mejor.',
+   'Include the readable message, the poster edges and the wall around it.':'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.'
+  }
+  if(mode==='reject'||mode==='review')panel.append(n('p',unavailable?'La revisión no terminó. Inténtalo de nuevo.':guidance[result.reason]||reasons[result.reason]||'Incluye el texto legible, los bordes del afiche y la pared que lo rodea.'))
+  if(result.rewardMode==='practice')panel.append(n('p','Este navegador está en modo de práctica. Para recibir US$1, abre la invitación privada en este mismo navegador antes de volver a enviar la foto.','hint'))
+  else if(result.rewardMode==='eligible')panel.append(n('p','Tu recompensa de US$1 sigue disponible para una foto verificada.','hint'))
+  else if(result.rewardMode==='used')panel.append(n('p','La recompensa de esta sede ya fue acreditada.','hint'))
+ }
+ return panel
 }
 // A private invitation only links the one funded venue seat. All photos use the public job UI.
 export function showCampaignDemo(root,{api,session,active,key}){
@@ -151,13 +159,13 @@ export async function showCampaign(root,ownerMode,{api,session,active,onLeave,ke
    if(!bill&&d.state==='checkout'){const next=await api('caracas/sync',{});if(!visible()||g!==version)return;if(next.status==='funded'){body.append(n('p','Pago confirmado. Actualiza el estado para ver el trabajo publicado.','notice'),btn('Actualizar estado',refresh));return}bill=next}
    if(bill)await showBill(body,bill,g)
   }else{
-   if(justSent){const received=justSent;justSent=false;const latest=d.mine?.find(r=>r.id===received.id);const done=received.demo===true?demoReceipt(received,received.venuePaid===true):n('p',latest?.status==='pass'?'Verificación visual superada. Falta la aprobación del solicitante.':latest?.status==='approved'?'Colocación aprobada.':latest?.status==='rejected'?'La foto no cumple la consigna. Revisa la indicación y vuelve a tomarla.':latest?.status==='review'?'La IA no pudo verificar la foto. No se ha acreditado ningún pago.':'Consulta el estado de la comprobación en Mis colocaciones.','notice');done.setAttribute('role','status');done.tabIndex=-1;body.prepend(done);done.focus()}reviews(body,d.mine,false);
+   if(justSent){const received=justSent;justSent=false;const latest=d.mine?.find(r=>r.id===received.id);const done=received.demo===true?demoReceipt(received):n('p',latest?.status==='pass'?'Verificación visual superada. Falta la aprobación del solicitante.':latest?.status==='approved'?'Colocación aprobada.':latest?.status==='rejected'?'La foto no cumple la consigna. Revisa la indicación y vuelve a tomarla.':latest?.status==='review'?'La IA no pudo verificar la foto. No se ha acreditado ningún pago.':'Consulta el estado de la comprobación en Mis colocaciones.','notice');done.setAttribute('role','status');done.tabIndex=-1;body.prepend(done);done.focus()}reviews(body,d.mine,false);
    if(Array.isArray(d.mine)&&d.mine.some(r=>r.status==='approved'))body.append(link('Ver mis ganancias','/single-player#earnings','action secondary'));
    if(!venue&&d.owner&&published){body.append(n('p','Estás en la vista pública. Para revisar entregas, usa el panel del solicitante.','hint'))}
    else if(!venue&&published&&!d.claimed){/* Claim control is at the top. */}
    else if(venue||(published&&d.claimed&&approved<count&&used<5&&d.placementsRemaining!==0)){
     if(venue&&!venue.paid)body.append(n('p','En esta sede, tu participación es de práctica y no genera un pago.','notice'))
-    camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent={...result,venuePaid:venue?.paid===true};if(result?.credited&&venue)venue.paid=false;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
+    camera=placementCamera(body,{task:{poster:{count:5,city:d.city,areas:d.areas||[]}},work:{placements:[]},api,session,alive:visible,reload:async result=>{justSent=result;if(result?.credited&&venue)venue.paid=false;await load()},endpoint:'caracas/placement',ai:true,venue:!!venue});if(focusCamera){focusCamera=false;body.querySelector('.poster-camera')?.scrollIntoView({block:'start'})}}
   }
   if(!bill)body.append(btn('Actualizar estado',refresh))
  }

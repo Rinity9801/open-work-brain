@@ -93,7 +93,7 @@ export async function caracas(req,env,c,svc={}){
    const df=eligible?await (svc.demoFunds||demoFundingState)(env):null
    if(eligible&&df?.status!=='funded')fail(409,'La demostración pagada aún no está financiada.')
    const prior=eligible?await one(db,'SELECT digest,worker FROM caracas_demo_winner WHERE slot=1'):null
-   if(eligible&&prior?.worker===id&&prior.digest===digest)return json({demo:true,status:'pass',reason:'Esta foto ya fue acreditada.',credited:true,replayed:true,earnedSats:df.unitSats})
+   if(eligible&&prior?.worker===id&&prior.digest===digest)return json({demo:true,rewardMode:'credited',status:'pass',reason:'Esta foto ya fue acreditada.',credited:true,replayed:true,earnedSats:df.unitSats})
    if(input.takenAt>now+30000)fail(422,'Comprueba la hora del teléfono y vuelve a tomar la foto.')
    const date=Math.floor(now/day),ip=req.headers.get('cf-connecting-ip')||'unknown'
    const keys=await Promise.all([id,'ip:'+ip,'total'].map(v=>hash((env.CARACAS_OWNER_HASH||'local')+'|demo|'+date+'|'+v)))
@@ -109,7 +109,7 @@ export async function caracas(req,env,c,svc={}){
     const w=await one(db,'SELECT worker,digest FROM caracas_demo_winner WHERE slot=1')
     earned=w?.worker===id&&w.digest===digest
    }
-   return json({demo:true,status:verdict.status,reason:verdict.reason,credited:earned,earnedSats:earned?df.unitSats:0})
+   return json({demo:true,rewardMode:earned?'credited':!eligible?'practice':prior?'used':'eligible',status:verdict.status,reason:verdict.reason,credited:earned,earnedSats:earned?df.unitSats:0})
   }
  }
  // A venue check never reserves a campaign seat. Recheck shutter GPS on submission.
